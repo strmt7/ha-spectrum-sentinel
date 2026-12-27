@@ -14,7 +14,8 @@ The search skips help text and changing ages.
 
 Type `HA signal 1` for exactly that sensor. The shorter search `signal 1`
 also matches sensor numbers starting with 1, such as 10. Type `-62 dBm`
-to find a current reading. Sensor comparisons and their timestamps stay
+to find a current power level. Use `dB` to find relative levels without
+matching `dBm`. Sensor comparisons and their timestamps stay
 out of the results when you search by value.
 
 On a narrow screen, a list of current sensors shows each sensor number,
@@ -117,9 +118,11 @@ transport rows. Stale rows drop counts and measurements.
 - **Radio readings:** A relay's reported protocol or medium and observation
   time. An unfamiliar medium is accepted through the same existing schema.
   A reported metric does not establish RF coverage or a diagnosis.
-- **HA signal strength:** An anonymous report from an existing HA sensor in
-  dBm. Its age is based on the HA report, not a physical sample time. It has
-  no inferred frequency or medium. For a [missing reading](ha-signal-strength.md#why-did-a-reading-disappear),
+- **Signal strength and relative level** come from existing Home Assistant
+  sensors. Check the [unit](ha-signal-strength.md#whats-the-difference-between-db-and-dbm)
+  before comparing reports. The age refers to the Home Assistant report.
+  The panel doesn’t infer a frequency or medium. For a
+  [missing reading](ha-signal-strength.md#why-did-a-reading-disappear),
   the age refers to the last valid report. Search for a status such as
   `Value unknown` or combine it with a label such as `HA signal 3 unknown`.
 

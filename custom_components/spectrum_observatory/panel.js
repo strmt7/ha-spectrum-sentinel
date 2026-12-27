@@ -201,12 +201,13 @@
   const pathKind = new Map([
     ['wifi_inventory', 'Wi-Fi driver inventory'], ['wifi_interface', 'Wi-Fi interface state'], ['wifi_cache', 'Wi-Fi cache'], ['wifi_survey', 'Wi-Fi channel survey'],
     ['wifi_link', 'Wi-Fi link counters'], ['ble_cache', 'Bluetooth advertisement cache'], ['ble_scanner', 'Bluetooth scanner'], ['rf_power', 'Fixed-band RF power'],
-    ['rf_survey', 'Measured RF survey'], ['radio_metrics', 'Radio readings'], ['ha_signal', 'Signal strength'], ['mesh_cache', 'Mesh diagnostics'],
+    ['rf_survey', 'Measured RF survey'], ['radio_metrics', 'Radio readings'], ['ha_signal', 'Signal strength'],
+    ['ha_signal_db', 'Relative level'], ['mesh_cache', 'Mesh diagnostics'],
   ]);
   const pathGroups = new Map([
     ['Wi-Fi', ['wifi_inventory', 'wifi_interface', 'wifi_cache', 'wifi_survey', 'wifi_link']],
     ['Bluetooth', ['ble_scanner', 'ble_cache']], ['Mesh', ['mesh_cache']],
-    ['Spectrum', ['rf_power', 'rf_survey']], ['Sensors', ['ha_signal']], ['Radio links', ['radio_metrics']],
+    ['Spectrum', ['rf_power', 'rf_survey']], ['Sensors', ['ha_signal', 'ha_signal_db']], ['Radio links', ['radio_metrics']],
   ]);
   const pathState = new Map([
     ['reported', 'Reported'], ['waiting', 'Waiting for first check or report'], ['no_recent', 'No recent records'], ['no_data', 'No readings reported'],
@@ -237,10 +238,10 @@
     if (row.kind === 'mesh_cache' && row.state === 'stale' && row.at == null) return 'Checks paused. Wait for the next local cache check.';
     if (row.state === 'stale') return 'The reading expired. Check when the source last sent an update.';
     if (row.state === 'waiting' && row.kind === 'ha_signal' && row.scope === 'ha_entity') {
-      return 'Look for signal sensors in Settings → Devices & services → Entities. Some are disabled by default. Only reports in dBm appear here.';
+      return 'Look for signal sensors in Settings → Devices & services → Entities. Some are disabled by default. Reports can use dBm or dB.';
     }
     if (row.state === 'waiting') return 'The first update will appear here.';
-    if (row.kind === 'ha_signal' && !currentSignal(row)) return 'Check whether the source sensor is reporting signal strength to Home Assistant.';
+    if (sensorKind(row) && !currentSignal(row)) return 'Check whether the source sensor is reporting signal strength to Home Assistant.';
     if (row.state === 'no_interface') return 'Check whether Home Assistant can access the Wi-Fi adapter.';
     if (row.state === 'no_scanner') return 'Check Settings → Connectivity → Bluetooth → Adapters.';
     if (row.state === 'not_setup') return 'Check Bluetooth in Settings → Devices & services.';
@@ -1152,6 +1153,9 @@
         display: block; font-size: var(--note); color: var(--muted); font-weight: 400;
       }
       #sensor-readings .bar-detail { font-weight: 650; }
+      #sensor-readings .sensor-reference { grid-area: 1 / 2; font-size: var(--note); color: var(--muted); }
+      #sensor-readings .sensor-reference + .bar-detail { grid-column: -2; }
+      #sensor-readings .sensor-reference:empty { display: none; }
       #sensor-readings :is(meter, .sensor-prior) { grid-area: 1 / 2; }
       .sensor-prior {
         position: relative; z-index: 1;
@@ -2365,7 +2369,7 @@
         #path-tools #path-groups label { min-width: 0; gap: 4px; padding-inline: 5px;
           font-size: var(--note); overflow-wrap: anywhere; }
         #sensor-readings li { grid-template-columns: minmax(0, 1fr) fit-content(50%); gap: 4px 8px; }
-        #sensor-readings :is(meter, .sensor-prior) { grid-area: 2 / 1 / 3 / -1; }
+        #sensor-readings :is(meter, .sensor-prior, .sensor-reference) { grid-area: 2 / 1 / 3 / -1; }
         .channel-results li { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px; overflow-wrap: anywhere; }
         #overview-wifi-plot[data-kind="busy"] .bar-list li {
           grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 8px; text-wrap: balance;
@@ -2479,6 +2483,7 @@
                 <div><h3 id="sensor-title">Signal strength from Home Assistant sensors</h3>
                   <p class="muted">Times show when reports arrived. The reading itself may be older.</p>
                   <p class="muted" id="sensor-note"><span id="sensor-scale"></span> <span id="sensor-key"></span></p>
+                  <p class="muted" id="sensor-relative" hidden></p>
                 </div>
                 <button type="button" id="sensor-toggle" aria-controls="sensor-readings" aria-expanded="false" hidden>Show all sensors</button>
               </figcaption>
@@ -3152,7 +3157,7 @@
       }
     }
     const text = pathSearchText(fields.join(' '));
-    return terms.every(term => text.includes(term));
+    return terms.every(term => term === 'db' ? /\bdb\b/.test(text) : text.includes(term));
   }
 
   function labelTableRow(row, headers) {
@@ -3164,25 +3169,39 @@
     });
   }
 
-  function meterRow(label, value, max, detail, min = 0) {
+  function readingRow(label, reading, detail) {
     const item = element('li', '');
     const name = element('span', label);
     const count = element('span', detail);
     count.className = 'bar-detail numeric';
+    item.append(name, reading, count);
+    return item;
+  }
+  function meterRow(label, value, max, detail, min = 0) {
     const meter = document.createElement('meter');
     meter.min = min;
     meter.max = max;
     meter.value = value;
     meter.setAttribute('aria-label', `${label}: ${detail}`);
-    item.append(name, meter, count);
-    return item;
+    return readingRow(label, meter, detail);
   }
   const signalAlias = value => typeof value === 'string' && /^HA signal [1-9][0-9]*$/.test(value);
   const MAX_SIGNAL_SENSORS = 8;
-  const signalLevel = value => Number.isFinite(value) && value >= -200 && value <= 100;
-  const trackedSensor = row => row?.kind === 'ha_signal' && row.scope === 'ha_entity' && signalAlias(row.source);
+  const isDbSensor = row => row?.kind === 'ha_signal_db';
+  const sensorKind = row => row?.kind === 'ha_signal' || isDbSensor(row);
+  const relativeGuide = 'dB can describe gain, loss or signal quality. Compare readings from the same sensor.';
+  function sensorLevel(row, reading = row) {
+    if (isDbSensor(row)) {
+      const value = reading?.signal_db;
+      if (reading?.signal_dbm === undefined && Number.isFinite(value) && Math.abs(value) <= 300) return value;
+    } else {
+      const value = reading?.signal_dbm;
+      if (reading?.signal_db === undefined && Number.isFinite(value) && value >= -200 && value <= 100) return value;
+    }
+  }
+  const trackedSensor = row => sensorKind(row) && row.scope === 'ha_entity' && signalAlias(row.source);
   const sensorReport = row => trackedSensor(row) && row.basis === 'ha_report' && Number.isFinite(row.at) && row.at > 0;
-  const currentSignal = row => sensorReport(row) && row.state === 'reported' && signalLevel(row.signal_dbm);
+  const currentSignal = row => sensorReport(row) && row.state === 'reported' && sensorLevel(row) !== undefined;
   const signalGap = row => sensorReport(row) && (row.state === 'stale' || row.state === 'unavailable');
   const sensorIssues = new Map([
     ['unknown', { status: 'Value unknown', guide: 'Wait for the sensor’s next update.' }],
@@ -3192,24 +3211,28 @@
   function sensorGapDetail(row) {
     if (!signalGap(row)) return;
     if (row.state === 'stale') return { status: 'Stale', guide: 'Some sensors report only when the value changes.' };
+    if (isDbSensor(row) && row.reading_issue === 'invalid') {
+      return { status: 'Invalid reading', guide: 'Expected a number from −300 to 300 dB.' };
+    }
     return sensorIssues.get(row.reading_issue) ?? {
       status: 'Reading unavailable', guide: 'Check the sensor’s latest state in Home Assistant.',
     };
   }
-  const sensorValue = (fmt, value) => fmt.metricNumber(value === 0 ? 0 : value) + ' dBm';
+  const sensorValue = (fmt, row, value) => fmt.metricNumber(value === 0 ? 0 : value) + (isDbSensor(row) ? ' dB' : ' dBm');
   const comparisonLabel = (row, comparisons) => row.resumed_after_gap === true
     ? 'Reporting again' : comparisons.get(row)?.label ?? (comparisons.size ? 'No comparison' : '');
 
   // Only Core can pair writes by registry owner. Never join aliases across snapshots.
   function sensorComparison(fmt, row, now) {
-    if (row.resumed_after_gap === true) return;
+    if (row.resumed_after_gap === true || !row.previous_report) return;
     const prior = row.previous_report;
-    if (!signalLevel(prior?.signal_dbm) || !Number.isFinite(prior.at) || !Number.isFinite(now) ||
+    const level = sensorLevel(row, prior);
+    if (level === undefined || !Number.isFinite(prior.at) || !Number.isFinite(now) ||
         prior.at <= 0 || prior.at >= row.at || row.at > now || now - prior.at >= 120) return;
-    const delta = row.signal_dbm - prior.signal_dbm;
+    const delta = sensorLevel(row) - level;
     const amount = Math.abs(delta) < .000001 ? '<' + fmt.fine(.000001) : fmt.fine(Math.abs(delta));
     const label = delta === 0 ? 'No change' : amount + (delta > 0 ? ' dB higher' : ' dB lower');
-    return { at: prior.at, level: prior.signal_dbm, label, value: sensorValue(fmt, prior.signal_dbm), age: age(prior.at, now) };
+    return { at: prior.at, level, label, value: sensorValue(fmt, row, level), age: age(prior.at, now) };
   }
 
   function antennaRows(fmt, hardware) {
@@ -5534,7 +5557,7 @@
     for (const row of rows) {
       if (trackedSensor(row)) counts.set(row.source, (counts.get(row.source) ?? 0) + 1);
     }
-    return rows.map(row => trackedSensor(row) && counts.get(row.source) > 1 ? { ...row, source: null, signal_dbm: null } : row);
+    return rows.map(row => trackedSensor(row) && counts.get(row.source) > 1 ? { ...row, source: null } : row);
   }
 
   // A measurement can come from a different adapter than the channel chart.
@@ -5714,7 +5737,9 @@
     if (recordedSurvey(data)) return surveyStatus;
     if (sensorCount) {
       const summary = sensorCount === 1 ? '1 signal sensor is reporting' : fmt.num(sensorCount) + ' signal sensors are reporting';
-      return [summary, 'On the same sensor, −60 dBm is stronger than −80 dBm.', 'quiet'];
+      return [summary, sensors.some(isDbSensor)
+        ? 'For dB readings, a higher value can mean more gain or more loss.'
+        : 'On the same sensor, −60 dBm is stronger than −80 dBm.', 'quiet'];
     }
     if (model.observers.radioSource) return ['Wi-Fi radio timing available', 'These times cover the whole radio, including scans started by other apps.', 'quiet'];
     if (model.surveySource) {
@@ -8254,6 +8279,7 @@
         const identity = destination && JSON.stringify(destination.identity);
         if (key === 'signal') this.#text(id + '-label', source && scannerSignal(source)
           ? 'Bluetooth scanner signal' : source && source === model.linkSignal ? 'Wi-Fi link signal'
+          : isDbSensor(source) ? 'Relative level'
           : source && model.sensors.includes(source) ? 'Sensor signal' : source ? 'Access point signal' : 'Signal strength');
         const caption = this.$(id + '-source');
         const name = destination?.label ?? '';
@@ -8883,18 +8909,31 @@
       const active = this.shadowRoot.activeElement;
       const focused = active?.dataset.sensor;
       const wasVisible = focused && reportInView(active);
-      // Hidden sensors and prior readings share the same scale when the list opens.
-      const levels = rows.map(row => row.signal_dbm);
-      for (const row of rows) if (comparisons.has(row)) levels.push(comparisons.get(row).level);
+      // Only dBm has a common reference. Include hidden bars so expanding
+      // the list never changes the scale of the visible bars.
+      const levels = [];
+      for (const row of rows) {
+        if (isDbSensor(row)) continue;
+        levels.push(row.signal_dbm);
+        if (comparisons.has(row)) levels.push(comparisons.get(row).level);
+      }
       const low = Math.min(-100, Math.floor(Math.min(...levels) / 10) * 10);
       const high = Math.max(0, Math.ceil(Math.max(...levels) / 10) * 10);
       this.$('sensor-preview').hidden = !rows.length;
-      const scale = 'Scale ' + this.#fmt.num(low) + ' to ' + this.#fmt.num(high) + ' dBm, weak to strong.';
-      this.#text('sensor-scale', rows.length ? scale : '');
+      const scale = 'Bars show ' + this.#fmt.num(low) + ' to ' + this.#fmt.num(high) + ' dBm.';
+      this.#text('sensor-scale', levels.length ? scale : '');
+      this.#text('sensor-relative', rows.some(isDbSensor) ? relativeGuide : '');
       const list = this.$('sensor-readings');
       const existing = new Map(Array.from(list.children, item => [item.querySelector('button').dataset.sensor, item]));
       const items = rows.map(row => {
-        const mark = existing.get(row.source) ?? meterRow(row.source, row.signal_dbm, high, '', low);
+        const relative = isDbSensor(row);
+        let mark = existing.get(row.source);
+        if (!mark || mark.hasAttribute('data-relative') !== relative) {
+          mark = relative
+            ? readingRow(row.source, Object.assign(element('span', ''), { className: 'sensor-reference' }), '')
+            : meterRow(row.source, row.signal_dbm, high, '', low);
+          mark.toggleAttribute('data-relative', relative);
+        }
         const name = mark.firstElementChild;
         let button = name.querySelector('button');
         if (!button) {
@@ -8905,13 +8944,9 @@
         }
         const received = age(row.at, now);
         name.lastElementChild.textContent = received;
-        const value = sensorValue(this.#fmt, row.signal_dbm);
+        const value = sensorValue(this.#fmt, row, sensorLevel(row));
         const detail = mark.querySelector('.bar-detail');
         detail.textContent = value;
-        const meter = mark.querySelector('meter');
-        meter.min = low;
-        meter.max = high;
-        meter.value = row.signal_dbm;
         const comparison = comparisons.get(row);
         const label = comparisonLabel(row, comparisons);
         if (label) {
@@ -8919,6 +8954,18 @@
           difference.className = 'sensor-difference';
           detail.append(difference);
         }
+        const reading = value + ', ' + received + (comparison
+          ? ', ' + comparison.label + ', previous report ' + comparison.value + ', ' + comparison.age
+          : label ? ', ' + label : '');
+        button.setAttribute('aria-label', 'View report for ' + row.source + ', ' + reading);
+        if (relative) {
+          mark.querySelector('.sensor-reference').textContent = comparison ? 'Previous ' + comparison.value : '';
+          return mark;
+        }
+        const meter = mark.querySelector('meter');
+        meter.min = low;
+        meter.max = high;
+        meter.value = row.signal_dbm;
         let tick = mark.querySelector('.sensor-prior');
         if (comparison) {
           if (!tick) {
@@ -8929,10 +8976,6 @@
           }
           tick.style.setProperty('--position', (comparison.level - low) * 100 / (high - low) + '%');
         } else tick?.remove();
-        const reading = value + ', ' + received + (comparison
-          ? ', ' + comparison.label + ', previous report ' + comparison.value + ', ' + comparison.age
-          : label ? ', ' + label : '');
-        button.setAttribute('aria-label', 'View report for ' + row.source + ', ' + reading);
         meter.setAttribute('aria-label', row.source);
         meter.setAttribute('aria-valuetext', reading);
         return mark;
@@ -8961,6 +9004,8 @@
       // A previously hidden row can move into the first three after a refresh.
       for (let i = 0; i < items.length; i++) items[i].hidden = !open && i >= preview;
       const previous = this.$('sensor-readings').querySelector('li:not([hidden]) .sensor-prior');
+      this.$('sensor-note').hidden = !this.$('sensor-readings').querySelector('li:not([hidden]) meter');
+      this.$('sensor-relative').hidden = !this.$('sensor-readings').querySelector('li[data-relative]:not([hidden])');
       this.#text('sensor-key', previous ? 'Each tick marks a sensor’s previous report.' : '');
     }
 
@@ -10905,6 +10950,7 @@
       table.toggleAttribute('data-signals-only', signalsOnly);
       if (hasSignals) {
         if (signalsOnly) notes.push('Times show when Home Assistant received each report.');
+        if (table.querySelector('[data-path-kind="ha_signal_db"][data-current-signal]:not([hidden])')) notes.push(relativeGuide);
         notes.push('Sensors can repeat an older reading. Signal strength alone can’t tell you the frequency.');
       }
       this.#text('paths-note', notes.join(' '));
@@ -10944,8 +10990,8 @@
         const validSignal = currentSignal(row);
         const gap = sensorGapDetail(row);
         if (gap) tr.dataset.signalGap = '';
-        const label = row.kind === 'ha_signal' && !signalAlias(row.source) ? null : row.source;
-        if (row.kind === 'ha_signal' && label) tr.dataset.signalAlias = label;
+        const label = sensorKind(row) && !signalAlias(row.source) ? null : row.source;
+        if (sensorKind(row) && label) tr.dataset.signalAlias = label;
         const source = element('td', label ?? pathScope.get(row.scope));
         // A shared alias alone cannot identify a radio sample in this snapshot.
         const match = row.kind === 'radio_metrics' && row.scope === 'relay' &&
@@ -10983,7 +11029,7 @@
           tr.setAttribute('aria-describedby', 'paths-note');
           tr.dataset.reportAt = String(row.at);
         }
-        if (row.kind === 'ha_signal') detail = validSignal ? sensorValue(this.#fmt, row.signal_dbm) : '';
+        if (sensorKind(row)) detail = validSignal ? sensorValue(this.#fmt, row, sensorLevel(row)) : '';
         if (row.kind === 'ble_scanner') {
           tr.className = 'scanner-row';
           if (label) tr.dataset.scannerAlias = label;
@@ -11060,7 +11106,7 @@
           }
           evidence.append(previous);
         }
-        const invalidSignal = row.kind === 'ha_signal' && row.state === 'reported' && !validSignal;
+        const invalidSignal = sensorKind(row) && row.state === 'reported' && !validSignal;
         const basis = invalidSignal ? null : gap ? 'Last valid report' : pathTime.get(row.basis);
         const checked = ['ble_scanner', 'mesh_cache'].includes(row.kind) && row.check_age_s !== undefined;
         const when = checked ? age(0, row.check_age_s >= 0 ? row.check_age_s : null, basis ?? 'Checked')

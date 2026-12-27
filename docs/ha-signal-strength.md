@@ -10,7 +10,23 @@ A bar shows the latest value in dBm. A tick marks the preceding report
 the integration saw from that sensor. For example, a change from −68 dBm
 to −62 dBm reads **6 dB higher**. **No change** means two different
 reports contained the same value. If only some sensors have two recent
-reports, **No comparison** marks those with just one. Their bars have no tick.
+reports, **No comparison** marks those with just one.
+
+## What’s the difference between dB and dBm?
+
+**dBm** measures a power level relative to one milliwatt. The bars use
+this scale. The source might be reporting received strength or a device’s
+advertised transmit power.
+
+**dB** describes a relative level. A sensor might report antenna gain,
+signal quality or line loss. Higher can mean more loss. The panel shows
+the current and previous numbers side by side or on separate lines on
+a phone. Compare the same sensor over time. For example, 9 dB followed
+by 12.5 dB reads **3.5 dB higher**. To find only relative sensor readings,
+select **Sensors** in Receiver reports and search for `dB`.
+
+The [source review](evidence/device-compatibility/signal-units.md) explains
+why the panel shows these readings separately.
 
 ## When did the report arrive?
 
@@ -27,7 +43,7 @@ change. A sensor can repeat an older reading, so the time it took the
 measurement may be unknown.
 
 From **Overview**, select a sensor number to open its report with the
-times already visible. **Back to sensors** returns to the bar. From
+times already visible. **Back to sensors** returns to the reading. From
 **Measurements**, **Back to measurements** returns to the shortcut.
 Escape works from the row or the back button.
 An existing search stays in place if it includes the report. Otherwise,
@@ -39,9 +55,9 @@ first current match when your search already includes a sensor.
 
 **Sources → Signal sensors** shows how many tracked sensors have a
 recent reading. For example, **2 of 3 reporting** means two sensors
-have a bar in Overview. The third still has a row in **Receiver
-reports**. Select **Check missing
-readings** or, when it’s the main action, **Check signal sensors**.
+have readings in Overview. The third still has a row in **Receiver
+reports**. Select **Check missing readings** or, when it’s the main
+action, **Check signal sensors**.
 The panel keeps your search if it matches a missing reading.
 
 | Status | What to check |
@@ -49,11 +65,11 @@ The panel keeps your search if it matches a missing reading.
 | Stale | The report expired or the host resumed from sleep. Some sensors only update when the value changes. |
 | Value unknown | Home Assistant has no value for this sensor. Check its next update. |
 | Sensor unavailable | Home Assistant marked the sensor unavailable. Check the integration that provides it. |
-| Invalid reading | The sensor reported a value the observer could not use. Check for a number between −200 and 100 dBm. |
+| Invalid reading | Check for a number within the panel’s range of −200 to 100 dBm or −300 to 300 dB. |
 | Reading unavailable | The panel has no further details. Check the sensor’s state in Home Assistant. |
 
 **Last valid report** shows when Home Assistant received the last usable reading.
-The gap may have started later. The bar returns with a new valid
+The gap may have started later. The reading returns with a new valid
 report. **Reporting again** means the observer saw an interruption,
 even if the sensor recovered before you saw the gap. A comparison
 needs two recent reports after the interruption. The first can repeat
@@ -84,13 +100,15 @@ power. Check what the source measures before interpreting a change.
 
 Any loaded integration can supply an eligible report. The source must be an
 existing, enabled HA registry sensor with `signal_strength` as its device class,
-a finite reading in `dBm` from −200 to +100, and a valid report time.[1][2]
+a finite reading in `dBm` from −200 to +100 or `dB` from −300 to +300,
+and a valid report time.[1][2] These bounds are input checks in
+Spectrum Observatory. The two units share the eight slots.
 Disabled sources, restored placeholders, and writes that predate registration
 are excluded.
 It also requires a newer write when a tracked ID changes registry owner.
 An unrelated registry edit does not invalidate a report. No brand or model
-match is required. `dB`, percentages, and other quantities are not relabeled as
-dBm. No new native sensor is created by this view.
+match is required. Percentages, `dBFS` and other units are excluded.
+No new native sensor is created by this view.
 
 **Received by Home Assistant** uses the [last reported time](https://www.home-assistant.io/docs/configuration/state_object/). It is not necessarily the time
 of a new physical measurement. An unchanged value can be written again and
@@ -105,7 +123,9 @@ sources. After a backward clock correction this can delay their admission.
 ## Which reports can be compared?
 
 Both reports must be less than 120 seconds old and belong to the same
-registry owner. The new report must have a later Home Assistant write
+registry owner and unit. A checked change from dBm to dB or back starts
+a new alias. A brief switch between checks interrupts the comparison even
+if the original unit returns. The new report must have a later Home Assistant write
 time. Reading the same cached state twice leaves the tick where it was.
 The observer can miss writes between checks. Some integrations only
 write a state when it changes. The interval between reports varies,
@@ -167,9 +187,12 @@ registry lookups on changes. A device outage that Home Assistant never
 reports can go unnoticed.
 
 The admin-only snapshot exposes an alias, report time, state and current
-dBm. A current row can also include `previous_report` with only `at` and
-`signal_dbm`. The comparison stays in memory. A panel cannot reconstruct a
-pair by matching aliases across snapshots. Home Assistant can reuse the
+value. Existing `ha_signal` rows use `signal_dbm`. Relative readings have
+their own `ha_signal_db` kind and `signal_db` field. Older panels skip
+the unfamiliar kind. A current row can also include `previous_report`
+with only `at` and the corresponding value field. The comparison stays
+in memory. A panel cannot reconstruct a pair by matching aliases
+across snapshots. Home Assistant can reuse the
 numbers after a reload.
 
 A current row can carry `resumed_after_gap: true` in place of

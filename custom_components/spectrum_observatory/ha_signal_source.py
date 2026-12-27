@@ -116,7 +116,8 @@ class ManagedSignalSource:
             event.data["entity_id"],
             attributes=state.attributes,
             value=state.state,
-            changed_at=state.last_updated_timestamp,
+            # Use the same datetime precision as last_reported in _consider.
+            changed_at=state.last_updated.timestamp(),
             now=time(),
         )
 

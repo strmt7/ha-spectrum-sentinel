@@ -544,8 +544,12 @@ def describe_paths(
         for row in snapshot["radio_sources"]
     )
     for row in ha_signals:
+        # Older panels ignore unknown kinds. They must never display a ratio
+        # as dBm, including in the help for a stale or invalid reading.
+        relative = row.get("unit") == "dB"
+        field = "signal_db" if relative else "signal_dbm"
         path = _path(
-            "ha_signal",
+            "ha_signal_db" if relative else "ha_signal",
             "ha_entity",
             _state(row["state"]),
             source=row.get("source"),
@@ -553,14 +557,15 @@ def describe_paths(
             basis="ha_report",
         )
         if row["state"] == "reported":
-            path["signal_dbm"] = row["signal_dbm"]
+            path[field] = row[field]
             if row.get("resumed_after_gap") is True:
                 path["resumed_after_gap"] = True
             elif previous := row.get("previous_report"):
-                path["previous_report"] = {
-                    "at": previous["at"],
-                    "signal_dbm": previous["signal_dbm"],
-                }
+                if field in previous:
+                    path["previous_report"] = {
+                        "at": previous["at"],
+                        field: previous[field],
+                    }
         elif row["state"] == "unavailable" and row.get("reading_issue") in (
             "unknown",
             "unavailable",

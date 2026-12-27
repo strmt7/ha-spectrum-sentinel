@@ -14,6 +14,7 @@ NOW = 1_800_000_000.0
 STEADY = 500.0
 KEY = "sensor.private_name"
 ATTRS = {"device_class": "signal_strength", "unit_of_measurement": "dBm"}
+DB_ATTRS = {**ATTRS, "unit_of_measurement": "dB"}
 
 
 class SignalReportTests(unittest.TestCase):
@@ -272,7 +273,10 @@ class SignalReportTests(unittest.TestCase):
             {**ATTRS, "device_class": "power"},
             {**ATTRS, "device_class": UserString("signal_strength")},
             {**ATTRS, "unit_of_measurement": UserString("dBm")},
-            {**ATTRS, "unit_of_measurement": "dB"},
+            {**ATTRS, "unit_of_measurement": "dBW"},
+            {**ATTRS, "unit_of_measurement": "dBFS"},
+            {**ATTRS, "unit_of_measurement": "db"},
+            {**ATTRS, "unit_of_measurement": "%"},
             {**ATTRS, "unit_of_measurement": "dbm"},
             {**ATTRS, "restored": True},
         ):
@@ -284,6 +288,134 @@ class SignalReportTests(unittest.TestCase):
                 self.assertEqual(self.book.ids(), ())
                 self.write(attributes=attributes)
                 self.assertEqual(self.book.summary(STEADY), [])
+
+    def test_relative_reports_keep_their_unit_through_comparison_outage_and_expiry(
+        self,
+    ):
+        self.write(value="0", attributes=DB_ATTRS, report_at=NOW - 30)
+        self.write(value="125.5", attributes=DB_ATTRS, report_at=NOW - 10)
+        identity = {"unit": "dB", "source": "HA signal 1"}
+        self.assertEqual(
+            self.book.summary(STEADY),
+            [
+                {
+                    **identity,
+                    "reported_at": NOW - 10,
+                    "state": "reported",
+                    "signal_db": 125.5,
+                    "previous_report": {"at": NOW - 30, "signal_db": 0},
+                }
+            ],
+        )
+        self.change("-120", attributes=DB_ATTRS)
+        self.assertIn("previous_report", self.book.summary(STEADY)[0])
+        self.change("private-label", attributes=DB_ATTRS, at=NOW - 1)
+        self.assertEqual(
+            self.book.summary(STEADY),
+            [
+                {
+                    **identity,
+                    "state": "unavailable",
+                    "reading_issue": "invalid",
+                    "reported_at": NOW - 10,
+                }
+            ],
+        )
+        self.write(value="-12.25", attributes=DB_ATTRS)
+        self.assertEqual(
+            self.book.summary(STEADY),
+            [
+                {
+                    **identity,
+                    "state": "reported",
+                    "reported_at": NOW,
+                    "signal_db": -12.25,
+                    "resumed_after_gap": True,
+                }
+            ],
+        )
+        self.assertEqual(
+            self.book.summary(STEADY + REPORT_TTL_S),
+            [
+                {
+                    **identity,
+                    "state": "stale",
+                    "reported_at": NOW,
+                }
+            ],
+        )
+
+    def test_unit_changes_reset_the_alias_and_require_newer_writes_in_both_directions(
+        self,
+    ):
+        self.write(report_at=NOW - 3)
+        self.write(attributes=DB_ATTRS, report_at=NOW - 3)
+        self.assertEqual(self.book.ids(), ())
+        self.write(attributes=DB_ATTRS, report_at=NOW - 2)
+        [relative] = self.book.summary(STEADY)
+        self.assertEqual(relative["source"], "HA signal 2")
+        self.assertEqual(relative["signal_db"], -61.5)
+        self.assertNotIn("previous_report", relative)
+        self.write(report_at=NOW - 1)
+        self.assertEqual(
+            self.book.summary(STEADY),
+            [
+                {
+                    "source": "HA signal 3",
+                    "state": "reported",
+                    "reported_at": NOW - 1,
+                    "signal_dbm": -61.5,
+                }
+            ],
+        )
+
+    def test_change_listener_does_not_consume_the_first_write_in_another_unit(self):
+        self.write(report_at=NOW - 5)
+        for i, (attrs, field) in enumerate(
+            ((DB_ATTRS, "signal_db"), (ATTRS, "signal_dbm"))
+        ):
+            at = NOW - 4 + i
+            self.change("-51", attributes=attrs, at=at)
+            self.assertEqual(self.book.summary(STEADY)[0]["state"], "unavailable")
+            self.write(report_at=at, attributes=attrs, value="-51")
+            [current] = self.book.summary(STEADY)
+            self.assertEqual(current["source"], f"HA signal {i + 2}")
+            self.assertEqual(current[field], -51)
+            self.assertNotIn("previous_report", current)
+            self.write(report_at=at - 1, attributes=ATTRS if i == 0 else DB_ATTRS)
+            self.assertEqual(self.book.summary(STEADY), [current])
+
+    def test_pending_unit_change_blocks_old_units_and_does_not_transfer_to_another_owner(
+        self,
+    ):
+        self.write(report_at=NOW - 10)
+        self.change("12", attributes=DB_ATTRS, at=NOW - 4)
+        self.write(report_at=NOW - 5)
+        self.write(report_at=NOW - 4)
+        self.write(attributes=DB_ATTRS, report_at=NOW - 5)
+        self.assertEqual(self.book.summary(STEADY)[0]["state"], "unavailable")
+        self.write(owner="new", attributes=DB_ATTRS, report_at=NOW - 4)
+        self.assertEqual(self.book.summary(STEADY), [])
+        self.write(owner="new", attributes=DB_ATTRS, report_at=NOW - 3)
+        self.assertEqual(self.book.summary(STEADY)[0]["source"], "HA signal 2")
+
+    def test_relative_and_absolute_reports_share_one_budget(self):
+        for value in ("301", "-300.1", "nan", "-inf", "3 dB", "0" * 33, None, 1):
+            self.write(attributes=DB_ATTRS, value=value)
+            self.assertEqual(self.book.ids(), ())
+        for i in range(MAX_TRACKED):
+            self.write(
+                f"key{i}",
+                attributes=DB_ATTRS if i % 2 else ATTRS,
+                value=str(300 if i == 1 else -300 if i == 3 else 0),
+            )
+        self.write("excess", attributes=DB_ATTRS)
+        rows = self.book.summary(STEADY)
+        self.assertEqual(len(rows), MAX_TRACKED)
+        self.assertEqual(
+            [r["signal_db"] for r in rows if "signal_db" in r], [300, -300, 0, 0]
+        )
+        self.assertTrue(all(("signal_db" in r) != ("signal_dbm" in r) for r in rows))
 
     def test_only_bounded_finite_numeric_strings_in_range(self):
         for value in (

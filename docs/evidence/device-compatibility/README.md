@@ -15,6 +15,9 @@ Neither observation proves that a channel power measurement is available.
 The dashboard should show the reading, the missing field and how recently
 each was checked. An adapter list alone cannot answer those questions.
 
+The [Home Assistant signal unit review](signal-units.md) shows how a
+single entity class can represent both a power level and a ratio.
+
 ## What established projects actually do
 
 | Method | Primary evidence | What to borrow and where the evidence stops |

@@ -1404,6 +1404,101 @@ test('a returning sensor never compares across a gap in either view or a timesta
   assert.doesNotMatch(table.textContent, /Reporting again|private-value/);
 });
 
+function dbReport(index, latest, previous) {
+  return { kind: 'ha_signal_db', scope: 'ha_entity', state: 'reported', basis: 'ha_report',
+    source: 'HA signal ' + index, signal_db: latest, at: empty.at - 7,
+    ...(previous === undefined ? {} : { previous_report: { at: empty.at - 29, signal_db: previous } }) };
+}
+
+test('relative sensor levels have no power scale and never stretch the dBm bars', async t => {
+  const timers = controlTimers(t);
+  const ratio = dbReport(1, 125.5, 120), power = signalPair(2, -60, -65);
+  let paths = pathView(ratio, power, dbReport(3, 0), dbReport(4, -5, -290));
+  const { root, requests } = mount(t, () => ({ ...empty, receiver_paths: paths }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const list = get('sensor-readings'), meter = list.querySelector('meter');
+  assert.equal(get('overview-sensors').textContent, '4 recent reports');
+  assert.equal(get('sensor-scale').textContent, 'Bars show -100 to 0 dBm.');
+  assert.equal(list.querySelectorAll('meter').length, 1);
+  assert.equal(list.querySelectorAll('.sensor-prior').length, 1);
+  assert.deepEqual([meter.min, meter.max, meter.value], [-100, 0, -60]);
+  assert.equal(get('sensor-relative').hidden, false);
+  assert.equal(get('measure-signal-label').textContent, 'Relative level');
+  assert.match(list.children[0].textContent, /Previous 120 dB.*125\.5 dB.*5\.5 dB higher/);
+  assert.match(list.children[2].textContent, /0 dB.*No comparison/);
+  assert.doesNotMatch(list.children[2].textContent, /dBm/);
+  get('sensor-toggle').click();
+  assert.equal(list.children[3].hidden, false);
+  assert.equal(meter.min, -100);
+  const origin = list.children[0].querySelector('button');
+  assert.match(origin.getAttribute('aria-label'), /125\.5 dB, 7 s ago, 5\.5 dB higher, previous report 120 dB, 29 s ago/);
+  origin.click();
+  assert.equal(root.activeElement.dataset.currentSignal, 'HA signal 1');
+  assert.equal(root.activeElement.querySelectorAll('time').length, 2);
+  assert.doesNotMatch(root.activeElement.textContent, /dBm/);
+  assert.equal(requests.length, 1);
+  root.activeElement.querySelector('.sensor-back').click();
+  assert.equal(root.activeElement, origin);
+  paths = pathView(dbReport(1, 0, -2.25));
+  await timers.advance(1);
+  assert.equal(list.querySelector('meter'), null);
+  assert.equal(get('sensor-note').hidden, true);
+  assert.equal(get('sensor-scale').textContent, '');
+  assert.equal(get('sensor-key').textContent, '');
+  assert.equal(get('sensor-preview').hidden, false);
+  assert.doesNotMatch(get('sensor-preview').textContent + get('signal-detail').textContent, /dBm|weak to strong/);
+  assert.match(list.textContent, /2\.25 dB higher/);
+  get('measure-signal').querySelector('button').click();
+  assert.equal(root.activeElement.dataset.currentSignal, 'HA signal 1');
+  assert.equal(root.activeElement.querySelectorAll('time').length, 2);
+  paths = pathView(power);
+  await timers.advance(1);
+  assert.equal(get('sensor-relative').hidden, true);
+  assert.equal(get('sensor-relative').textContent, '');
+  assert.equal(list.querySelector('meter').value, -60);
+});
+
+test('sensor value searches distinguish dB from dBm and exclude prior values and changes', async t => {
+  const rows = [dbReport(1, -60, -30), signalPair(2, -60, -70), dbReport(3, 10, 0)];
+  const { root } = mount(t, () => ({ ...empty, receiver_paths: pathView(...rows) }), {}, false, 'sources');
+  await tick();
+  const get = id => root.getElementById(id);
+  const field = get('path-filter');
+  const results = term => {
+    field.value = term;
+    field.dispatchEvent(new dom.window.Event('input'));
+    return [...root.querySelectorAll('#coverage-rows tr:not([hidden])')].map(row => row.dataset.currentSignal);
+  };
+  assert.deepEqual(results('dB'), ['HA signal 1', 'HA signal 3']);
+  assert.match(get('paths-note').textContent, /gain, loss/);
+  assert.deepEqual(results('-60 dBm'), ['HA signal 2']);
+  assert.doesNotMatch(get('paths-note').textContent, /gain, loss/);
+  assert.deepEqual(results('−60 dB'), ['HA signal 1']);
+  assert.deepEqual(results('HA signal 2 dB'), []);
+  assert.deepEqual(results('10 dB'), ['HA signal 3']);
+  assert.deepEqual(results('-30 dB'), []);
+});
+
+test('relative sensors reject mixed fields, unsafe values and ambiguous aliases', async t => {
+  const rows = [dbReport(1, 20, -40), signalPair(1, -30, -40),
+    { ...dbReport(2, 0), signal_dbm: -70 }, { ...signalPair(3, -50, -60), signal_db: -50 },
+    dbReport(4, 301), dbReport(5, -300.01), dbReport(6, '25'), dbReport(7, NaN),
+    { ...dbReport(8, 20), source: 'private-sensor' }, { ...dbReport(9, 20), scope: 'relay' },
+    { ...dbReport(10, -300), previous_report: { at: empty.at - 20, signal_dbm: -55 } },
+    { ...dbReport(11, 300), previous_report: { at: empty.at - 15, signal_db: 2, signal_dbm: -55 } },
+    { ...sensorGap(12, 'invalid'), kind: 'ha_signal_db' }];
+  const { root } = mount(t, () => ({ ...empty, receiver_paths: pathView(...rows) }));
+  await tick();
+  const list = root.getElementById('sensor-readings'), table = root.getElementById('coverage-rows');
+  assert.equal(list.children.length, 2);
+  assert.equal(root.getElementById('overview-sensors').textContent, '2 of 3 reporting');
+  assert.equal(table.querySelectorAll('[data-current-signal]').length, 2);
+  assert.equal(table.querySelector('.signal-comparison'), null);
+  assert.match(table.querySelector('[data-signal-gap]').textContent, /−300 to 300 dB\./);
+  assert.doesNotMatch(list.textContent + table.textContent, /private-sensor|-55|301|dBm/);
+});
+
 test('sensor comparisons distinguish higher, lower and equal reports and share a scale', async t => {
   const timers = controlTimers(t);
   const rows = [signalPair(1, -62, -68.25), signalPair(2, -84, -80), signalPair(3, 0, 0),
@@ -12810,7 +12905,7 @@ test('waiting signal sensors give passive entity guidance without changing other
   const guide = index => rows.children[index].querySelector('.path-guide').textContent;
   assert.match(guide(0), /Settings → Devices & services → Entities/);
   assert.match(guide(0), /disabled/i);
-  assert.match(guide(0), /dBm/);
+  assert.match(guide(0), /dBm or dB/);
   assert.equal(rows.querySelector('a, button, input, [role="button"]'), null);
   assert.equal(guide(1), 'The first update will appear here.');
   assert.equal(guide(2), 'The first update will appear here.');

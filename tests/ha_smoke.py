@@ -493,6 +493,83 @@ async def check_managed_registry_reassignment(hass, observer_type):
         registry.async_remove(entity_id)
 
 
+async def check_relative_signals(hass, admin, ids, observer, absolute):
+    """Verify both units through real Core events and both admin views."""
+    relative = {**HA_SIGNAL_ATTRS, "unit_of_measurement": "dB"}
+    key = signal_fixture(hass, "fixture_relative", "0", extras=relative)
+
+    async def read(view=None):
+        options = {"view": view} if view else {}
+        snapshot = await ws_call(admin, next(ids), DOMAIN + "/snapshot", **options)
+        assert key not in json.dumps(snapshot) and snapshot["alarm"] is None
+        assert not snapshot["radio_sources"] and not snapshot["power_sources"]
+        rows = [
+            r for r in snapshot["receiver_paths"]["rows"] if r["scope"] == "ha_entity"
+        ]
+        assert len(rows) == 2 and rows[0] == absolute, rows
+        return rows[1]
+
+    try:
+        await hass.async_block_till_done()
+        first = await read()
+        assert first == {
+            "kind": "ha_signal_db",
+            "scope": "ha_entity",
+            "source": first["source"],
+            "state": "reported",
+            "basis": "ha_report",
+            "at": hass.states.get(key).last_reported.timestamp(),
+            "signal_db": 0,
+        }
+        assert first["source"] != absolute["source"]
+        hass.states.async_set(key, "12.5", relative)
+        await hass.async_block_till_done()
+        observer.async_tick()
+        second = await read("summary")
+        assert second == {
+            **first,
+            "at": hass.states.get(key).last_reported.timestamp(),
+            "signal_db": 12.5,
+            "previous_report": {"at": first["at"], "signal_db": 0},
+        }
+        hass.states.async_set(key, "unknown", relative)
+        await hass.async_block_till_done()
+        gap = await read()
+        assert gap["kind"] == "ha_signal_db" and gap["reading_issue"] == "unknown"
+        assert (
+            gap["at"] == second["at"]
+            and "signal_db" not in gap
+            and "previous_report" not in gap
+        )
+        aliases = {first["source"], absolute["source"]}
+        for attrs, kind, field in (
+            (HA_SIGNAL_ATTRS, "ha_signal", "signal_dbm"),
+            (relative, "ha_signal_db", "signal_db"),
+        ):
+            hass.states.async_set(key, "-40", attrs)
+            await hass.async_block_till_done()
+            observer.async_tick()
+            switched = await read("summary")
+            assert switched["source"] not in aliases
+            aliases.add(switched["source"])
+            assert switched == {
+                "kind": kind,
+                "scope": "ha_entity",
+                "source": switched["source"],
+                "state": "reported",
+                "basis": "ha_report",
+                field: -40,
+                "at": hass.states.get(key).last_reported.timestamp(),
+            }
+    finally:
+        hass.states.async_remove(key)
+        entity_registry.async_get(hass).async_remove(key)
+        await hass.async_block_till_done()
+    print(
+        "PASS: mixed dB and dBm sources and unit changes retained distinct values and aliases"
+    )
+
+
 async def check_managed_signals(hass, admin, ids, runtime, initial, entity_id):
     with (
         patch.object(
@@ -535,6 +612,7 @@ async def check_managed_signals(hass, admin, ids, runtime, initial, entity_id):
     repeated = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
     assert managed_paths(repeated) == [pair]
     assert entity_id not in json.dumps(repeated)
+    await check_relative_signals(hass, admin, ids, runtime.managed_signals, pair)
 
     added = signal_fixture(hass, "fixture_late_sensor", "0")
     await hass.async_block_till_done()
@@ -2653,7 +2731,9 @@ async def run(config_dir):
             "fixture_preexisting_sensor",
             extras={"friendly_name": "hidden-fixture-label"},
         )
-        signal_fixture(hass, "fixture_wrong_unit", extras={"unit_of_measurement": "dB"})
+        signal_fixture(
+            hass, "fixture_wrong_unit", extras={"unit_of_measurement": "dBFS"}
+        )
         signal_fixture(hass, "fixture_disabled", disabled=True)
         signal_fixture(hass, "fixture_restored", extras={"restored": True})
         signal_fixture(hass, "fixture_before_registry_owner", before_registration=True)

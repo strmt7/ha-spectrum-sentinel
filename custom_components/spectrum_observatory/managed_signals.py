@@ -9,27 +9,31 @@ MAX_TRACKED = 8
 REPORT_TTL_S = 120
 
 
-def _eligible(attributes):
+def _signal_unit(attributes):
     if not isinstance(attributes, Mapping) or attributes.get("restored"):
-        return False
+        return None
     device_class = attributes.get("device_class")
     unit = attributes.get("unit_of_measurement")
-    return (
-        isinstance(device_class, str)
-        and device_class == "signal_strength"
-        and isinstance(unit, str)
-        and unit == "dBm"
-    )
+    if not isinstance(device_class, str) or device_class != "signal_strength":
+        return None
+    if isinstance(unit, str):
+        if unit == "dBm":
+            return "dBm"
+        if unit == "dB":
+            return "dB"
+    return None
 
 
-def _signal_dbm(value):
+def _signal_level(value, unit):
     if not isinstance(value, str) or len(value) > 32:
         return None
     try:
-        dbm = float(value)
+        level = float(value)
     except ValueError:
         return None
-    return dbm if -200 <= dbm <= 100 else None
+    # Relative levels have no common reference or direction of improvement.
+    low, high = (-300, 300) if unit == "dB" else (-200, 100)
+    return level if low <= level <= high else None
 
 
 def _valid_report_time(report_at, now):
@@ -56,7 +60,7 @@ class _Previous:
     """Only scalars. Never retain a link to a previous report or registry owner."""
 
     at: float
-    signal_dbm: float
+    level: float
     deadline: float
 
 
@@ -67,25 +71,35 @@ class _Report:
     seen_at: float
     reported_at: float
     deadline: float
-    signal_dbm: float | None
+    unit: str
+    level: float | None
     previous: _Previous | None = None
     reading_issue: str | None = None
     resumed_after_gap: bool = False
+    unit_change_at: float = 0.0
 
-    def interrupt(self, at, issue):
+    @property
+    def cutoff(self):
+        return max(self.seen_at, self.unit_change_at)
+
+    def interrupt(self, at, issue, *, unit_change=False):
         """Break a comparison even when an event arrives after the next tick."""
-        if at is not None and at < self.seen_at:
+        if at is not None and at < self.cutoff:
             if self.previous is not None and self.previous.at < at:
                 self.previous = None
                 self.resumed_after_gap = True
             return
-        self.signal_dbm = None
+        self.level = None
         self.previous = None
         self.resumed_after_gap = False
         self.reading_issue = issue if at is not None else None
-        # Reject replays without assigning the outage time to a good value.
+        # A valid change of unit fences the old unit immediately. Only a
+        # registry check of the new unit can accept the transition itself.
         if at is not None:
-            self.seen_at = at
+            if unit_change:
+                self.unit_change_at = at
+            else:
+                self.seen_at = at
 
     def observe_clock(self, now, steady):
         """Apply forward jumps even between writes. Never extend either deadline."""
@@ -99,15 +113,15 @@ class _Report:
         if steady >= min(previous.deadline, limit):
             self.previous = None
         elif limit < previous.deadline:
-            self.previous = _Previous(previous.at, previous.signal_dbm, limit)
+            self.previous = _Previous(previous.at, previous.level, limit)
 
     def previous_for(self, steady):
-        if self.signal_dbm is None or steady >= self.deadline:
+        if self.level is None or steady >= self.deadline:
             return None
-        return _Previous(self.reported_at, self.signal_dbm, self.deadline)
+        return _Previous(self.reported_at, self.level, self.deadline)
 
     def state(self, steady):
-        if self.signal_dbm is None:
+        if self.level is None:
             return "unavailable"
         return "reported" if steady < self.deadline else "stale"
 
@@ -142,7 +156,7 @@ class SignalReports:
         if old is not None:
             # Keep only the write cutoff. Fold overflow into a conservative
             # common floor so retired writes cannot return after a rollback.
-            self._retired[key] = old.seen_at
+            self._retired[key] = old.cutoff
             if len(self._retired) > MAX_TRACKED:
                 _, cutoff = self._retired.popitem(last=False)
                 self._retired_through = max(self._retired_through, cutoff)
@@ -169,41 +183,55 @@ class SignalReports:
         report = self._reports.get(key)
         if report is None:
             return
-        eligible = _eligible(attributes)
-        if eligible and _signal_dbm(value) is not None:
+        unit = _signal_unit(attributes)
+        usable = unit is not None and _signal_level(value, unit) is not None
+        if usable and unit == report.unit:
             return
         at = changed_at if _valid_report_time(changed_at, now) else None
         if at is not None and at <= self._resume_through:
             return
-        report.interrupt(at, _reading_issue(value) if eligible else None)
+        report.interrupt(
+            at,
+            _reading_issue(value) if unit == report.unit else None,
+            unit_change=usable,
+        )
 
     def consider(self, key, *, owner, attributes, value, report_at, now, steady):
-        if not _eligible(attributes):
+        unit = _signal_unit(attributes)
+        if unit is None:
             self.forget(key)
             return
         old = self._reports.get(key)
-        if old is not None and old.owner != owner:
-            self.forget(key)
-            old = None
-
-        dbm = _signal_dbm(value)
         valid_time = (
             _valid_report_time(report_at, now)
             and type(steady) in (int, float)
             and isfinite(steady)
         )
+        if old is not None and old.owner != owner:
+            self.forget(key)
+            old = None
         if old is not None and valid_time:
             old.observe_clock(now, steady)
         if valid_time and report_at <= self._resume_through:
             return
-        if dbm is None:
+        if old is not None and old.unit != unit:
+            if valid_time and report_at < old.cutoff:
+                return
+            if valid_time:
+                # The new unit is confirmed. Retire only the old unit's
+                # cutoff so the change itself can be its first fresh report.
+                old.unit_change_at = 0.0
+            self.forget(key)
+            old = None
+        level = _signal_level(value, unit)
+        if level is None:
             if old is not None:
                 old.interrupt(report_at if valid_time else None, _reading_issue(value))
             elif valid_time and key in self._retired:
                 # A replacement owner's outage also supersedes earlier writes.
                 self._retired[key] = max(self._retired[key], report_at)
             return
-        if not valid_time or (old is not None and report_at <= old.seen_at):
+        if not valid_time or (old is not None and report_at <= old.cutoff):
             return
 
         remaining = REPORT_TTL_S - (now - report_at)
@@ -239,8 +267,9 @@ class SignalReports:
             seen_at=report_at,
             reported_at=report_at,
             deadline=steady + remaining,
-            signal_dbm=dbm,
-            resumed_after_gap=old is not None and old.signal_dbm is None,
+            unit=unit,
+            level=level,
+            resumed_after_gap=old is not None and old.level is None,
             previous=old.previous_for(steady)
             if old is not None and remaining > 0
             else None,
@@ -257,8 +286,12 @@ class SignalReports:
                 "state": state,
                 "reported_at": report.reported_at,
             }
+            field = "signal_dbm"
+            if report.unit == "dB":
+                row["unit"] = "dB"
+                field = "signal_db"
             if state == "reported":
-                row["signal_dbm"] = report.signal_dbm
+                row[field] = report.level
                 if report.resumed_after_gap:
                     row["resumed_after_gap"] = True
             elif state == "unavailable" and report.reading_issue:
@@ -271,7 +304,7 @@ class SignalReports:
             ):
                 row["previous_report"] = {
                     "at": previous.at,
-                    "signal_dbm": previous.signal_dbm,
+                    field: previous.level,
                 }
             elif previous is not None:
                 report.previous = None

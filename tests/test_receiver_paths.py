@@ -66,6 +66,37 @@ class ReceiverPathTests(unittest.TestCase):
         self.assertNotIn("signal_dbm", stale)
         self.assertNotIn("private-fixture", json.dumps(paths))
 
+    def test_relative_reports_never_borrow_a_dbm_field_or_prior(self):
+        sensor = {
+            "source": "HA signal 1",
+            "state": "reported",
+            "reported_at": NOW,
+            "unit": "dB",
+            "signal_db": 0,
+            "signal_dbm": -61,
+            "previous_report": {"at": NOW - 2, "signal_db": -3.5, "owner": "private"},
+        }
+        paths = result(
+            ha_signals=[
+                sensor,
+                {**sensor, "state": "stale"},
+                {**sensor, "state": "unavailable", "reading_issue": "invalid"},
+                {**sensor, "previous_report": {"at": NOW - 1, "signal_dbm": -70}},
+            ]
+        )
+        current, stale, gap, other = [
+            r for r in paths["rows"] if r["kind"] == "ha_signal_db"
+        ]
+        self.assertEqual(current["signal_db"], 0)
+        self.assertEqual(current["previous_report"], {"at": NOW - 2, "signal_db": -3.5})
+        self.assertEqual(gap["reading_issue"], "invalid")
+        self.assertNotIn("previous_report", other)
+        for row in (stale, gap):
+            self.assertNotIn("signal_db", row)
+            self.assertNotIn("previous_report", row)
+        self.assertNotIn("signal_dbm", json.dumps(paths))
+        self.assertNotIn("private", json.dumps(paths))
+
     def test_only_a_current_sensor_can_resume_and_never_with_a_prior(self):
         sensor = {
             "source": "HA signal 1",

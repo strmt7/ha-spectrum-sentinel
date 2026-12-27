@@ -1348,6 +1348,16 @@ ages and the difference in dB. As in a [bullet graph](https://help.tableau.com/c
 the reference shares the bar’s scale. Include the direction in words.
 The reference is a reading from the same source, never a target or alarm.
 
+**Relative sensor readings.** The [Core source review](evidence/device-compatibility/signal-units.md)
+found signal sensors that report gain, loss or quality in dB. Keep
+these readings numeric and reserve the bars for dBm. Both units
+share the existing eight slots. A unit change breaks comparisons.
+The [Core exercise](../tests/ha_smoke.py) checks both directions through
+the admin WebSocket. The [browser exercise](../tests/sidebar_browser.py)
+checks mixed units, report times and a dB search on desktop and phone.
+In an observed follow-up, ask which reading changed and whether that
+alone tells the participant that reception improved.
+
 **Looking up report times.** A user who starts in **Receiver reports**
 can now select a sensor's age to check both receipt times in the same row.
 The [disclosure](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/)
@@ -1869,7 +1879,7 @@ The [sensor comparison](ha-signal-strength.md) follows the
 It shows three reports initially and up to eight on request. The keyboard
 test checks both Enter and Space, focus and a common scale. At 320 CSS
 pixels each bar sits below its label so the sensor number stays with its name. The chart and
-Receiver reports apply the same checks to aliases, dBm values and report times.
+Receiver reports apply the same checks to aliases, units, values and report times.
 Each sensor number opens its own report in the existing snapshot. A
 [button moves focus](https://www.w3.org/WAI/ARIA/apg/patterns/button/)
 to that row. **Back to sensors** and Escape return by alias even if the

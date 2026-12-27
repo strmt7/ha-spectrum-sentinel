@@ -2134,6 +2134,74 @@ def check_sensor_report(post, width, capture=None):
     )
 
 
+def check_sensor_units(post, width, capture=None):
+    """Keep ratio readings separate from bars and follow one report by keyboard."""
+    ready = post(
+        "/execute/async",
+        {
+            "script": """
+              const done = arguments[0], root = loadFixture('mixed-units', true).shadowRoot;
+              const get = id => root.getElementById(id);
+              requestAnimationFrame(() => {
+                const list = get('sensor-readings'), meter = list.querySelector('meter');
+                const ratios = [...list.querySelectorAll('li[data-relative]')];
+                if (list.querySelectorAll('meter').length !== 1 || meter.min !== -100 ||
+                    meter.max !== 0 || !get('sensor-relative').offsetHeight || ratios.length !== 2 ||
+                    list.scrollWidth > list.clientWidth + 1) return done('Unexpected scale or layout');
+                for (const [i, row] of ratios.entries()) {
+                  const ref = row.querySelector('.sensor-reference'), detail = row.querySelector('.bar-detail');
+                  const bounds = [row.firstElementChild, ref, detail].map(el => el.getBoundingClientRect());
+                  const box = row.getBoundingClientRect();
+                  if (row.querySelector('meter,.sensor-prior') || /dBm/.test(row.innerText) ||
+                      ref.innerText !== ['Previous 9 dB', 'Previous 0 dB'][i] ||
+                      detail.firstChild.textContent !== ['12.5 dB', '-6 dB'][i] ||
+                      bounds.some((a, k) => !a.width || !a.height || a.left < box.left - 1 ||
+                        a.right > box.right + 1 || bounds.slice(k + 1).some(b =>
+                          Math.min(a.right, b.right) > Math.max(a.left, b.left) + 1 &&
+                          Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top) + 1)))
+                    return done('Mixed or overlapping ratio readings ' + JSON.stringify(bounds));
+                }
+                ratios[0].querySelector('button').focus();
+                get('sensor-preview').scrollIntoView({block:'center'});
+                done('ok');
+              });
+            """,
+            "args": [],
+        },
+    )
+    if ready != "ok":
+        raise AssertionError(f"Signal units at {width}px. {ready}")
+    if capture:
+        capture()
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+              const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+              const row = root.activeElement;
+              if (row?.dataset.currentSignal !== 'HA signal 2' || row.querySelectorAll('time').length !== 2 ||
+                  row.innerText.includes('dBm') || !row.innerText.includes('3.5 dB higher') ||
+                  !row.innerText.includes('9 dB')) return false;
+              const filter = root.getElementById('path-filter');
+              filter.value = 'dB';
+              filter.dispatchEvent(new Event('input'));
+              const table = root.getElementById('paths-table');
+              return !row.hidden && !row.querySelector('time') &&
+                table.querySelectorAll('tbody tr:not([hidden])').length === 2 &&
+                table.scrollWidth <= table.clientWidth + 1;
+            """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            f"Relative report, times or unit filter failed at {width}px"
+        )
+    print(
+        f"PASS: dB reports stayed off the dBm scale and opened by keyboard at {width}px"
+    )
+
+
 def check_sensor_gaps(post, width, capture=None, capture_overview=None):
     """Keep the matching gap visible when a keyboard user follows the shortcut."""
     ready = post(
@@ -4741,6 +4809,7 @@ def exercise(root, session, output):
             check_sensor_list(post, width)
             check_sensor_report(post, width)
             check_sensor_times(post, width)
+            check_sensor_units(post, width)
             check_sensor_gaps(post, width)
             check_reconnect(post, width)
             check_path_filter(post, width)
@@ -6539,6 +6608,13 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
             output / "sensor-minutes-phone.png", screenshot(root, session, 320, 1080)
         ),
         sensor=8,
+    )
+    check_sensor_units(
+        post,
+        320,
+        lambda: save_capture(
+            output / "sensor-units-phone.png", screenshot(root, session, 320, 1080)
+        ),
     )
     check_sensor_gaps(
         post,

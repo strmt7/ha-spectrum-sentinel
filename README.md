@@ -32,10 +32,12 @@ driver supplied no usable noise level for that frequency.
 **No report** means there’s no current reading available to you.
 See the [comparison and hardware guide](docs/evidence/competitive-review/README.md).
 
-When Home Assistant reports signal strength, the overview shows up to
-three anonymous sensor readings in dBm. A tick on a bar marks the previous
-report seen from that sensor. Select the sensor to check both values and
-their report ages. Home Assistant can receive the same reading again.
+When Home Assistant reports signal strength, Overview shows up to three
+anonymous readings at first. A bar shows power in dBm. A tick marks the
+previous report from that sensor. Relative readings in dB show the
+previous value in numbers because a larger number can mean more gain
+or more loss. Select a sensor to check both reports and their ages.
+Home Assistant can receive the same reading again.
 
 **Wi-Fi results by channel** shows up to three channels, starting with
 the one that has the most saved results. Expand a
