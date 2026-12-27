@@ -1562,7 +1562,7 @@
       #link-preview .link-readings { max-width: none; }
       #link-preview .link-readings > div { align-items: baseline; padding-block: .4rem; }
       #link-preview dd { margin-inline-start: auto; }
-      #noise-preview { overflow-wrap: anywhere; }
+      #noise-preview { container: noise-preview / inline-size; overflow-wrap: anywhere; }
       #noise-source { margin-top: 10px; font-size: var(--body); font-weight: 600; }
       #noise-list { display: grid; gap: 8px; margin-top: 8px; }
       #noise-list button {
@@ -1579,6 +1579,13 @@
       #noise-list .noise-pair { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem; }
       #noise-list .noise-pair span { font-variant-numeric: tabular-nums; color: var(--ink); }
       #noise-list .noise-action { color: var(--wave); font-weight: 600; margin-top: .35rem; }
+      @container noise-preview (max-width: 24rem) {
+        #noise-source[hidden] + #noise-list button:has(strong) {
+          display: flex; flex-wrap: wrap; justify-content: space-between; row-gap: 3px;
+        }
+        #noise-source[hidden] + #noise-list button:has(strong) > span { flex-basis: 100%; font-size: var(--note); }
+        #noise-source[hidden] + #noise-list strong { margin-inline-start: auto; font-size: var(--body); }
+      }
       #overview-wifi-plot { margin-bottom: 0; overflow-wrap: anywhere; }
       #overview-wifi-plot h3 { color: var(--ink); }
       #overview-wifi-plot[data-kind="channels"] { container: channel-preview / inline-size; }
@@ -5534,7 +5541,7 @@
     const primary = adapters.find(item => item.top.length) ?? surveySource ?? radioSource ?? settingsSource ?? queueSource
       ?? adapters.find(item => item.state === 'fresh');
     const noisePreview = primary?.noiseLabel && !primary.top.length && !primary.busyLabel && !primary.airtime
-      ? adapters.filter(item => item.noiseLabel) : [];
+      ? wifiSurveyRows(adapters, item => item.noiseLabel) : [];
     return { adapters, primary, surveySource, radioSource, settingsSource, queueSource, busy, noise, unavailableCaches, limited, omitted,
       noisePreview, staleSources: [...staleSources.values()] };
   }
@@ -5542,9 +5549,13 @@
   // Single readings already have a shortcut. Noise-only previews list every adapter.
   function surveyComparison({ adapters, busy, noise, noisePreview }) {
     if (noisePreview.length || !adapters.some(row => (row.busyLabel && row !== busy) || (row.noiseLabel && row !== noise))) return [];
+    return wifiSurveyRows(adapters, row => row.busyLabel || row.noiseLabel);
+  }
+
+  function wifiSurveyRows(adapters, include) {
     // The inspector selects by source and interface, even when revisions differ.
     if (new Set(adapters.map(row => row.key)).size !== adapters.length) return [];
-    return adapters.filter(row => row.busyLabel || row.noiseLabel).map(row => ({
+    return adapters.filter(include).map(row => ({
       key: row.key,
       identity: JSON.stringify([wifiInterfaceKey(row), row.surveyReading?.frequency_mhz ?? row.surveyFrequencies]),
       row,
@@ -5567,7 +5578,7 @@
         count += row.count;
       }
       remaining.set(sourceId, remaining.get(sourceId) - count);
-      rows.push({ key, sourceId, label, name, count, identity: wifiInterfaceKey(adapter) });
+      rows.push({ key, sourceId, label, name, count, identity: wifiChannelKey(adapter) });
     }
     return [...remaining.values()].every(value => value === 0) ? rows : [];
   }
@@ -8138,6 +8149,7 @@
         this.#wifiPreview(null, inventoryRows(this.#data.wifi_hardware)));
       this.#bindPreviewPages('noise', 'noise-list', 'noise readings', () =>
         this.#noisePreview(wifiObservers(this.#fmt, this.#data.wifi_sources)));
+      this.#bindWifiRows(this.$('noise-list'));
       this.#bindPreviewPages('mesh', 'mesh-preview', 'diagnostic reports', () => {
         if (this.#evidenceViewer) this.#meshPreview(meshReports(this.#fmt, receiverRows(this.#data.receiver_paths)));
       });
@@ -9064,11 +9076,10 @@
       this.#text(kind + '-summary', action ? note : text);
     }
 
-    #bindWifiRows(list, details) {
+    #bindWifiRows(list) {
       list.addEventListener('click', event => {
         const button = event.target.closest('button');
-        if (!button || !details.open || details.hidden) return;
-        if (!this.#lastSnapshot || overdue(this.#lastSnapshot)) return this.#holdReadings();
+        if (!button || button.closest('[hidden], details:not([open])')) return;
         this.#inspectWifi(button.dataset.observer, button);
       });
     }
@@ -9097,7 +9108,7 @@
         });
       };
       this.#bindPreviewPages('limit', list.id, 'Wi-Fi source', draw);
-      this.#bindWifiRows(list, details);
+      this.#bindWifiRows(list);
       return model => {
         const omitted = model?.observers.omitted ?? 0;
         if (!omitted && details.hidden) return;
@@ -9116,6 +9127,12 @@
 
     // Page the already validated rows. A poll can move a focused source
     // or the return destination of the open inspector to a different page.
+    #wifiPageIndex(list, rows) {
+      const active = this.shadowRoot.activeElement;
+      const origin = list.contains(active) ? active : this.#sourceNav.origin('wifi-title');
+      return list.contains(origin) ? rows.findIndex(item => item.identity === origin.value) : -1;
+    }
+
     #bindWifiComparison(kind, label, render) {
       const prefix = 'wifi-' + kind;
       const title = this.$(prefix + '-title');
@@ -9126,8 +9143,7 @@
       let rows = [];
       const draw = () => {
         const active = this.shadowRoot.activeElement;
-        const origin = list.contains(active) ? active : this.#sourceNav.origin('wifi-title');
-        const match = list.contains(origin) ? rows.findIndex(item => item.identity === origin.value) : -1;
+        const match = this.#wifiPageIndex(list, rows);
         const multiple = rows.length > PREVIEW_SIZE;
         const expanded = multiple && all.getAttribute('aria-expanded') === 'true';
         if (!multiple && tools.contains(active)) title.focus({ preventScroll: true });
@@ -9151,7 +9167,7 @@
         all.setAttribute('aria-expanded', String(all.getAttribute('aria-expanded') !== 'true'));
         draw();
       });
-      this.#bindWifiRows(list, details);
+      this.#bindWifiRows(list);
       return items => {
         if (items.length < 2 && details.hidden) return;
         rows = items.length > 1 ? items : [];
@@ -9208,14 +9224,20 @@
       }
     }
 
-    #wifiTarget(id, candidates) {
+    // The inspector follows a name. A focused shortcut and its return
+    // destination also need continuity across reports with that name.
+    #trackWifiShortcut(link, identity, fallback) {
+      if (link.dataset.interface === identity) return;
+      if (this.shadowRoot.activeElement === link) this.$(fallback).focus();
+      if (identity) link.dataset.interface = identity;
+      else delete link.dataset.interface;
+    }
+
+    #wifiTarget(id, candidates, identify = wifiInterfaceKey) {
       const link = this.$(id);
       const previous = link.dataset.observer;
       const target = candidates.find(item => item.key === previous) ?? candidates[0];
-      // Never change a focused action to a different interface during a poll.
-      if (previous !== target?.key && this.shadowRoot.activeElement === link) {
-        this.$('go-sources').focus({ preventScroll: true });
-      }
+      this.#trackWifiShortcut(link, target && identify(target), 'go-sources');
       link.dataset.observer = target?.key ?? '';
       return target;
     }
@@ -9754,7 +9776,7 @@
       const omitted = online ? model.observers.omitted : 0;
       // Only a fully reconciled count can take the reader to a particular interface.
       const single = online && !omitted && wifi.length === 1 && model.contributions.length === 1;
-      const channelSource = this.#wifiTarget('wifi-count-link', single ? model.contributions : []);
+      const channelSource = this.#wifiTarget('wifi-count-link', single ? model.contributions : [], item => item.identity);
       this.#sourceCount('wifi', online ? wifiMessage : 'Unavailable',
         channelSource && 'View channels for ' + channelSource.label);
       this.#showWifiLimits(omitted ? model : null);
@@ -10027,9 +10049,7 @@
         const previous = adapters.find(item => item.key === button.value);
         target = previous?.top.length ? previous : primary;
       }
-      if (target && target.key !== button.value && this.shadowRoot.activeElement === button) {
-        this.$('wifi-title').focus();
-      }
+      this.#trackWifiShortcut(button, target && wifiChannelKey(target), 'wifi-title');
       button.hidden = !target;
       button.value = target?.key ?? '';
       this.#text('wifi-alternative', target ? 'View channels from ' + target.label : '');
@@ -10256,18 +10276,10 @@
       const permission = linked ? allowedRadios(observed, units) : '';
       this.$('wifi-allowed').hidden = !permission;
       this.#text('wifi-allowed', permission ? permission + '. This setting doesn’t show which radio is in use.' : '');
-      const key = linked ? wifiInterfaceKey(observed) : '';
-      if (linked && this.shadowRoot.activeElement === button && button.dataset.interface !== key) {
-        this.$('wifi-title').focus();
-      }
+      this.#trackWifiShortcut(button, linked ? wifiInterfaceKey(observed) : undefined, 'wifi-title');
       button.hidden = !linked;
-      if (linked) {
-        button.dataset.phy = String(phy);
-        button.dataset.interface = key;
-      } else {
-        delete button.dataset.phy;
-        delete button.dataset.interface;
-      }
+      if (linked) button.dataset.phy = String(phy);
+      else delete button.dataset.phy;
       this.#text('wifi-view-phy', linked ? 'View Adapter ' + phy : '');
     }
 
@@ -10510,53 +10522,44 @@
 
     #noisePreview({ noisePreview: readings }) {
       const section = this.$('noise-preview');
+      if (!readings.length && section.hidden) return;
       const list = this.$('noise-list');
-      const active = this.shadowRoot.activeElement;
-      const focused = list.contains(active) ? active.dataset.observer : null;
-      const match = focused ? readings.findIndex(row => row.key === focused) : -1;
-      const shown = this.#previewRows('noise', readings, match);
-      const sharedSource = shown.length > 1 && shown.every(row => row.name && row.sourceId === shown[0].sourceId);
-      this.$('noise-source').hidden = !sharedSource;
-      this.#text('noise-source', sharedSource ? 'Source · ' + shown[0].sourceId : '');
-      const old = Array.from(list.children);
-      const buttons = shown.map((adapter, index) => {
-        let button = old[index];
-        if (!button || button.dataset.observer !== adapter.key) {
-          button = element('button', '');
-          button.type = 'button';
-          button.dataset.observer = adapter.key;
-          button.onclick = () => this.#inspectWifi(button.dataset.observer, button);
-        }
+      const shown = this.#previewRows('noise', readings, this.#wifiPageIndex(list, readings));
+      const source = this.$('noise-source');
+      const sharedSource = shown.length > 1 && shown.every(({ row }) => row.name && row.sourceId === shown[0].row.sourceId);
+      const regrouped = source.hidden === sharedSource;
+      source.hidden = !sharedSource;
+      this.#text('noise-source', sharedSource ? 'Source · ' + shown[0].row.sourceId : '');
+      sourceButtons(list, shown, this.$('go-sources'), (button, { row: adapter }) => {
+        const channels = adapter.noiseChannels;
+        const preview = channels?.slice(0, PREVIEW_SIZE);
+        const action = preview && (channels.length > preview.length ? 'View all ' : 'View ') +
+          this.#fmt.num(channels.length) + ' channels';
+        const frequency = !preview && this.#fmt.fine(adapter.surveyReading.frequency_mhz) + ' MHz';
+        const label = preview ? [action, adapter.label, ...preview.map(pair => pair.join(' '))].join(', ')
+          : ['View Wi-Fi noise', adapter.label, frequency, adapter.noiseLabel].join(', ');
+        // The spoken label always includes the host, even when it moves to the heading.
+        if (!regrouped && button.getAttribute('aria-label') === label) return;
+        button.dataset.observer = adapter.key;
+        button.setAttribute('aria-label', label);
         const name = element('span', '');
         if (!sharedSource && adapter.name) name.append(adapter.sourceId + ' / ');
         name.append(element('bdi', adapter.name || adapter.label));
-        if (adapter.noiseChannels) {
-          const channels = adapter.noiseChannels;
-          name.className = 'noise-name';
-          const preview = channels.slice(0, PREVIEW_SIZE);
-          const action = element('small', (channels.length > preview.length ? 'View all ' : 'View ') +
-            this.#fmt.num(channels.length) + ' channels');
-          action.className = 'noise-action';
-          const rows = preview.map(([frequency, level]) => {
-            const row = element('small', frequency);
-            row.className = 'noise-pair';
-            row.append(element('span', level));
-            return row;
-          });
-          button.replaceChildren(name, ...rows, action);
-          button.setAttribute('aria-label', [action.textContent, adapter.label,
-            ...preview.map(pair => pair.join(' '))].join(', '));
-          return button;
+        if (!preview) {
+          button.replaceChildren(name, element('small', frequency), element('strong', adapter.noiseLabel));
+          return;
         }
-        const frequency = this.#fmt.fine(adapter.surveyReading.frequency_mhz) + ' MHz';
-        button.replaceChildren(name, element('small', frequency), element('strong', adapter.noiseLabel));
-        button.setAttribute('aria-label', ['View Wi-Fi noise', adapter.label, frequency, adapter.noiseLabel].join(', '));
-        return button;
+        name.className = 'noise-name';
+        const more = element('small', action);
+        more.className = 'noise-action';
+        const rows = preview.map(([center, level]) => {
+          const row = element('small', center);
+          row.className = 'noise-pair';
+          row.append(element('span', level));
+          return row;
+        });
+        button.replaceChildren(name, ...rows, more);
       });
-      if (old.length !== buttons.length || buttons.some((button, i) => button !== old[i])) {
-        list.replaceChildren(...buttons);
-        if (focused) (buttons.find(button => button.dataset.observer === focused) ?? this.$('go-sources')).focus({ preventScroll: true });
-      }
       section.hidden = !shown.length;
       this.#text('noise-note', shown.length ? 'Choose a radio for details. Noise alone doesn’t prove interference.' : '');
     }

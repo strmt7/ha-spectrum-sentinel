@@ -58,8 +58,13 @@ the noise list means the driver supplied no usable noise level there.
 If several sources report busy time or noise, look for **Compare Wi-Fi
 readings** under **Measurements**. Each row pairs the readings from one
 interface. Select it to see the report. Two interfaces can share a radio,
-and their readings may cover different times. When Overview already lists
-all the noise readings and there’s no busy time, use that list instead.
+and their readings may cover different times.
+
+If **Overview** shows **Operating channel noise**, use the arrows to
+browse the radios. Select a reading for details. Press Escape at the
+report heading to return to the same radio and frequency, even if a
+refresh moved it to another page. If the reading is gone, focus moves
+to the main source shortcut.
 
 The Wi-Fi comparisons under **Sources** and **Measurements** show three
 rows at a time. Use the arrows to browse or **Show all** to compare

@@ -1934,6 +1934,20 @@ Keep it with the reported frequency and skip missing values. The
 radio even when the first source uses the same name. The [panel test](../tests/panel.test.mjs)
 follows a focused radio across pages after a refresh and checks access loss.
 This leaves the per-source collection limit unchanged.
+
+At `9549339`, returning from a noise report after reordering 36 interfaces
+left Overview on page one when the selected interface was on page twelve.
+The [phone capture](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52143231390)
+also split a source and interface name over three lines. On narrow panels
+a [container query](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Containment/Container_queries)
+now gives mixed-source names their own line above the frequency and level.
+Like [keyed lists](https://lit.dev/docs/templates/lists/) in the
+[Home Assistant frontend](https://github.com/home-assistant/frontend/blob/fdda759a62a4231de9ece48ba06c7b2d26546ecc/src/components/ha-control-select.ts),
+the [noise preview](evidence/ux-1/README.md#operating-channel-noise)
+reuses the same button through reordering. The key includes every reported
+frequency. The [shortcut checks](observation-continuity.md#when-an-interface-name-is-reused)
+cover a name reused after a change of interface or channel list revision.
+
 The Wi-Fi table explains shared frequencies and power limits only when
 the visible rows include them. Each limit keeps its own coverage count.
 **All listed frequencies** shows disabled centers, limits on initiating

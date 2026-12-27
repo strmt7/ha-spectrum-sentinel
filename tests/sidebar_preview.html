@@ -799,6 +799,9 @@
         ] },
       };
       const scoped = { ...data, view };
+      if (mode === 'noise-pages' && scenario.reorder) {
+        scoped.wifi_sources = [...data.wifi_sources].reverse();
+      }
       if (mode === 'mesh-outages' && scenario.revision) {
         scoped.receiver_paths = { version: 1, rows: data.receiver_paths.rows.map(row =>
           row.family === 'matter' ? { ...row, outage_revision: scenario.revision } : row) };

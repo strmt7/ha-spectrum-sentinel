@@ -277,12 +277,13 @@ and [meter values](https://www.w3.org/WAI/ARIA/apg/patterns/meter/).
 ## Operating channel noise
 
 When there are no cached channel counts, busy percentages or RX/TX
-intervals to chart, Overview lists up to three noise readings in source
-order. Each button identifies the adapter, operating frequency and noise
-in dBm. Select it to inspect that interface. Additional adapters remain
-available under Radio sources. A change in the order preserves keyboard
-focus by interface. If the focused reading leaves the list, focus moves
-to the main source shortcut.
+intervals to chart, Overview lists up to three interfaces per page.
+Each button identifies the source, interface and noise in dBm for its
+operating frequency or frequencies. Select it to inspect the report.
+When the list changes order, keyboard focus and the return from Radio
+sources follow the reading across pages. Changes in noise level keep
+the selection. If the reported frequencies or interface markers change,
+focus returns to the main source shortcut.
 
 Linux reports [channel noise](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.survey_info)
 independently of optional timing counters. A single value cannot establish
@@ -291,11 +292,14 @@ The preview displays numbers without a quality scale. The inspector uses
 the same formatting and keeps fractional dBm values up to six places.
 A tiny negative value that would round to zero has an explicit bound.
 
-The [DOM cases](../../../tests/panel.test.mjs) exercise stale and reordered
-reports. [Hosted Chrome](../../../tests/sidebar_browser.py) checks three
-synthetic readings at [320 CSS pixels](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html)
-with 125% root text, captures the focused button and uses Enter to inspect
-the second adapter. See [source receipts](noise-receipts.json).
+The [DOM cases](../../../tests/panel.test.mjs) move the selected interface
+from first to last among 36, change a fourth frequency outside the preview
+and reuse names after a replacement. [Hosted Chrome](../../../tests/sidebar_browser.py)
+checks synthetic readings at [320 CSS pixels](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html)
+with 125% root text. It opens the second host’s report, reverses the order
+and uses Escape to return to its new page. The embedded panel checks also
+cover the two-host layout at 14 widths and two text sizes.
+See [source receipts](noise-receipts.json).
 
 ## Survey inspection
 

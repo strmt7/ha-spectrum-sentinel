@@ -5339,6 +5339,130 @@ test('multiple in-use channels show each noise floor without a shared busy time'
   assert.ok(group.hidden && !group.textContent && !list.textContent);
 });
 
+test('Wi-Fi continuity keeps a noise return on the right page and retires replaced readings', async t => {
+  const {poll} = controlTimers(t);
+  const sources = fullWifiRoster().map(host => ({
+    ...host, state:'waiting', count:null,
+    interfaces:host.interfaces.map(row => ({
+      ...row, state:'waiting', channels:[], survey:[{frequency_mhz:2412, noise_dbm:-90}],
+    })),
+  }));
+  const local = sources[0], radio = local.interfaces[0];
+  radio.local_phy = 0;
+  const {root, requests} = mount(t, () => ({...empty, wifi_sources:sources}));
+  const get = id => root.getElementById(id);
+  const refresh = async () => { poll(); await tick(); };
+  await tick();
+  const list = get('noise-list'), back = get('wifi-title').nextElementSibling;
+  const origin = list.firstElementChild;
+  origin.click();
+  sources.reverse();
+  local.interfaces.reverse();
+  radio.survey[0].noise_dbm = -91;
+  await refresh();
+  const before = requests.length;
+  back.click();
+  assert.equal(get('overview-noise-range').textContent, 'Radios 34–36 of 36');
+  assert.equal(root.activeElement, origin);
+  assert.equal(list.lastElementChild, origin);
+  assert.match(origin.textContent, /-91 dBm/);
+  assert.equal(requests.length, before);
+  for (const change of [
+    () => radio.interface_revision++, () => radio.local_phy++, () => local.backend = 'iw',
+    () => radio.survey[0].frequency_mhz = 5180,
+  ]) {
+    const current = list.lastElementChild;
+    current.focus();
+    change();
+    await refresh();
+    assert.equal(root.activeElement, get('go-sources'));
+    assert.ok(!current.isConnected);
+    current.click();
+    assert.ok(get('page-sources').hidden, 'an old button cannot inspect a replacement');
+  }
+  list.lastElementChild.click();
+  radio.interface_revision++;
+  await refresh();
+  assert.equal(get('wifi-select').value, 'Home Assistant:radio-1', 'the name stays selected in Sources');
+  back.click();
+  assert.equal(root.activeElement, get('go-sources'));
+});
+
+test('Wi-Fi continuity keeps a multi-channel noise button only for the same set of frequencies', async t => {
+  const {poll} = controlTimers(t);
+  const levels = [2412, 5180, 5955, 5975].map(frequency_mhz => ({frequency_mhz, noise_dbm:-95}));
+  const radio = {name:'radio-1', state:'waiting', channels:[], survey:[], noise_by_channel:levels};
+  const host = {id:'office', state:'waiting', backend:'nl80211', interfaces:[radio]};
+  const {root} = mount(t, () => ({...empty, wifi_sources:[host]}));
+  const get = id => root.getElementById(id);
+  const refresh = async () => { poll(); await tick(); };
+  await tick();
+  const list = get('noise-list'), button = list.firstElementChild, name = button.firstElementChild;
+  button.focus();
+  levels.reverse();
+  await refresh();
+  assert.equal(root.activeElement, button);
+  assert.equal(button.firstElementChild, name, 'an unchanged preview keeps its contents');
+  levels.at(-1).noise_dbm = -80;
+  await refresh();
+  assert.equal(root.activeElement, button);
+  assert.match(button.textContent, /-80 dBm/);
+  levels[0].frequency_mhz = 6115;
+  await refresh();
+  assert.equal(root.activeElement, get('go-sources'), 'even the fourth channel is part of the report');
+  assert.ok(!button.isConnected);
+  host.interfaces.push({...radio, interface_revision:2});
+  await refresh();
+  assert.ok(get('noise-preview').hidden, 'duplicate interface names on one host are ambiguous');
+  assert.equal(list.childElementCount, 0);
+});
+
+test('Wi-Fi continuity moves focus off shortcuts when the same names report a different interface', async t => {
+  const {poll} = controlTimers(t);
+  const source = structuredClone(live.wifi_sources[0]);
+  source.id = 'Home Assistant';
+  source.backend = 'nl80211';
+  const [radio] = source.interfaces;
+  Object.assign(radio, {local_phy:0, interface_revision:1, channel_revision:1, tx_levels:[{mbm:1250}]});
+  const missing = {name:'other', state:'unavailable', channels:[], survey:[], local_phy:1, interface_revision:1};
+  source.interfaces.push(missing);
+  const {root} = mount(t, () => ({...empty, wifi_sources:[source]}));
+  const get = id => root.getElementById(id);
+  const refresh = async () => { poll(); await tick(); };
+  await tick();
+  for (const [id, adapter, field] of [
+    ['wifi-count-link', radio, 'channel_revision'], ['wifi-tx-link', radio, 'interface_revision'],
+    ['wifi-cache-link', missing, 'local_phy'],
+  ]) {
+    const link = get(id);
+    assert.ok(!link.hidden);
+    link.focus();
+    source.interfaces.reverse();
+    await refresh();
+    assert.equal(root.activeElement, link);
+    adapter[field]++;
+    await refresh();
+    assert.equal(root.activeElement, get('go-sources'), id);
+    link.click();
+    assert.equal(root.activeElement, get('wifi-title'));
+    adapter[field]++;
+    await refresh();
+    get('wifi-title').nextElementSibling.click();
+    assert.equal(root.activeElement, get('go-sources'), 'return from ' + id);
+  }
+  get('wifi-cache-link').click();
+  const alternative = get('wifi-alternative');
+  alternative.focus();
+  await refresh();
+  assert.equal(root.activeElement, alternative);
+  radio.channel_revision++;
+  await refresh();
+  assert.equal(root.activeElement, get('wifi-title'));
+  assert.equal(get('wifi-select').value, 'Home Assistant:other');
+  alternative.click();
+  assert.equal(get('wifi-select').value, 'Home Assistant:wifi0');
+});
+
 test('noise pages keep duplicate radio names with the right source across page boundaries', async t => {
   const radio = (name, noise_dbm) => ({ name, state:'waiting', channels:[],
     survey:[{frequency_mhz:5180, noise_dbm}] });

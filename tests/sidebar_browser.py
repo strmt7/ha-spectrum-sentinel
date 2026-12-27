@@ -4929,6 +4929,7 @@ async function measure() {
     slider.dispatchEvent(new Event('input'));
   }
   if (mode === 'measurements') get('wifi-surveys').open = true;
+  if (mode === 'noise-pages') get('overview-noise-next').click();
   if (mode === 'wifi-pages') {
     for (const kind of ['limit', 'count', 'survey']) {
       get('wifi-' + kind + 's').open = true;
@@ -5037,6 +5038,22 @@ async function measure() {
       const [a,b] = [...grid.children].map(bounds);
       if (width <= 760 ? b.top < a.bottom : width >= 1080 && Math.abs(a.top - b.top) > 1)
         issue('columns failed to reflow');
+    }
+    if (mode === 'noise-pages') {
+      const buttons = [...get('noise-list').children];
+      if (buttons.length !== 2 || buttons[1].dataset.observer !== 'kitchen:radio-1')
+        issue('missing noise report from the second source');
+      for (const button of buttons) {
+        const [name, frequency, level] = [...button.children].map(bounds);
+        const overlap = (a,b) => a.right > b.left + 1 && b.right > a.left + 1 &&
+          a.bottom > b.top + 1 && b.bottom > a.top + 1;
+        if (button.scrollWidth > button.clientWidth + 1 || bounds(button).height < 44 ||
+            overlap(name, level) || overlap(frequency, level) || overlap(name, frequency))
+          issue('clipped or overlapping noise reading');
+        if (width === 320 && (name.height > parseFloat(getComputedStyle(button.firstElementChild).lineHeight) + 1 ||
+            name.bottom > Math.min(frequency.top, level.top) || frequency.bottom <= level.top || level.bottom <= frequency.top))
+          issue('split radio name or displaced noise reading');
+      }
     }
     if (mode === 'wifi-pages') {
       const limits = get('wifi-limits'), title = get('overview-wifi-limit');
@@ -5176,6 +5193,7 @@ def check_panel_widths(post):
         ("activity", "overview", False),
         ("measurements", "overview", False),
         ("wifi-pages", "overview", False),
+        ("noise-pages", "overview", False),
         ("live", "spectrum", False),
         ("empty", "spectrum", False),
         ("survey", "surveys", False),
@@ -7417,7 +7435,8 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         {
             "script": """
           const done = arguments[arguments.length - 1];
-          const root = loadFixture('noise-pages', true).shadowRoot;
+          window.noiseScenario = {};
+          const root = loadFixture('noise-pages', true, window.noiseScenario).shadowRoot;
           requestAnimationFrame(() => {
             const next = root.getElementById('overview-noise-next');
             next.focus();
@@ -7458,18 +7477,46 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
     )
     press_key(post, "\ue007")
     if not post(
-        "/execute/sync",
+        "/execute/async",
         {
             "script": """
+          const done = arguments[0];
           const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
-          return root.activeElement?.id === 'wifi-title' &&
+          const selected = () => root.activeElement?.id === 'wifi-title' &&
             root.getElementById('wifi-observer').textContent === 'kitchen / radio-1' &&
             root.getElementById('wifi-survey').textContent.includes('-89 dBm');
+          if (!selected()) return done(false);
+          window.noiseScenario.reorder = true;
+          root.getElementById('refresh').click();
+          requestAnimationFrame(() => done(selected() &&
+            root.getElementById('overview-noise-range').textContent === 'Radios 1–3 of 5'));
         """,
             "args": [],
         },
     ):
         raise AssertionError("Noise navigation opened the wrong radio")
+    press_key(post, "\ue00c")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+          const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+          const first = root.querySelector('#noise-list button');
+          const box = first.getBoundingClientRect();
+          return root.activeElement === first && first.dataset.observer === 'kitchen:radio-1' &&
+            box.top >= document.querySelector('.fixture').getBoundingClientRect().bottom &&
+            box.bottom <= innerHeight && parseFloat(getComputedStyle(first).outlineWidth) >= 2;
+        """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Escape lost the selected Wi-Fi noise reading after reordering"
+        )
+    save_capture(
+        output / "wifi-noise-return-phone.png", screenshot(root, session, 320, 1080)
+    )
+    print("PASS: Wi-Fi noise return followed the interface to another page")
     print(
         "PASS: Wi-Fi noise page two opens the correct source with a repeated radio name"
     )

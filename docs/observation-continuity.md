@@ -909,6 +909,13 @@ An empty channel list alone leaves that shortcut in place. The interface
 may still report power or survey readings. The revision is local to this
 integration run and stays out of relay reports and history.
 
+The [Overview noise list](evidence/ux-1/README.md#operating-channel-noise)
+uses the interface markers and the full set of operating frequencies.
+Returning to Overview follows that reading through a reorder. A new
+reading under the same name does not inherit keyboard focus when these
+markers change. The inspector still follows the selected name. Saved
+result shortcuts also check the channel list revision.
+
 A channel search or [expanded row](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/details)
 can hide results after a replacement. Home Assistant assigns a local
 `channel_revision` number to each nonempty channel list. The panel
