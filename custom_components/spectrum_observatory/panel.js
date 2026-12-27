@@ -1096,6 +1096,14 @@
       summary::marker { color: var(--wave); }
       a { color: var(--wave); }
       #wifi-select { text-overflow: ellipsis; }
+      #wifi-filter {
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+        column-gap: 8px; margin-block: 10px 6px; padding-inline: 12px 6px;
+        font-size: var(--note); background: var(--wash); border-radius: 7px;
+      }
+      #wifi-filter-note { flex: 1 1 8rem; padding-block: 6px; overflow-wrap: anywhere; }
+      #wifi-filter-clear { font-size: inherit; color: var(--wave); border: 0; background: transparent; padding-inline: 6px; }
+      #wifi-filter-clear:hover { text-decoration: underline; }
       #wifi-airtime figcaption { display: block; }
       #wifi-airtime-control { display: grid; gap: 8px; margin-block: 8px 12px; }
       #wifi-airtime-frequency { width: 100%; }
@@ -2998,7 +3006,11 @@
       </nav>
       <div class="paired">
         <section class="sheet" aria-labelledby="wifi-title">
-          <div class="section-top"><div><div class="source-heading"><h2 id="wifi-title" tabindex="-1"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1"/></svg>Wi-Fi channels</h2></div><p class="muted capture-note" id="wifi-observer" role="status" aria-atomic="true" hidden></p></div><label class="control" id="wifi-control" hidden>Source<select id="wifi-select" aria-describedby="wifi-observer"></select></label></div>
+          <div class="section-top"><div><div class="source-heading"><h2 id="wifi-title" tabindex="-1"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1"/></svg>Wi-Fi channels</h2></div><p class="muted capture-note" id="wifi-observer" role="status" aria-atomic="true" hidden></p></div><label class="control" id="wifi-control" hidden>Source<select id="wifi-select" aria-describedby="wifi-observer wifi-filter-note"></select></label></div>
+          <div id="wifi-filter" hidden>
+            <span id="wifi-filter-note"></span>
+            <button type="button" id="wifi-filter-clear" aria-controls="wifi-select">Clear filter</button>
+          </div>
           <p id="wifi-method" class="muted capture-note" hidden></p>
           <p id="wifi-match-note" class="muted capture-note" hidden></p>
           <p id="wifi-allowed" class="muted capture-note" hidden></p>
@@ -7731,6 +7743,7 @@
     #sweepReturn;
     #sweepGap = 0;
     #wifiSelection = '';
+    #wifiFilter = '';
     #airtimeKey = '';
     #linkChoice = '';
     #tidLinks = [];
@@ -8107,10 +8120,18 @@
       });
       this.$('wifi-airtime-frequency').addEventListener('change', () => this.#wifi());
       this.$('wifi-select').addEventListener('change', event => {
+        if (!this.#lastSnapshot || overdue(this.#lastSnapshot)) return this.#holdReadings();
         const focused = this.shadowRoot.activeElement === event.currentTarget;
         this.#wifiSelection = event.target.value;
         this.#wifi();
         if (focused && this.$('wifi-control').hidden) this.$('wifi-title').focus();
+      });
+      this.$('wifi-filter-clear').addEventListener('click', () => {
+        if (!this.#wifiFilter) return;
+        if (!this.#lastSnapshot || overdue(this.#lastSnapshot)) return this.#holdReadings();
+        this.#wifiFilter = '';
+        this.#wifi();
+        this.$('wifi-select').focus();
       });
       this.#bindPreviewPages('band', 'overview-wifi-bars', 'Wi-Fi bands', () =>
         this.#wifiPreview(null, inventoryRows(this.#data.wifi_hardware)));
@@ -8271,6 +8292,10 @@
         return;
       }
       this.#sourceNav.refresh(false);
+      if (this.#wifiFilter && name !== 'sources') {
+        this.#wifiFilter = '';
+        this.#wifi();
+      }
       this.#showPathTips(false);
       this.#closeScannerReview();
       if (this.#temporaryPathGroup) this.#applyPathFilter(this.#temporaryPathGroup);
@@ -8367,6 +8392,7 @@
         this.#sweepBand = '';
         this.#sweepKey = undefined;
         this.#wifiSelection = '';
+        this.#wifiFilter = '';
         this.#linkChoice = this.#linkPrevious = '';
         this.#linkPair = undefined;
         this.$('wifi-queue-more').open = false;
@@ -8471,6 +8497,7 @@
     #holdReadings() {
       if (!this.#lastSnapshot) return;
       this.#lastSnapshot = undefined;
+      this.#wifiFilter = '';
       const readings = this.$('readings');
       if (readings.contains(this.shadowRoot.activeElement)) {
         this.#views.selected.focus({ preventScroll: true });
@@ -8841,6 +8868,7 @@
       }
       if (focused === this.$('wifi-view-phy') || focused === this.$('wifi-alternative') || focused === this.$('wifi-current-results')) return this.$('wifi-title');
       if (focused === this.$('wifi-empty')) return this.$('wifi-table');
+      if (focused === this.$('wifi-filter-clear')) return this.$(this.$('wifi-control').hidden ? 'wifi-title' : 'wifi-select');
       if (focused === this.$('wifi-select')) {
         return this.$(this.$('wifi-observer').hidden ? 'wifi-empty' : 'wifi-title');
       }
@@ -9192,6 +9220,9 @@
     }
 
     #inspectWifi(key, origin) {
+      if (!this.#lastSnapshot || overdue(this.#lastSnapshot)) return this.#holdReadings();
+      this.#wifiFilter = origin?.id === 'wifi-cache-link' ? 'missing'
+        : origin?.id === 'wifi-stale-link' ? 'stale' : '';
       this.#wifiSelection = key;
       this.#wifi();
       this.#inspectSource('wifi-title', origin);
@@ -10284,6 +10315,19 @@
       this.#text('wifi-interface-note', notes.join(' '));
     }
 
+    #wifiChoices(model, observed) {
+      // Narrow only the menu. Keep the full set for surveys and alternate channels.
+      const stale = this.#wifiFilter === 'stale';
+      const rows = stale ? model.staleSources : this.#wifiFilter === 'missing' ? model.unavailableCaches : null;
+      const filtered = rows?.length > 1 && rows.length < model.adapters.length && rows.includes(observed);
+      // If the selection recovers or disappears, never jump to another failure.
+      if (!filtered) this.#wifiFilter = '';
+      this.$('wifi-filter').hidden = !filtered;
+      this.#text('wifi-filter-note', filtered ? this.#fmt.num(rows.length) +
+        (stale ? ' stale sources' : ' interfaces with missing results') : '');
+      return filtered ? rows : model.adapters;
+    }
+
     #wifi(model = wifiObservers(this.#fmt, this.#data?.wifi_sources ?? []), localState,
         inventory = adapterInventory(this.#fmt, this.#data?.wifi_hardware)) {
       const observers = model.adapters;
@@ -10292,7 +10336,8 @@
       const missing = observers.length > 0 && !observed;
       this.$('wifi-control').hidden = observers.length < 2 && !missing;
       this.#localWifiInterfaces = localWifiInterfaces(model, inventory.ids);
-      const {label, options} = wifiSourceChoices(observers, this.#localWifiInterfaces, observed, missing);
+      const choices = this.#wifiChoices(model, observed);
+      const {label, options} = wifiSourceChoices(choices, this.#localWifiInterfaces, observed, missing);
       this.$('wifi-observer').hidden = !observers.length;
       const stale = observed?.state === 'stale';
       this.#text('wifi-observer', chooseInterface ? 'Select an interface for ' + this.#wifiSelection

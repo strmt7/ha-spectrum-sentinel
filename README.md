@@ -105,10 +105,10 @@ charts the median and strongest signal from new Bluetooth reports. Move its
 slider to inspect a reading. Gaps mean no new usable signal, not zero power.
 These charts do not require separate receiver software.
 
-If one Wi-Fi adapter cannot read its access-point cache, **Overview**
-shows how many caches are unavailable. Select that count to inspect the
-first affected adapter. The **Source** menu marks the others. A radio
-with an unreadable cache may still report channel noise or busy time.
+If a Wi-Fi interface can’t read its saved access points, choose **Check
+missing results** in **Overview**. When several interfaces have this
+problem, the **Source** menu shows just those interfaces. You can still
+check noise or busy time if the radio reports them.
 
 Under **Wi-Fi channels**, a local adapter can show
 [power limits](docs/observation-continuity.md#wi-fi-transmit-limits)
@@ -126,10 +126,15 @@ With one Wi-Fi source, **Radio sources** shows its name without a menu.
 If the selected source disappears, its readings disappear too. Choose
 another source or wait for the same source and interface to return. **Overview** continues to show available readings.
 
-**Inspect stale sources** opens the first expired Wi-Fi report. The last
-report time appears in UTC when available. If you were already inspecting
-an interface, its selection survives expiry. If you selected a source while
-it was stale, choose an interface when several return together.
+To see which Wi-Fi sources stopped reporting, open the stale source count
+in **Overview**. The last report time appears in UTC when available.
+If you were already inspecting an interface, its selection survives expiry.
+If you selected a source while it was stale, choose an interface when
+several return together.
+
+Both shortcuts filter the menu when there are several matches and other
+sources to hide. **Clear filter** brings back the full list and keeps
+your selection.
 
 **Live spectrum** shows measured power, a locally learned baseline, peak hold
 and a waterfall when a compatible receiver reports. **Surveys** shows recorded

@@ -2697,6 +2697,21 @@ The shortcut keeps its destination when reports arrive in a different order.
 When all adapters share a source, the menu names an available reading
 such as noise or airtime. The selected adapter still reports missing
 access point lists separately.
+
+At `4d1f67d`, **Check missing results** showed all 36 interfaces for
+three failures. Two stale hosts produced four menu entries, including a
+healthy one and two rows from the same expired report. Both shortcuts now
+reuse Overview’s affected rows for the **Source** menu while keeping other
+measurements and channel shortcuts available. The [keyboard checks](evidence/ux-1/README.md#multiple-wi-fi-adapters)
+cover selection and clearing the filter. The action follows
+[Home Assistant’s filter wording](https://www.home-assistant.io/docs/organizing/tables/)
+and [device filter](https://github.com/home-assistant/frontend/blob/fdda759a62a4231de9ece48ba06c7b2d26546ecc/src/components/ha-filter-devices.ts#L116).
+The [Meraki client list](https://documentation.meraki.com/Platform_Management/Dashboard_Administration/Operate_and_Maintain/Monitoring_and_Reporting/Clients_List_and_Details_Page_Overview)
+also supports inspecting a subset by status. Native
+[option groups](https://www.w3.org/WAI/WCAG22/Techniques/html/H85.html)
+keep repeated interface names under their hosts. A poll can clear the
+filter without moving the user to a different failing interface.
+
 The [hosted layout check](verification.md)
 records browser startup separately from fixture execution after an initial
 session timeout. [External radio telemetry](evidence/external-radio/README.md)

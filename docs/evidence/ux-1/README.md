@@ -221,8 +221,8 @@ announcements and first-use behavior still require observation.
 Core removes the interface list from an expired report. The dashboard
 still has the source ID and last timestamp. Overview counts each stale
 source once, even with older reports that retain several interfaces.
-The shortcut opens the first stale source and the menu marks all stale
-entries. The last report time is informational. Core controls expiry.
+The shortcut opens the first stale source. The last report time is
+informational. Core controls expiry.
 
 A stale parent status never replaces a saved interface choice. A source
 selected while it has no interfaces can resolve to its sole returning
@@ -232,12 +232,22 @@ and focus after recovery. The hosted narrow-screen fixture checks a
 healthy chart alongside a stale relay and a readable UTC timestamp.
 
 When an interface reports an unavailable access-point cache, the Wi-Fi
-summary links to the first affected observer. The menu marks every
-affected option. A survey from the same interface can still provide
-noise or busy time. Stale reports, empty caches and sources without
+summary links to the first affected observer. A survey from the same
+interface can still provide noise or busy time. Stale reports, empty
+caches and sources without
 an interface list contribute nothing to this count. If the shortcut
 has focus when the last failure clears, focus returns to the main
 inspection action. Opening either view reuses the Home Assistant snapshot.
+
+With several matches, either shortcut narrows **Source** to the affected
+interfaces or stale hosts. **Clear filter** appears only when the menu
+omits other entries. It returns focus to the same selection in the full
+list. The filter also clears on leaving Radio sources, losing the current
+snapshot, recovery of the selected entry or fewer than two matches.
+The DOM tests use three missing lists among 36 interfaces and two stale
+hosts, one with an older report. The hosted keyboard check opens both
+shortcuts, selects the second entry, clears the filter and returns to
+Overview at 320 and 1360 CSS pixels.
 
 The hosted mixed-cache fixture uses Enter to select Radio 2 while Radio 1
 supplies access-point counts. It checks the surviving noise reading and

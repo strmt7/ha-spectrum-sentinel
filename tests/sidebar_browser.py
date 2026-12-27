@@ -5397,6 +5397,7 @@ return root.activeElement?.matches(arguments[0]) && !root.getElementById('page-s
         print(f"PASS: four signal sources in Measurements at {width} CSS pixels")
         check_adapter_comparison(root, session, post, output, name, width)
         check_comparison_pages(root, session, post, output, name, width)
+        check_wifi_issues(root, session, post, output, name, width)
         check_overview_channel(root, session, post, output, name, width)
     print("PASS: Overview linked both adapters and kept channel details independent")
 
@@ -5531,6 +5532,78 @@ return parseFloat(ring.outlineWidth) >= 2 && Number(ring.zIndex) > 0 &&
             print(f"PASS: Wi-Fi interface coverage by source at {width} CSS pixels")
             verify("title.click(); return !details.open;")
     print(f"PASS: both Wi-Fi comparisons with 36 interfaces at {width} CSS pixels")
+
+
+def check_wifi_issues(root, session, post, output, name, width):
+    """Follow both issue counts, select the second report and restore all sources."""
+    post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[0];
+loadFixture('wifi-issues', true);
+document.fonts.ready.then(() => requestAnimationFrame(() => done(null)));
+""",
+            "args": [],
+        },
+    )
+    tab, enter, escape, down = "\ue004", "\ue007", "\ue00c", "\ue015"
+    for kind, second in (("cache", "garden:radio-2"), ("stale", "upstairs")):
+
+        def verify(expression, kind=kind, second=second):
+            if not post(
+                "/execute/sync",
+                {
+                    "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById(id);
+const link = get('wifi-' + arguments[0] + '-link'), second = arguments[1];
+const title = get('wifi-title'), select = get('wifi-select'), clear = get('wifi-filter-clear');
+const filter = get('wifi-filter'), note = get('wifi-filter-note');
+"""
+                    + expression,
+                    "args": [kind, second],
+                },
+            ):
+                raise AssertionError(
+                    f"Wi-Fi {kind} filter at {width}px failed {expression}"
+                )
+
+        verify("link.focus(); return !link.hidden && root.activeElement === link;")
+        press_key(post, enter)
+        verify(
+            "return root.activeElement === title && !filter.hidden && select.length === 2;"
+        )
+        for key in (tab, tab, down, tab):
+            press_key(post, key)
+        verify("""
+title.closest('.sheet').scrollIntoView({block:'start', behavior:'instant'});
+const top = document.querySelector('.fixture').getBoundingClientRect().bottom;
+window.scrollBy(0, -top - 8);
+const fits = node => {
+  const box = node.getBoundingClientRect();
+  return box.left >= 0 && box.right <= innerWidth && box.top >= top && box.bottom <= innerHeight &&
+    node.scrollWidth <= node.clientWidth + 1;
+};
+return root.activeElement === clear && select.value === second &&
+  [select, filter, note, clear].every(fits) && clear.offsetHeight >= 44 &&
+  parseFloat(getComputedStyle(clear).outlineWidth) >= 2 &&
+  (arguments[0] === 'cache' ? get('wifi-survey').textContent.includes('-90') :
+    get('wifi-observer').textContent.includes('Stale'));
+""")
+        save_capture(
+            output / f"wifi-issues-{kind}-{name}.png",
+            screenshot(root, session, width, 1080),
+        )
+        press_key(post, enter)
+        verify("""
+return root.activeElement === select && filter.hidden && select.length === 5 && select.value === second;
+""")
+        press_key(post, tab, shift=True)
+        verify("return root.activeElement === title.nextElementSibling;")
+        press_key(post, escape)
+        verify("return root.activeElement === link;")
+    print(f"PASS: Wi-Fi issue filters and keyboard return at {width} CSS pixels")
 
 
 def check_overview_channel(root, session, post, output, name, width):
