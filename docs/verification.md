@@ -179,7 +179,10 @@ to the corresponding receiver path and checks focus and visibility.
 The mixed Measurements fixture adds 28 embedded layouts across 14 widths
 and two text sizes. Check for seven visible rows, usable targets and space
 before the next section. On phone and desktop the keyboard exercise
-opens each signal report and returns to the value that opened it.
+opens each signal report and returns to the value that opened it. Expand
+**Compare Wi-Fi readings** and check column alignment across the same
+widths. Use Tab, Enter and Escape to inspect the third interface and
+return. Its frequency differs from the second by 1 kHz.
 The job also verifies the fixture URL and title and checks Chrome's console
 for warnings and errors. It opens the [six first-use exercises](evidence/ux-1/README.md#interactive-exercises-for-the-moderator)
 as standalone files. The sensor comparison exercise checks that keyboard

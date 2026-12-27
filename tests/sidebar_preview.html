@@ -150,8 +150,12 @@
         { ...home, interfaces: [{ ...home.interfaces[0], name: 'radio-1',
           survey: [{ frequency_mhz: 2412, busy_pct: 0, busy_ms: 0, active_ms: 2000 }] }] },
         { id: 'studio-upstairs', backend: 'nl80211', state: 'waiting', measured_at: now - 4, count: null,
-          interfaces: [{ name: 'radio-1', state: 'waiting', channels: [],
-            survey: [{ frequency_mhz: 5180.005, noise_dbm: -94 }] }] },
+          interfaces: [
+            { name: 'radio-1', state: 'waiting', channels: [],
+              survey: [{ frequency_mhz: 5180.005, noise_dbm: -94 }] },
+            { name: 'radio-2', state: 'waiting', channels: [],
+              survey: [{ frequency_mhz: 5180.006, noise_dbm: -87.5, busy_pct: 25, busy_ms: 500, active_ms: 2000 }] },
+          ] },
       ];
     }
     if (['noise', 'noise-pages', 'noise-channels', 'busy-channels', 'airtime-channels'].includes(mode)) {

@@ -1339,7 +1339,9 @@
         .source-roster .sheet:has(#measurements) {
           display: flex; flex-direction: column; min-block-size: min-content; max-block-size: 26rem;
         }
-        .source-roster .sheet:has(#measurement-note:not([hidden])) { align-self: start; }
+        .source-roster .sheet:has(#measurement-note:not([hidden]), #wifi-surveys[open]) {
+          align-self: start; max-block-size: none;
+        }
         #measurements { flex: auto; display: grid; }
       }
       #ble-count-link, #measurement-note, #next-step-detail { text-wrap: balance; }
@@ -1359,6 +1361,7 @@
         gap: 10px; align-items: center; min-height: 44px; overflow-wrap: anywhere;
       }
       #measurements dt { padding-block: .45rem; }
+      #measure-link-label { text-wrap: balance; }
       .measurement-source {
         display: block; margin-top: .15rem; color: var(--muted); text-wrap: pretty;
         font-size: var(--caption); line-height: 1.4; font-variant-numeric: tabular-nums;
@@ -1381,6 +1384,25 @@
         }
         #measurements dd { grid-area: 1 / 2; }
         .measurement-source { grid-area: 2 / 1 / 3 / -1; margin: 0; text-wrap: balance; }
+      }
+      #wifi-surveys { border-top: 1px solid var(--line); margin-top: 8px; overflow-wrap: anywhere; }
+      #wifi-surveys p { margin: 0 0 8px; font-size: var(--caption); }
+      #wifi-survey-rows {
+        display: grid; grid-template-columns: minmax(0, 1fr) fit-content(26%) fit-content(28%);
+        column-gap: 12px; container: surveys / inline-size;
+      }
+      #wifi-survey-rows button {
+        grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: start;
+        padding: 10px 0; border: 0; border-top: 1px solid var(--line); border-radius: 0;
+        text-align: end; font-size: var(--body); font-variant-numeric: tabular-nums; color: var(--ink);
+      }
+      #wifi-survey-rows small { display: block; font-size: var(--caption); color: var(--muted); font-weight: 400; }
+      #wifi-survey-rows span:first-child { text-align: start; }
+      #wifi-survey-rows bdi { color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
+      @container surveys (max-width: 22rem) {
+        #wifi-survey-rows button { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+        #wifi-survey-rows span:first-child { grid-column: 1 / -1; }
+        #wifi-survey-rows span:nth-child(2) { text-align: start; }
       }
       .roster { margin: 0; }
       .roster > div { padding-block: 12px; border-bottom: 1px solid var(--line); }
@@ -2781,6 +2803,11 @@
               <div><dt><span id="measure-power-label">Live RF power</span><span class="measurement-source" id="measure-power-source"></span></dt><dd id="measure-power"></dd></div>
             </dl>
             <p id="measurement-note" class="muted"></p>
+            <details class="reading-guide" id="wifi-surveys" hidden>
+              <summary id="wifi-survey-title">Compare Wi-Fi readings</summary>
+              <p class="muted">Readings can cover different time periods.</p>
+              <div id="wifi-survey-rows"></div>
+            </details>
             </div>
           </aside>
         </div>
@@ -5404,6 +5431,7 @@
       return {
         ...observed, channels, settings: wifiSettings(fmt, observed), queue: transmitQueue(observed), radioTiming: radioTiming(observed), surveyReading: survey, surveyFrequencies, noiseChannels, busyChannels, channelBusy,
         noiseLabel: noiseChannels ? 'By channel' : wifiNoise(fmt, survey), measuredBusy,
+        busyLabel: measuredBusy?.label ?? (channelBusy?.length ? 'By channel' : null),
         airtimeChannels, airtime: firstAirtime?.reading ?? wifiAirtime(survey, observed.backend),
         airtimeFrequency: firstAirtime?.frequency ?? survey?.frequency_mhz,
         // Only rank channels for visible adapters, once per snapshot projection.
@@ -5421,7 +5449,7 @@
     for (const item of adapters) {
       if (item.state === 'stale' && !staleSources.has(item.sourceId)) staleSources.set(item.sourceId, item);
     }
-    const busy = adapters.find(item => item.measuredBusy || item.channelBusy?.length);
+    const busy = adapters.find(item => item.busyLabel);
     const noise = adapters.find(item => item.noiseLabel);
     const surveySource = busy ?? adapters.find(item => item.airtime) ?? noise ?? adapters.find(item => item.busyChannels);
     // The preview and its shortcut share one choice, independent of the inspector.
@@ -5430,8 +5458,21 @@
     const settingsSource = adapters.find(item => item.settings?.power) ?? adapters.find(item => item.settings?.channels);
     const primary = adapters.find(item => item.top.length) ?? surveySource ?? radioSource ?? settingsSource ?? queueSource
       ?? adapters.find(item => item.state === 'fresh');
+    const noisePreview = primary?.noiseLabel && !primary.top.length && !primary.busyLabel && !primary.airtime
+      ? adapters.filter(item => item.noiseLabel) : [];
     return { adapters, primary, surveySource, radioSource, settingsSource, queueSource, busy, noise, unavailableCaches, limited, omitted,
-      staleSources: [...staleSources.values()] };
+      noisePreview, staleSources: [...staleSources.values()] };
+  }
+
+  // Single readings already have a shortcut. Noise-only previews list every adapter.
+  function surveyComparison({ adapters, busy, noise, noisePreview }) {
+    if (noisePreview.length || !adapters.some(row => (row.busyLabel && row !== busy) || (row.noiseLabel && row !== noise))) return [];
+    // The inspector selects by source and interface, even when revisions differ.
+    if (new Set(adapters.map(row => row.key)).size !== adapters.length) return [];
+    return adapters.filter(row => row.busyLabel || row.noiseLabel).map(row => ({
+      key: JSON.stringify([wifiInterfaceKey(row), row.surveyReading?.frequency_mhz ?? row.surveyFrequencies]),
+      row,
+    }));
   }
 
   // Only offer a breakdown when the channels explain each source's total.
@@ -5946,7 +5987,7 @@
       identity: ['wifi', wifiInterfaceKey(source), context],
       label: source.label,
       title: channel?.title,
-      reading: channel ? channel.reading : key === 'busy' ? source.measuredBusy?.label ?? 'By channel' : source.noiseLabel,
+      reading: channel ? channel.reading : key === 'busy' ? source.busyLabel : source.noiseLabel,
       frequency: frequency ? '(' + fmt.fine(frequency) + ' MHz)' : '',
       target: 'wifi-title',
     };
@@ -7720,6 +7761,12 @@
         const button = event.target.closest('button');
         if (button && !this.$('wifi-counts').hidden) this.#inspectWifi(button.value, button);
       });
+      this.$('wifi-survey-rows').addEventListener('click', event => {
+        const button = event.target.closest('button');
+        if (!button || !this.$('wifi-surveys').open) return;
+        if (!this.#lastSnapshot || overdue(this.#lastSnapshot)) return this.#holdReadings();
+        this.#inspectWifi(button.dataset.observer, button);
+      });
       for (const [id, target] of [
         ['ble-count-link', 'ble-title'], ['ble-tx-link', 'scanner-tx'], ['ble-group-link', 'scanner-group'],
         ['ble-reported-link', 'scanner-activity'], ['ble-slots-link', 'scanner-slots'],
@@ -8890,6 +8937,36 @@
       this.#text(kind + '-summary', action ? note : text);
     }
 
+    #compareSurveys(rows) {
+      const details = this.$('wifi-surveys');
+      const list = this.$('wifi-survey-rows');
+      if (!rows.length) {
+        if (details.contains(this.shadowRoot.activeElement)) this.$('go-sources').focus({ preventScroll: true });
+        details.hidden = true;
+        details.open = false;
+        if (list.childElementCount) list.replaceChildren();
+        return;
+      }
+      details.hidden = false;
+      const metric = (title, reading) => {
+        const value = element('span', reading);
+        value.prepend(element('small', title));
+        return value;
+      };
+      sourceButtons(list, rows, this.$('wifi-survey-title'), (button, { row }) => {
+        const frequency = row.surveyReading ? this.#fmt.fine(row.surveyReading.frequency_mhz) + ' MHz'
+          : this.#fmt.num(row.surveyFrequencies.length) + ' channels';
+        const busy = row.busyLabel ?? 'No report', noise = row.noiseLabel ?? 'No report';
+        const label = [row.label, frequency, 'Busy time', busy, 'Noise', noise].join(', ');
+        if (button.getAttribute('aria-label') === label) return;
+        button.dataset.observer = row.key;
+        button.setAttribute('aria-label', label);
+        const name = element('span', '');
+        name.append(element('bdi', row.label), element('small', frequency));
+        button.replaceChildren(name, metric('Busy time', busy), metric('Noise', noise));
+      });
+    }
+
     #wifiCounts(rows) {
       const details = this.$('wifi-counts');
       const list = this.$('wifi-count-rows');
@@ -9399,6 +9476,7 @@
       const status = meshStatus(this.#fmt, online && paths ? paths : [], online ? mesh.length : 0);
       this.#meshOutages(status.outages);
       this.#coverageLinks(model, online);
+      this.#compareSurveys(online ? surveyComparison(model.observers) : []);
       const hasSurvey = model.surveySource || model.observers.radioSource;
       const missingSelection = model.selectedGaps.some(row => row.state === 'waiting' && row.waiting_reason === 'missing');
       this.#sensorPreview(sensors, model.comparisons, data.at, missingSelection);
@@ -10202,9 +10280,7 @@
       this.#channelLists.set(list, { source, signature });
     }
 
-    #noisePreview({ primary, adapters }) {
-      const readings = primary?.noiseLabel && !primary.top.length && !primary.measuredBusy && !primary.channelBusy?.length && !primary.airtime
-        ? adapters.filter(item => item.noiseLabel) : [];
+    #noisePreview({ noisePreview: readings }) {
       const section = this.$('noise-preview');
       const list = this.$('noise-list');
       const active = this.shadowRoot.activeElement;

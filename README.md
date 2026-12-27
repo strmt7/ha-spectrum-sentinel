@@ -49,6 +49,13 @@ shows how much of the measured time the adapter sensed activity on
 that frequency. A reading of 0% means it sensed none. **No reading** in
 the noise list means the driver supplied no usable noise level there.
 **No report** means there’s no current reading available to you.
+
+If several sources report busy time or noise, look for **Compare Wi-Fi
+readings** under **Measurements**. Each row pairs the readings from one
+interface. Select it to see the report. Two interfaces can share a radio,
+and their readings may cover different times. When Overview already lists
+all the noise readings and there’s no busy time, use that list instead.
+
 See the [comparison and hardware guide](docs/evidence/competitive-review/README.md).
 
 When Home Assistant reports signal strength, Overview shows up to three

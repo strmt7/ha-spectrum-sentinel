@@ -1561,6 +1561,26 @@ and return with Escape at 320 and 1,360 CSS pixels. See
 which radio provided the noise reading and whether the Bluetooth
 reading describes a received signal or a transmit setting.
 
+**Compare Wi-Fi readings.** At `051f95a`, the [three-interface test](../tests/panel.test.mjs)
+found no shortcut to the third survey in Measurements. The first two
+interfaces supplied busy time and noise separately. A third reported
+both. Keep those first two shortcuts and show a
+[disclosure](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/)
+when another reading would otherwise be hidden. Skip duplicate inspector
+keys and the case already covered by the noise list.
+
+Like the [Meraki RF spectrum view](https://documentation.meraki.com/Wireless/Operate_and_Maintain/User_Guides/Monitoring_and_Reporting/RF_Spectrum_Page_Overview),
+keep the source and sampling period in mind when comparing busy time.
+Here the [driver supplies optional survey fields](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.survey_info).
+Two interfaces can share one physical device. Keep per-channel readings
+separate and show missing values explicitly. Use the existing snapshot
+and inspector without scanning, ranking interfaces or averaging channels.
+
+The [browser exercise](../tests/sidebar_browser.py) follows a report
+1 kHz from its neighbour by keyboard and returns to the same row. See
+`wifi-adapters-phone.png` and `wifi-adapters-desktop.png`. For UX-1,
+ask which source reported both values and what a missing value means.
+
 Expanding a saved Wi-Fi channel leaves the inspector selection and search
 alone. Unchanged rows survive refreshes. Changes to values, access or
 number formatting invalidate the rendered data. The [browser checks](../tests/sidebar_browser.py)

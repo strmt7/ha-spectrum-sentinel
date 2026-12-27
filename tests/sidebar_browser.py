@@ -4889,6 +4889,7 @@ async function measure() {
     slider.value = '5';
     slider.dispatchEvent(new Event('input'));
   }
+  if (mode === 'measurements') get('wifi-surveys').open = true;
   for (const width of widths) {
     panel.style.width = width + 'px';
     panel.narrow = width < 600;
@@ -5003,6 +5004,18 @@ async function measure() {
             box.top < row.top - 1 || box.bottom > row.bottom + 1 || button.scrollWidth > button.clientWidth + 1)
           issue('clipped measurement ' + button.parentElement.id);
       }
+      const comparison = get('wifi-surveys'), buttons = [...comparison.querySelectorAll('button')];
+      if (comparison.hidden || !comparison.open || buttons.length !== 3 ||
+          bounds(comparison).bottom > card.bottom || bounds(get('wifi-survey-title')).height < 44)
+        issue('missing or clipped adapter comparison');
+      const reference = [...(buttons[0]?.children ?? [])].map(bounds);
+      for (const button of buttons) {
+        const box = bounds(button), cells = [...button.children];
+        if (box.height < 44 || box.width < 44 || box.left < card.left || box.right > card.right ||
+            cells.length !== 3 || cells.some((cell, i) => cell.scrollWidth > cell.clientWidth + 1 ||
+              !reference[i] || Math.abs(bounds(cell).right - reference[i].right) > 1 || bounds(cell).bottom > box.bottom))
+          issue('clipped or misaligned adapter comparison');
+      }
     }
     if (tab === 'sources') {
       const list = get('source-sections');
@@ -5112,7 +5125,7 @@ def check_missing_measurements(post, width):
 
 
 def check_measurements(root, session, post, output):
-    """Follow two adapters with one alias and four simultaneous signal reports."""
+    """Follow three interfaces, two with the same alias, and four forms of signal strength."""
 
     def focused(key):
         return post(
@@ -5273,8 +5286,59 @@ return root.activeElement?.matches(arguments[0]) && !root.getElementById('page-s
             if not focused(key):
                 raise AssertionError(f"Escape did not restore {key} at {width}px")
         print(f"PASS: four signal sources in Measurements at {width} CSS pixels")
+        check_adapter_comparison(root, session, post, output, name, width)
         check_overview_channel(root, session, post, output, name, width)
     print("PASS: Overview linked both adapters and kept channel details independent")
+
+
+def check_adapter_comparison(root, session, post, output, name, width):
+    """Reach a third radio with the keyboard and return to the same reading."""
+
+    def check(expression):
+        return post(
+            "/execute/sync",
+            {
+                "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById(id);
+const details = get('wifi-surveys'), row = get('wifi-survey-rows').lastElementChild;
+"""
+                + expression,
+            },
+        )
+
+    press_key(post, "\ue004")
+    if not check(
+        "return !details.open && root.activeElement === get('wifi-survey-title');"
+    ):
+        raise AssertionError(f"Tab missed the adapter comparison at {width}px")
+    press_key(post, "\ue007")
+    for _ in range(3):
+        press_key(post, "\ue004")
+    if not check("""
+details.scrollIntoView({block:'center', behavior:'instant'});
+const box = details.getBoundingClientRect();
+return details.open && root.activeElement === row && parseFloat(getComputedStyle(row).outlineWidth) > 0 &&
+  box.top >= document.querySelector('.fixture').getBoundingClientRect().bottom && box.bottom <= innerHeight &&
+  row.getAttribute('aria-label') === 'studio-upstairs / radio-2, 5,180.006 MHz, Busy time, 25%, Noise, -87.5 dBm' &&
+  row.innerText.includes('5,180.006 MHz') && row.innerText.includes('25%') && row.innerText.includes('-87.5 dBm');
+"""):
+        raise AssertionError(f"Wrong adapter comparison at {width}px")
+    save_capture(
+        output / f"wifi-adapters-{name}.png",
+        screenshot(root, session, width, 1080),
+    )
+    press_key(post, "\ue007")
+    if not check("""
+return root.activeElement === get('wifi-title') && get('wifi-observer').innerText === 'studio-upstairs / radio-2' &&
+  get('wifi-frequency').innerText === 'Operating channel 5,180.006 MHz' &&
+  get('wifi-busy-value').innerText === '25%' && get('wifi-noise-value').innerText === '-87.5 dBm';
+"""):
+        raise AssertionError(f"Opened the wrong adapter at {width}px")
+    press_key(post, "\ue00c")
+    if not check("return details.open && root.activeElement === row;"):
+        raise AssertionError(f"Lost the adapter on return at {width}px")
+    print(f"PASS: three Wi-Fi adapters in Measurements at {width} CSS pixels")
 
 
 def check_overview_channel(root, session, post, output, name, width):

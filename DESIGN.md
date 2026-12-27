@@ -99,6 +99,13 @@ scales or receive chains. If all four are absent, mention signal strength
 once. Follow the [Home Assistant entities card](https://contributors.home-assistant.io/design/dashboards/entities-card/)
 layout and include the [visible value in the button name](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html).
 
+Keep the first Wi-Fi busy time and noise shortcuts independent. When
+there are more readings, group them by source and interface in **Compare
+Wi-Fi readings**. Skip the extra control if the noise list already covers
+them. Keep each frequency with its source as the panel narrows. A changed
+frequency or interface revision retires that row, even if its name stays
+the same.
+
 When the driver inventory is the only Wi-Fi evidence and no reading or
 setup action takes priority, the overview leads to the band list. It keeps
 configuration separate from channel activity. An unloaded mesh entry has
