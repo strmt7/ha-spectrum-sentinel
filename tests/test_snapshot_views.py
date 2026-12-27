@@ -3,6 +3,7 @@
 import json
 import unittest
 import zlib
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from benchmarks.snapshot_fixtures import CASES, NOW, STEADY, fixture
@@ -70,11 +71,44 @@ class SnapshotTests(unittest.TestCase):
                             self.assertLessEqual(cost[0] * 5, baseline[0])
                 self.assertEqual(measure(runtime), (full, baseline))
 
+    def test_signal_revision_only_accompanies_numbered_sensors_in_every_view(self):
+        runtime = fixture("empty")
+        revision = "1234567890abcdef"
+        signals = []
+        for view in (None, "summary", "power", "survey"):
+            with self.subTest(view=view):
+                runtime.managed_signals = None
+                paths = measure(runtime, view)[0]["receiver_paths"]
+                self.assertNotIn("signal_revision", paths)
+                signals.clear()
+                runtime.managed_signals = SimpleNamespace(
+                    revision=revision, summary=lambda *args, **kwargs: signals
+                )
+                self.assertNotIn(
+                    "signal_revision", measure(runtime, view)[0]["receiver_paths"]
+                )
+                signals.append({"state": "waiting", "disabled_signal": True})
+                self.assertNotIn(
+                    "signal_revision", measure(runtime, view)[0]["receiver_paths"]
+                )
+                signals[0] = {
+                    "state": "waiting",
+                    "source": "HA signal 1",
+                    "selected": True,
+                }
+                paths = measure(runtime, view)[0]["receiver_paths"]
+                self.assertEqual(paths["signal_revision"], revision)
+                self.assertEqual(paths["version"], 1)
+                self.assertNotIn(revision, json.dumps(paths["rows"]))
+
     def test_snapshot_clock_expires_each_signal_report_without_reviving_it(self):
         runtime = fixture("empty")
-        runtime.managed_signals = SignalReports()
+        reports = SignalReports()
+        runtime.managed_signals = SimpleNamespace(
+            revision="0123456789abcdef", summary=reports.summary
+        )
         for at, value in ((NOW - 110, "-68"), (NOW, "-62")):
-            runtime.managed_signals.consider(
+            reports.consider(
                 "sensor.fixture",
                 owner="fixture",
                 attributes={
@@ -90,6 +124,9 @@ class SnapshotTests(unittest.TestCase):
         def read(wall_offset, elapsed):
             data = build_snapshot(
                 runtime, NOW + wall_offset, STEADY + elapsed, view="summary"
+            )
+            self.assertEqual(
+                data["receiver_paths"]["signal_revision"], "0123456789abcdef"
             )
             rows = data["receiver_paths"]["rows"]
             [row] = [r for r in rows if r["kind"] == "ha_signal"]

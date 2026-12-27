@@ -739,6 +739,9 @@
         ] },
       };
       const scoped = { ...data, view };
+      if (mode === 'selected-sensors' && scenario.revision) {
+        scoped.receiver_paths = { ...data.receiver_paths, signal_revision: scenario.revision };
+      }
       if (mode === 'many-sensors' && scenario.removeLast) {
         scoped.receiver_paths = { version: 1, rows: data.receiver_paths.rows.slice(0, -1) };
       }

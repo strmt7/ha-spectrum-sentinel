@@ -2312,6 +2312,70 @@ def check_sensor_units(post, width, capture=None, capture_guide=None):
     )
 
 
+def check_sensor_reload(post, width, capture=None):
+    """Reusing a position must not carry a reader into another sensor's report."""
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+              const done = arguments[0], scenario = {revision:'1111111111111111'};
+              const root = loadFixture('selected-sensors', true, scenario).shadowRoot;
+              const get = id => root.getElementById(id);
+              const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+              (async () => {
+                await document.fonts.ready;
+                await frame();
+                const button = root.querySelector('#sensor-readings button');
+                button.focus();
+                button.click();
+                await frame();
+                const back = () => root.querySelector('.sensor-back');
+                back().focus();
+                back().scrollIntoView({block:'center', behavior:'instant'});
+                get('refresh').click();
+                await frame();
+                const notice = get('signal-change');
+                if (!notice.hidden || root.activeElement !== back() || !root.querySelector('.sensor-at'))
+                  return 'Ordinary refresh closed the report';
+                scenario.revision = '2222222222222222';
+                get('refresh').click();
+                await frame();
+                await frame();
+                const box = notice.getBoundingClientRect();
+                if (notice.hidden || root.activeElement !== notice || button.isConnected ||
+                    back() || root.querySelector('.sensor-at, [data-signal-alias][aria-current]') ||
+                    box.top < document.querySelector('.fixture').getBoundingClientRect().bottom + 5 ||
+                    box.bottom > innerHeight - 5 || box.left < 5 || box.right > innerWidth - 5 ||
+                    notice.scrollWidth > notice.clientWidth + 1)
+                  return {box, focus:root.activeElement?.id, hidden:notice.hidden};
+                return 'ok';
+              })().then(done).catch(error => done(String(error)));
+            """,
+            "args": [],
+        },
+    )
+    if result != "ok":
+        raise AssertionError(f"Signal sensor reload at {width}px. {result}")
+    if capture:
+        capture()
+    press_key(post, "\ue004")  # Receiver reports.
+    press_key(post, "\ue004")  # First time toggle.
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+              const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+              return root.getElementById('signal-change').hidden &&
+                root.activeElement?.matches('.signal-time-toggle[aria-expanded="true"]') &&
+                !!root.querySelector('.sensor-at');
+            """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(f"Could not inspect a fresh sensor report at {width}px")
+
+
 def check_selected_sensors(
     post, width, capture=None, capture_quiet=None, capture_setup=None
 ):
@@ -5229,6 +5293,7 @@ def exercise(root, session, output):
             check_sensor_times(post, width)
             check_sensor_units(post, width)
             check_selected_sensors(post, width)
+            check_sensor_reload(post, width)
             check_sensor_gaps(post, width)
             check_reconnect(post, width)
             check_path_filter(post, width)
@@ -7049,6 +7114,13 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         ),
         lambda: save_capture(
             output / "sensor-setup-phone.png", screenshot(root, session, 320, 1080)
+        ),
+    )
+    check_sensor_reload(
+        post,
+        320,
+        lambda: save_capture(
+            output / "sensor-reload-phone.png", screenshot(root, session, 320, 1080)
         ),
     )
     check_sensor_gaps(

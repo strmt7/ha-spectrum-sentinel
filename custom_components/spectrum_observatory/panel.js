@@ -2080,6 +2080,10 @@
       #path-tools label, #channel-tools label { font-size: var(--body); font-weight: 620; text-wrap: balance; }
       #path-tools > div, #channel-tools > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
       #paths-note { margin-top: 6px; }
+      #signal-change {
+        margin-block: 10px; padding: 8px 12px; background: var(--wash);
+        border-inline-start: 3px solid var(--wave); border-radius: 4px; text-wrap: pretty;
+      }
       #coverage-rows .sensor-action { margin-block: 6px 3px; }
       /* Text links use the cell gutter for focus. Insetting the ring
          would paint over the first and last letters on unpadded links. */
@@ -3099,6 +3103,7 @@
               <button type="button" id="path-restore" aria-controls="path-filter path-groups paths-table" hidden>Restore previous filter</button>
             </div>
           </div>
+          <p class="subtle" id="signal-change" role="status" tabindex="-1" hidden>Sensor numbers may have changed. Check the list before comparing readings.</p>
           <p class="muted subtle" id="paths-note" hidden></p>
           <div id="sensor-actions" hidden>
             <a class="wifi-settings sensor-action" id="sensor-list-link" href="/config/integrations/integration/spectrum_observatory" hidden>Review sensor list</a>
@@ -5474,7 +5479,7 @@
         (row.mode === 'active' || row.mode === 'passive')) return row.mode;
   }
 
-  function scannerRevision({ scanner_revision: revision }) {
+  function observationRevision(revision) {
     if (typeof revision === 'string' && /^[a-f0-9]{16}$/.test(revision)) return revision;
   }
 
@@ -5656,7 +5661,7 @@
       return { identity: [source.kind, source.source], label: source.source, target: 'paths-table' };
     }
     if (scannerSignal(source)) {
-      return { identity: [source.kind, source.source, ble.scanners, scannerRevision(ble)],
+      return { identity: [source.kind, source.source, ble.scanners, observationRevision(ble.scanner_revision)],
         label: source.source, target: 'scanner-signal' };
     }
     const frequency = key !== 'signal' && source.surveyReading?.frequency_mhz;
@@ -7369,6 +7374,7 @@
       this.$('coverage-rows').addEventListener('click', event => {
         const toggle = event.target.closest('.signal-time-toggle');
         if (!toggle || toggle.closest('[hidden]')) return;
+        this.$('signal-change').hidden = true;
         const row = toggle.closest('tr');
         const open = !row.hasAttribute('data-times-open');
         this.#showSignalTimes(row, open);
@@ -8156,6 +8162,8 @@
     }
 
     #render(data, online = true, received = true) {
+      const model = observationModel(this.#fmt, data, this.#evidenceViewer);
+      const revealChange = received && this.#checkSignalList(data, model);
       // A browser can drop focus immediately when a parent becomes hidden.
       const focused = this.shadowRoot.activeElement;
       const hadVisibleFocus = focused && !focused.closest('[hidden]') && !focused.disabled;
@@ -8174,7 +8182,6 @@
       this.$('readings').hidden = false;
       this.#data = data;
       this.#text('as-of', Number.isFinite(data.at) ? `Updated ${this.#fmt.time(data.at)}` : '');
-      const model = observationModel(this.#fmt, data, this.#evidenceViewer);
       const sources = model.receivers;
       this.#meshHistory.update(online && this.#evidenceViewer ? data.mesh_history : null, data.at);
       this.#overview(data, online, model);
@@ -8254,6 +8261,9 @@
       this.#sourceNav.refresh(online);
       this.#draw({ keepSample });
       const current = this.shadowRoot.activeElement;
+      if (revealChange && current === this.$('signal-change')) {
+        current.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+      }
       if (sensorFocus) {
         // A reading can move between the chart and the missing sensor list.
         const target = this.#sensorTarget(sensorFocus);
@@ -8617,6 +8627,47 @@
       target.scrollIntoView?.({ block: 'center' });
     }
 
+    #checkSignalList(data, model) {
+      const notice = this.$('signal-change');
+      if (!model.sensors.length && !model.signalGaps) {
+        if (notice.hidden) return;
+        if (this.shadowRoot.activeElement === notice) {
+          this.$(this.$('page-sources').hidden ? 'go-sources' : 'coverage-title').focus();
+        }
+        notice.hidden = true;
+        return;
+      }
+      const before = this.#data?.receiver_paths?.signal_revision;
+      const after = data.receiver_paths.signal_revision;
+      // Older integrations omit the marker. Never use malformed values
+      // to carry an open report into a new snapshot.
+      if (before === after && (after === undefined || observationRevision(after))) return;
+      const rows = this.$('coverage-rows');
+      if (!rows.querySelector('[data-signal-alias]')) return;
+
+      const active = this.shadowRoot.activeElement;
+      const readings = this.$('sensor-readings');
+      const measurement = readings.childElementCount && this.$('measure-signal').querySelector('button');
+      const inReport = active?.closest('[data-signal-alias]');
+      const inPreview = active?.dataset.sensor || (measurement && active === measurement);
+      const moveFocus = inPreview || inReport || active === notice;
+      const visible = moveFocus && reportInView(active, this.$('paths-table'));
+      const reviewing = rows.querySelector('[data-signal-alias]:is([aria-current], [data-times-open])');
+      const searching = !this.$('page-sources').hidden && pathQuery(this.$('path-filter').value).signal;
+      this.#clearSignalRow();
+      // Retire controls as well as details. Even an identical value and
+      // timestamp can now belong to a different owner of the same number.
+      if (measurement) this.#measurementIds.delete(measurement);
+      readings.replaceChildren();
+      this.$('sensor-outages').replaceChildren();
+      if (moveFocus || reviewing || searching) {
+        this.$(this.$('page-sources').hidden ? 'sensor-preview' : 'paths-note').before(notice);
+        notice.hidden = false;
+        if (moveFocus) notice.focus({ preventScroll: true });
+      }
+      return visible;
+    }
+
     #signalRow(alias, gap = false) {
       return Array.from(this.$('coverage-rows').children).find(row => gap
         ? row.dataset.signalAlias === alias && row.matches('[data-signal-gap][data-selected-sensor]')
@@ -8672,6 +8723,7 @@
     }
 
     #clearSignalRow() {
+      this.$('signal-change').hidden = true;
       this.#signalOrigin = undefined;
       for (const toggle of this.$('coverage-rows').querySelectorAll('.signal-time-toggle[aria-expanded="true"]')) {
         this.#showSignalTimes(toggle.closest('tr'), false);
@@ -10981,7 +11033,7 @@
       if (!partial) {
         this.#reviewRoster = {
           count: this.#data.ble.scanners,
-          revision: scannerRevision(this.#data.ble),
+          revision: observationRevision(this.#data.ble.scanner_revision),
           entries: rows.map(row => ({ source: row.source, type: scannerTypes.get(row.scanner_type) })),
         };
       }
@@ -11030,7 +11082,7 @@
       // Only a complete, ungrouped list can establish that a number went missing.
       const current = new Map(rows.filter(row => row.kind === 'ble_scanner' && row.scope === 'ha' && row.source)
         .map(row => [row.source, scannerTypes.get(row.scanner_type)]));
-      const revision = scannerRevision(this.#data.ble);
+      const revision = observationRevision(this.#data.ble.scanner_revision);
       const changed = held.count !== this.#data.ble.scanners ||
         (held.revision && revision && held.revision !== revision) ||
         held.entries.some(({ source, type }) => {

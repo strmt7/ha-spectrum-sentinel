@@ -67,6 +67,11 @@ You can keep a saved sensor in the list while it’s disabled or waiting
 for setup. Move it or add another sensor as usual. The panel waits for
 a usable reading and won’t enable the sensor for you.
 
+After you save changes, **HA signal 1** could refer to a different
+sensor. If the panel says **Sensor numbers may have changed**, check
+the order in **Signal sensors** and open the report again. Your search
+still matches the number you typed.
+
 If you delete the second sensor, **HA signal 3** keeps its number and
 **HA signal 2** shows **Sensor not found** after the next check. A replacement with the same
 entity name won't take its place. Only the remaining sensors appear
@@ -260,8 +265,15 @@ their own `ha_signal_db` kind and `signal_db` field. Older panels skip
 the unfamiliar kind. A current row can also include `previous_report`
 with only `at` and the corresponding value field. The comparison stays
 in memory. A panel cannot reconstruct a pair by matching aliases
-across snapshots. Home Assistant can reuse the
-numbers after a reload.
+across snapshots.
+
+When the observer has numbered sensors, the snapshot includes one
+random `receiver_paths.signal_revision` for the whole list. The observer
+generates it on startup and discards it on shutdown. It contains no host
+or registry data. A change closes open sensor details and retires the
+old shortcuts, even if the readings look identical. Ordinary refreshes
+keep them open. Older integrations omit the field, so the panel cannot
+detect a reload between two such snapshots.
 
 A current row can carry `resumed_after_gap: true` in place of
 `previous_report`. This applies only to the first checked reading after

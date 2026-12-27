@@ -1396,6 +1396,22 @@ and the full row [target](https://www.w3.org/WAI/WCAG22/Understanding/target-siz
 over the status as well as the number. Compare
 `selected-sensors-phone.png` and `quiet-sensors-phone.png` at 125% text.
 
+**Reused sensor numbers.** The integration [reloads on an options change](../custom_components/spectrum_observatory/integration.py).
+This follows the [Home Assistant update listener lifecycle](https://contributors.home-assistant.io/core/integrations/options-flow/)
+also used by [Bluetooth](https://github.com/home-assistant/core/blob/2026.12.3/homeassistant/components/bluetooth/__init__.py).
+Of 1,576 `homeassistant/components/*/__init__.py` files in the
+[Core 2026.12.3 source](https://pypi.org/project/homeassistant/2026.12.3/#files),
+93 contain calls to both `.add_update_listener()` and `.async_reload()`
+in their Python syntax trees. Co-occurrence alone does not establish
+which changes trigger a reload. The [Core check](../tests/ha_smoke.py)
+verifies that saving a reordered list changes the [numbering marker](ha-signal-strength.md#scope-and-privacy).
+Apply the [keyed rendering principle](https://lit.dev/docs/templates/directives/#keyed)
+to sensor shortcuts and receipt times. Keep the report search intact.
+The [browser check](../tests/sidebar_browser.py) reuses the same number
+and reading, checks focus after the change, then reopens the times
+by keyboard. See `sensor-reload-phone.png`. In UX-1 ask which sensor
+the number refers to after the list changes.
+
 **Finding a sensor before the first reading.** A [review of Core sensor definitions](evidence/device-compatibility/signal-units.md#disabled-sensors)
 found signal diagnostics that start disabled across 82 integrations.
 Use the [registry](https://contributors.home-assistant.io/core/entities/registry/#disabled-entities)

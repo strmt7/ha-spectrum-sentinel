@@ -582,6 +582,8 @@ async def check_managed_signals(hass, admin, ids, runtime, initial, entity_id):
         runtime.managed_signals.async_tick()
     [row] = managed_paths(initial)
     alias = row["source"]
+    revision = initial["receiver_paths"]["signal_revision"]
+    assert len(revision) == 16 and bytes.fromhex(revision).hex() == revision
     first = hass.states.get(entity_id)
     assert row == {
         "kind": "ha_signal",
@@ -605,6 +607,7 @@ async def check_managed_signals(hass, admin, ids, runtime, initial, entity_id):
     )
     runtime.managed_signals.async_tick()
     refreshed = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+    assert refreshed["receiver_paths"]["signal_revision"] == revision
     latest = {**row, "at": updated.last_reported.timestamp()}
     pair = {**latest, "previous_report": {"at": row["at"], "signal_dbm": -64}}
     assert managed_paths(refreshed) == [pair]
@@ -2045,6 +2048,7 @@ async def check_disabled_signal_hint(hass, runtime, admin, ids):
                 "source": None,
             }
         ]
+        assert "signal_revision" not in snapshot["receiver_paths"]
         wire = json.dumps(snapshot)
         assert "hidden_fixture" not in wire and sensor.id not in wire
         assert (
@@ -2097,8 +2101,15 @@ async def check_signal_selection(hass, entry, admin, ids):
 
     async def rows():
         snapshot = await ws_call(admin, next(ids), DOMAIN + "/snapshot", view="summary")
-        paths = snapshot["receiver_paths"]["rows"]
-        wire = json.dumps(paths)
+        report = snapshot["receiver_paths"]
+        paths = report["rows"]
+        if any(r["scope"] == "ha_entity" and r["source"] for r in paths):
+            assert (
+                report["signal_revision"] == entry.runtime_data.managed_signals.revision
+            )
+        else:
+            assert "signal_revision" not in report
+        wire = json.dumps(report)
         assert "chosen_fixture" not in wire and all(
             owner not in wire for owner in owners
         )
@@ -2147,6 +2158,8 @@ async def check_signal_selection(hass, entry, admin, ids):
     ):
         observer.async_tick()
     first, second = await rows()
+    initial_revision = observer.revision
+    assert initial_revision is not None
     assert (
         first["selected"]
         and first["source"] == "HA signal 1"
@@ -2189,6 +2202,8 @@ async def check_signal_selection(hass, entry, admin, ids):
         registry.async_get(keys[1]).id,
     ]
     moved, relative, added = await rows()
+    moved_revision = entry.runtime_data.managed_signals.revision
+    assert observer.revision is None and moved_revision != initial_revision
     assert moved == {**empty, "source": "HA signal 1", "waiting_reason": "disabled"}
     assert relative["signal_db"] == 17 and added["signal_dbm"] == -64
     flow, fields = await open_options()
@@ -2200,6 +2215,7 @@ async def check_signal_selection(hass, entry, admin, ids):
     assert entry.options["signal_registry_ids"] == owners
     assert (await rows())[1] == {**empty, "waiting_reason": "restored"}
     observer = entry.runtime_data.managed_signals
+    assert observer.revision not in (initial_revision, moved_revision, None)
     flow, fields = await open_options()
     for value, attrs, reason in (
         ("unavailable", {"restored": True}, "restored"),
@@ -2264,6 +2280,10 @@ async def check_signal_selection(hass, entry, admin, ids):
     await save(flow, fields)
     assert entry.options["signal_registry_ids"] == owners and not observer.active
     assert entry.runtime_data.managed_signals is None
+    assert observer.revision is None and (await rows())[0]["state"] == "disabled"
+    print(
+        "PASS: sensor numbering revisions change across reloads and disappear on opt-out"
+    )
     flow, fields = await open_options()
     fields["use_ha_signal_strength"] = True
     fields.pop("signal_selection")

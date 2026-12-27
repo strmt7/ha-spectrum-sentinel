@@ -3,6 +3,7 @@
 from asyncio import Handle, get_running_loop
 from contextlib import ExitStack
 from itertools import islice
+from secrets import token_hex
 from time import monotonic, time
 
 from homeassistant.core import callback
@@ -47,6 +48,7 @@ class ManagedSignalSource:
         self._hass = hass
         self._registry = entity_registry.async_get(hass)
         self._reports = SignalReports()
+        self.revision: str | None = None
         self._epoch = observation_clock.suspend_epoch()
         self._listeners = None
         self._changes = None
@@ -81,11 +83,15 @@ class ManagedSignalSource:
                 self._hass, self._tracked_states(), self._async_changed
             )
             listeners.callback(self._changes.async_remove)
+            # A reload can reuse every number for different sensors. Nothing
+            # in this temporary marker is derived from the registry or host.
+            self.revision = token_hex(8)
             self._listeners = listeners.pop_all()
 
     @callback
     def async_stop(self):
         listeners, self._listeners = self._listeners, None
+        self.revision = None
         self._changes = None
         if listeners is not None:
             listeners.close()

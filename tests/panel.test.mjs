@@ -2441,6 +2441,127 @@ test('sensor bars open the matching report and return by alias across polling an
   assert.equal(get('sensor-readings').childElementCount, 0);
 });
 
+test('a sensor reload retires the selected row even if its number, unit and reading are unchanged', async t => {
+  const timers = controlTimers(t);
+  const sensor = { ...signalPair(1, -60, -64), selected: true };
+  let revision = '0123456789abcdef';
+  const { root, requests } = mount(t, () => ({ ...empty,
+    receiver_paths: { ...pathView(sensor, dbReport(2, 8)), signal_revision: revision } }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const measurement = () => get('measure-signal').querySelector('button');
+  const preview = () => get('sensor-readings').querySelector('button');
+  const notice = get('signal-change'), shortcut = measurement(), button = preview();
+  assert.equal(notice.hidden, true);
+  shortcut.click();
+  root.querySelector('.sensor-back').focus();
+  await timers.advance(1);
+  assert.equal(root.activeElement, root.querySelector('.sensor-back'));
+  assert.equal(root.querySelectorAll('.sensor-at time').length, 2);
+  assert.equal(measurement(), shortcut);
+  assert.equal(preview(), button);
+  revision = 'fedcba9876543210';
+  await timers.advance(1);
+  assert.equal(root.activeElement, notice);
+  assert.equal(notice.closest('[hidden]'), null);
+  assert.equal(notice.closest('[role="tabpanel"]'), get('page-sources'));
+  assert.match(notice.textContent, /Sensor numbers may have changed/);
+  assert.equal(root.querySelector('.sensor-back, .sensor-at, [data-signal-alias][aria-current]'), null);
+  assert.equal(shortcut.isConnected, false);
+  assert.equal(button.isConnected, false);
+  shortcut.click();
+  assert.equal(root.activeElement, notice);
+  assert.doesNotMatch(root.innerHTML, /0123456789abcdef|fedcba9876543210/);
+  const toggle = () => get('coverage-rows').querySelector('.signal-time-toggle');
+  toggle().click();
+  assert.equal(notice.hidden, true);
+  await timers.advance(1);
+  assert.equal(root.activeElement, toggle());
+  assert.equal(toggle().getAttribute('aria-expanded'), 'true');
+  revision = '2222222222222222';
+  await timers.advance(1);
+  assert.equal(root.activeElement, notice);
+  assert.equal(toggle().getAttribute('aria-expanded'), 'false');
+  assert.equal(requests.length, 5);
+  get('tab-overview').click();
+  assert.equal(notice.hidden, true);
+  measurement().click();
+  assert.equal(root.activeElement.dataset.currentSignal, 'HA signal 1');
+});
+
+test('reused sensor numbers release preview and settings focus while preserving a typed search', async t => {
+  const timers = controlTimers(t);
+  let revision = '1111111111111111';
+  let sensor = dbReport(1, 8);
+  const { root, setViewer } = mount(t, () => ({ ...empty,
+    receiver_paths: { ...pathView(sensor), signal_revision: revision } }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const notice = get('signal-change');
+  for (const id of ['measure-signal', 'sensor-readings', 'sensor-outages']) {
+    if (id === 'sensor-outages') {
+      sensor = { kind: 'ha_signal', scope: 'ha_entity', selected: true, source: 'HA signal 1',
+        state: 'waiting', basis: null, at: null, waiting_reason: 'disabled' };
+      await timers.advance(1);
+    }
+    const old = get(id).querySelector('button');
+    old.focus();
+    revision = revision === '1111111111111111' ? '2222222222222222' : '1111111111111111';
+    await timers.advance(1);
+    assert.equal(root.activeElement, notice);
+    assert.equal(notice.closest('[hidden]'), null);
+    assert.equal(notice.closest('[role="tabpanel"]'), get('page-overview'));
+    assert.equal(old.isConnected, false);
+    get(id).querySelector('button').click();
+    assert.equal(notice.hidden, true);
+    get('tab-overview').click();
+  }
+  get('go-sources').click();
+  const search = get('path-filter');
+  search.value = 'HA signal 1';
+  search.dispatchEvent(new dom.window.Event('input'));
+  get('sensor-entities-link').focus();
+  revision = '4444444444444444';
+  await timers.advance(1);
+  assert.equal(root.activeElement, notice);
+  assert.equal(search.value, 'HA signal 1');
+  search.focus();
+  revision = '5555555555555555';
+  await timers.advance(1);
+  assert.equal(root.activeElement, search);
+  assert.equal(notice.hidden, false);
+  assert.equal(search.value, 'HA signal 1');
+  get('path-clear').click();
+  assert.equal(notice.hidden, true);
+  get('sensor-entities-link').focus();
+  revision = '6666666666666666';
+  await timers.advance(1);
+  assert.equal(root.activeElement, notice);
+  setViewer({ id:'limited', is_admin:false });
+  assert.equal(notice.hidden, true);
+  assert.equal(root.activeElement, get('signal-status'));
+});
+
+test('older snapshots keep sensor details only across other unmarked snapshots', async t => {
+  const timers = controlTimers(t);
+  let paths = pathView(signalPair(1, -63, -61));
+  const { root } = mount(t, () => ({ ...empty, receiver_paths: paths }), {}, false, 'sources');
+  await tick();
+  const notice = root.getElementById('signal-change');
+  const toggle = () => root.querySelector('.signal-time-toggle');
+  toggle().click();
+  await timers.advance(1);
+  assert.equal(toggle().getAttribute('aria-expanded'), 'true');
+  for (const revision of ['0000000000000001', undefined, 'invalid-marker', 'invalid-marker']) {
+    paths = { ...paths, signal_revision: revision };
+    await timers.advance(1);
+    assert.equal(root.activeElement, notice);
+    assert.equal(toggle().getAttribute('aria-expanded'), 'false');
+    assert.doesNotMatch(root.innerHTML, /invalid-marker/);
+    toggle().click();
+  }
+});
+
 test('duplicate signal aliases cannot link to another reading or inherit keyboard focus', async t => {
   const timers = controlTimers(t);
   const row = {kind:'ha_signal', scope:'ha_entity', state:'reported', source:'HA signal 1',
