@@ -5815,6 +5815,33 @@ return root.activeElement === select && filter.hidden && select.length === 5 && 
     print(f"PASS: Wi-Fi issue filters and keyboard return at {width} CSS pixels")
 
 
+def check_adapter_focus(post, section):
+    """Keep the keyboard outline clear of both the filter and the explanation."""
+    issue = post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const details = root.getElementById(arguments[0]);
+const title = details.querySelector('summary');
+const style = getComputedStyle(title);
+const width = parseFloat(style.outlineWidth);
+const ring = width + parseFloat(style.outlineOffset);
+const rect = title.getBoundingClientRect();
+let before = details.previousElementSibling;
+while (before && !before.getBoundingClientRect().height) before = before.previousElementSibling;
+const above = rect.top - ring - before.getBoundingClientRect().bottom;
+const below = title.nextElementSibling.getBoundingClientRect().top - rect.bottom - ring;
+return root.activeElement === title && width >= 2 && above >= 3 && below >= 3
+  ? null : {width, above, below, previous:before.id, focus:root.activeElement?.id};
+""",
+            "args": [section],
+        },
+    )
+    if issue is not None:
+        raise AssertionError(f"Focus clearance for {section} failed with {issue}")
+
+
 def check_adapter_roles(root, session, post, output, name, width):
     """Compare two adapters without changing the radio or the selected band."""
     if not post(
@@ -5863,6 +5890,7 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
         raise AssertionError(
             f"Wi-Fi role labels or software markers misplaced at {width}px"
         )
+    check_adapter_focus(post, "wifi-roles")
     filename = {
         "phone": "wifi-adapter-roles-phone.png",
         "desktop": "wifi-adapter-roles-desktop.png",
@@ -8952,6 +8980,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         raise AssertionError(
             "Adapter queue values or meter clipped after keyboard expansion"
         )
+    check_adapter_focus(post, "wifi-adapter-queues")
     save_capture(
         output / "wifi-adapter-queues-phone.png", screenshot(root, session, 320, 1080)
     )

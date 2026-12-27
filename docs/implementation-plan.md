@@ -750,6 +750,8 @@ split and conflicting replies, software handling, the admin snapshot,
 128 adapters, removal and keyboard access at phone and desktop sizes.
 The DOM suite also loads both previews to check that adapter roles
 and band-specific modes reach separate sections.
+Browser checks measure the space around the keyboard focus outline
+for supported roles and transmit queues.
 Concurrent operation and physical device support remain unverified.
 
 **Wi-Fi modes by role.** [The band list](observation-continuity.md#wi-fi-modes-by-role)

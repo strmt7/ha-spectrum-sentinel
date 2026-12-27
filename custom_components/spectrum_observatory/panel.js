@@ -2104,6 +2104,10 @@
       #scanner-review-rows article { border-top: 1px solid var(--line); padding-top: 12px; }
       #scanner-review-rows h4 { margin: 0; font-size: 1rem; }
       #scanner-review-open, #scanner-review-close { min-height: 44px; max-width: 100%; }
+      .adapter-details { margin-block-start: 10px; }
+      .adapter-details > summary { border-radius: 6px; outline-offset: 2px; }
+      .adapter-details > summary:focus-visible { background: var(--wash); }
+      .adapter-details > p { margin-block: 8px 10px; }
       #wifi-adapter-queue-rows, #wifi-role-rows { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 12px 24px; }
       :is(#wifi-adapter-queue-rows, #wifi-role-rows) section { border-top: 1px solid var(--line); }
       #wifi-role-rows[tabindex="0"] { max-height: 24rem; overflow: auto; }
@@ -2111,7 +2115,7 @@
       #wifi-role-rows ul { list-style: none; padding: 0; margin: 0; font-size: var(--note); line-height: 1.5; }
       #wifi-role-rows li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding: 3px 0; overflow-wrap: anywhere; }
       #wifi-role-rows li::before { content: ''; width: 5px; height: 5px; align-self: center; background: var(--wave); border-radius: 50%; }
-      #wifi-role-rows small { margin-inline-start: auto; color: var(--muted); font-size: var(--caption); }
+      #wifi-role-rows small { margin-inline-start: auto; padding-inline: 6px; border-radius: 4px; background: var(--wash); color: var(--muted); font-size: var(--caption); }
       #wifi-adapter-queue-rows meter { display: block; margin-block: 4px 8px; }
       #wifi-physical { margin-top: 16px; }
       #wifi-physical-list { display: grid; gap: 0 18px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); margin: 8px 0; max-height: 22rem; overflow: auto; padding: 0; list-style: none; }
@@ -3277,12 +3281,12 @@
             </section>
             <details id="wifi-roles" class="adapter-details" hidden>
               <summary id="wifi-role-title">Supported Wi-Fi roles</summary>
-              <p class="muted subtle">Roles can vary by band. Some can’t run together. This list doesn’t show which ones are active.</p>
+              <p class="muted subtle">Roles can vary by band. Some can’t run together. Active roles aren’t shown.</p>
               <div id="wifi-role-rows" role="group" aria-labelledby="wifi-role-title"></div>
             </details>
             <details id="wifi-adapter-queues" class="queue adapter-details" hidden>
               <summary id="wifi-adapter-queue-title">Adapter transmit queues</summary>
-              <p class="muted subtle">These figures cover all interfaces on each adapter. Whichever limit the queue reaches first applies.</p>
+              <p class="muted subtle">The totals include all interfaces on each adapter. The first limit reached applies.</p>
               <div id="wifi-adapter-queue-rows"></div>
             </details>
             <figure id="wifi-band-viz" class="channel-plot" aria-labelledby="wifi-band-summary" hidden>
