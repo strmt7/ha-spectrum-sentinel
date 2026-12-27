@@ -1098,11 +1098,12 @@
       #wifi-select { text-overflow: ellipsis; }
       #wifi-filter {
         display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-        column-gap: 8px; margin-block: 10px 6px; padding-inline: 12px 6px;
+        column-gap: 6px; margin-block: 10px 6px; padding: 4px; padding-inline-start: 10px;
         font-size: var(--note); background: var(--wash); border-radius: 7px;
       }
-      #wifi-filter-note { flex: 1 1 8rem; padding-block: 6px; overflow-wrap: anywhere; }
+      #wifi-filter-note { flex: 1 1 7em; padding-block: 4px; text-wrap: balance; overflow-wrap: anywhere; }
       #wifi-filter-clear { font-size: inherit; color: var(--wave); border: 0; background: transparent; padding-inline: 6px; }
+      #wifi-filter-clear:focus-visible { outline-offset: 0; }
       #wifi-filter-clear:hover { text-decoration: underline; }
       #wifi-airtime figcaption { display: block; }
       #wifi-airtime-control { display: grid; gap: 8px; margin-block: 8px 12px; }

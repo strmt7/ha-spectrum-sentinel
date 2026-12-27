@@ -2706,11 +2706,19 @@ measurements and channel shortcuts available. The [keyboard checks](evidence/ux-
 cover selection and clearing the filter. The action follows
 [Home Assistant’s filter wording](https://www.home-assistant.io/docs/organizing/tables/)
 and [device filter](https://github.com/home-assistant/frontend/blob/fdda759a62a4231de9ece48ba06c7b2d26546ecc/src/components/ha-filter-devices.ts#L116).
-The [Meraki client list](https://documentation.meraki.com/Platform_Management/Dashboard_Administration/Operate_and_Maintain/Monitoring_and_Reporting/Clients_List_and_Details_Page_Overview)
+The [Meraki access point list](https://documentation.meraki.com/Wireless/Operate_and_Maintain/User_Guides/Monitoring_and_Reporting/Access_Point_List_Page)
 also supports inspecting a subset by status. Native
 [option groups](https://www.w3.org/WAI/WCAG22/Techniques/html/H85.html)
 keep repeated interface names under their hosts. A poll can clear the
 filter without moving the user to a different failing interface.
+
+The [first captures](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52142176459)
+showed the **Clear filter** outline extending five pixels beyond the bar,
+with the action on a separate line at 320 CSS pixels and 125% text.
+The label now wraps beside the action when space permits. The hosted check
+measures alignment, space for the [focus outline](https://www.w3.org/WAI/WCAG22/Understanding/focus-appearance.html)
+and a [44-pixel target](https://www.w3.org/WAI/WCAG22/Understanding/target-size-enhanced.html)
+at both test widths.
 
 The [hosted layout check](verification.md)
 records browser startup separately from fixture execution after an initial

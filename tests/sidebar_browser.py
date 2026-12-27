@@ -5585,9 +5585,14 @@ const fits = node => {
   return box.left >= 0 && box.right <= innerWidth && box.top >= top && box.bottom <= innerHeight &&
     node.scrollWidth <= node.clientWidth + 1;
 };
+const bar = filter.getBoundingClientRect(), action = clear.getBoundingClientRect();
+const label = note.getBoundingClientRect(), style = getComputedStyle(clear);
+const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
 return root.activeElement === clear && select.value === second &&
-  [select, filter, note, clear].every(fits) && clear.offsetHeight >= 44 &&
-  parseFloat(getComputedStyle(clear).outlineWidth) >= 2 &&
+  [select, filter, note, clear].every(fits) && action.height >= 44 && action.width >= 44 &&
+  parseFloat(style.outlineWidth) >= 2 && action.top - ring >= bar.top && action.bottom + ring <= bar.bottom &&
+  action.left - ring >= label.right && action.right + ring <= bar.right &&
+  Math.abs((label.top + label.bottom - action.top - action.bottom) / 2) <= 1 &&
   (arguments[0] === 'cache' ? get('wifi-survey').textContent.includes('-90') :
     get('wifi-observer').textContent.includes('Stale'));
 """)
