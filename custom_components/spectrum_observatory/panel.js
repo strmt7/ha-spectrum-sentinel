@@ -1466,7 +1466,7 @@
       #trend-lines label:hover { color: var(--ink); background: var(--panel); }
       #trend-lines label:has(:checked) { background: var(--wash); color: var(--wave); border-color: currentColor; }
       #trend-lines label:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: -4px; }
-      #trend-body[data-single] .trend-series {
+      #trend-body:where([data-single]) .trend-series {
         grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px;
         border: 0; padding: 0;
       }
@@ -1484,7 +1484,13 @@
       }
       @container activity (max-width: 17rem) {
         #trend-body figcaption { grid-template-columns: minmax(0, 1fr); }
-        .trend-series { display: flex; gap: 10px; align-items: center; }
+        #trend-body .trend-series {
+          display: grid; grid-template-columns: minmax(0, 1fr) fit-content(45%);
+          gap: 10px; align-items: center; min-height: 2.1rem; line-height: 1.28;
+        }
+        .trend-series strong { grid-area: 1 / 2; text-align: end; }
+        .trend-series strong[data-missing] { font-size: var(--note); line-height: 1.35; }
+        .trend-series .legend { min-width: 0; }
       }
       .history-time { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; border-top: 1px solid var(--line); font-size: var(--body); }
       .history-time button { color: var(--wave); border: none; background: transparent; padding-inline: 5px; font-size: inherit; }
@@ -12476,9 +12482,10 @@
         : linkOnly ? 'Wi-Fi link'
         : wifiOnly ? this.$('overview-wifi-title').textContent
         : setupOnly ? this.$('trend-empty-title').textContent : 'Nearby activity');
-      this.#text('trend-note', sensorOnly ? '' : 'Up to 20 minutes. Gaps mark missing readings.' +
-        (compare ? ' Each check looks back up to a minute.' : '') +
-        (series.includes(wifiActivity) && rows.some(row => row.wifi_changed === true) ? ' The Wi-Fi line also breaks when a source changes or starts reporting again.' : '') +
+      const sourceChange = series.includes(wifiActivity) && rows.some(row => row.wifi_changed === true);
+      const guidance = compare ? 'Each count covers up to a minute.' : 'Up to 20 minutes.';
+      this.#text('trend-note', sensorOnly ? '' : guidance + ' Gaps mark missing readings.' +
+        (sourceChange ? ' The Wi-Fi line also breaks when a source changes or starts reporting again.' : '') +
         (rows.length > 1 ? ' Select a time on the chart or slider.' : ''));
       body.hidden = !valid;
       if (!valid) return this.#activity.clear();

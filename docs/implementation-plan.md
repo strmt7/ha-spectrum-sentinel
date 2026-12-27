@@ -2343,6 +2343,14 @@ The [browser fixture](../tests/sidebar_preview.html) gives seven and omits
 the preceding signal count. At the first check the signal count is zero.
 Check that the participant can tell the difference.
 
+On narrow panels, changing a count from two digits to one used to shift
+the line key and label. Keep the keys at the start of each row. Align
+the digits at the other end, as in Home Assistant's
+[logbook](https://github.com/home-assistant/frontend/blob/fdda759a62a4231de9ece48ba06c7b2d26546ecc/src/panels/logbook/ha-logbook-chain.ts#L475-L489).
+The browser checks measure each key and the rendered text at 320 CSS
+pixels and 125% text, including zero and a missing reading. They check
+that neither moves the slider as the reader steps through those times.
+
 The [Core checks](../tests/ha_smoke.py) exercise partial readings, resume
 and all four views without another discovery read. The [passive fixture](../benchmarks/snapshot_fixtures.py)
 has 120 checks with one address and one signal reading each. Removing

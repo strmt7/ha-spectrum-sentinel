@@ -1440,6 +1440,37 @@ def check_activity_cursor(post, width):
     print(f"PASS: activity gap and keyboard return to latest at {width} CSS pixels")
 
 
+def check_stacked_counts(post):
+    """Keep the label and number edges stable as the selected counts change."""
+    result = post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const body = root.getElementById('trend-body');
+const bounds = body.getBoundingClientRect();
+for (const row of body.querySelectorAll('.trend-series:not([hidden])')) {
+  const key = row.querySelector('.line-key').getBoundingClientRect();
+  const label = row.querySelector('.legend').getBoundingClientRect();
+  const value = row.querySelector('strong');
+  const text = document.createRange();
+  text.selectNodeContents(value);
+  const number = text.getBoundingClientRect();
+  if (Math.abs(key.left - bounds.left) > 1 || Math.abs(number.right - bounds.right) > 1 ||
+      number.left < label.right + 8 || Math.min(label.bottom, number.bottom) <= Math.max(label.top, number.top) ||
+      row.scrollWidth > row.clientWidth + 1 || (!value.hasAttribute('data-missing') && text.getClientRects().length !== 1))
+    return [value.id, value.textContent, key.left, label.right, number.left, number.right, bounds.width];
+}
+return root.getElementById('trend-cursor').getBoundingClientRect().top - bounds.top;
+""",
+            "args": [],
+        },
+    )
+    if not isinstance(result, (float, int)):
+        raise AssertionError(f"Unaligned activity counts on the narrow panel: {result}")
+    return result
+
+
 def check_activity_lines(post, width, capture=None, *, coverage=False):
     """Isolate Bluetooth at a Wi-Fi gap and check signal coverage or switch back."""
     position = post(
@@ -1514,6 +1545,8 @@ return 'ok';
         )
         if result != "ok":
             raise AssertionError(f"Activity {choice} at {width}px: {result}")
+        if width == 320:
+            slider_top = check_stacked_counts(post)
         if capture and choice == "ble":
             capture()
         if coverage and choice == "ble":
@@ -1534,6 +1567,8 @@ return root.activeElement === slider && slider.value === '45' &&
                 },
             ):
                 raise AssertionError(f"Missing signal count at {width}px was filled in")
+            if width == 320 and abs(check_stacked_counts(post) - slider_top) > 1:
+                raise AssertionError("Missing signal count moved the time slider")
             press_key(post, "\ue011")  # Home selects a measured zero
             if not post(
                 "/execute/sync",
@@ -1548,6 +1583,10 @@ return root.getElementById('trend-cursor').value === '0' &&
                 },
             ):
                 raise AssertionError(f"Measured zero at {width}px was lost")
+            if width == 320:
+                if abs(check_stacked_counts(post) - slider_top) > 1:
+                    raise AssertionError("Measured zero moved the time slider")
+                print("PASS: aligned activity counts at 320 CSS pixels with 125% text")
             print(
                 f"PASS: activity coverage by {pointer} and keyboard at {width} CSS pixels"
             )

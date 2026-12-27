@@ -129,6 +129,9 @@ later cannot explain what was known at detection.
   a difference. Draw the dashed total over the solid line so both patterns
   remain visible when counts match. Give each count its own text label
   and include both values in the slider's spoken description.
+- When activity labels stack, keep the line keys at the start of each row
+  and the counts at the end. Use tabular digits so the units stay aligned
+  as values change. Let labels and missing readings wrap independently.
 - Overview shows up to three saved channel counts. Keep each channel
   number with its label. Expand a row to compare signal readings at the
   exact frequency. Use separate columns for dBm and adapter scores when

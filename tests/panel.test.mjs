@@ -3888,6 +3888,7 @@ test('activity compares signal coverage in the same Bluetooth window, including 
     slider.dispatchEvent(new dom.window.Event('input'));
   };
   assert.match(context.textContent, /1 of 3 Bluetooth addresses.*Choose Bluetooth/);
+  assert.match(get('trend-note').textContent, /Up to 20 minutes.*Select a time/);
   assert.ok(speech().includes(context.textContent));
   assert.equal(chart.querySelectorAll('path.current').length, 2);
   assert.equal(chart.querySelector('.trend-strength'), null);
@@ -3897,6 +3898,7 @@ test('activity compares signal coverage in the same Bluetooth window, including 
   assert.equal(chart.querySelector('.trend-wifi'), null);
   assert.ok(chart.querySelector('.trend-strength'));
   assert.match(speech(), /Bluetooth addresses: 3.*With signal strength: 1/);
+  assert.match(get('trend-note').textContent, /Each count covers up to a minute.*Gaps.*Select a time/);
   assert.equal(chart.querySelectorAll('text')[4].textContent, '4');
   pick(0);
   assert.match(speech(), /no reading.*no reading.*resumed/);
@@ -3909,6 +3911,7 @@ test('activity compares signal coverage in the same Bluetooth window, including 
   select('wifi');
   assert.ok(context.hidden && !context.textContent);
   assert.doesNotMatch(speech(), /Bluetooth|signal|resumed/);
+  assert.doesNotMatch(get('trend-note').textContent, /covers up to a minute/);
   assert.equal(get('trend-strength-value').textContent, '');
   select('ble');
   pick(2);
