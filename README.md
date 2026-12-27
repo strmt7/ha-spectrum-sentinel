@@ -22,9 +22,12 @@ If Home Assistant disconnects, leave the panel open. Your tab will update
 automatically when it reconnects. If you see **Readings unavailable**, the
 panel will retry. You can also select **Refresh**.
 
-Move the slider under **Nearby activity** to check an earlier reading.
-**Show latest** returns to the newest sample. A gap means there was no
-reading at that time. A zero is a reading.
+In **Nearby activity**, choose **Wi-Fi** or **Bluetooth** to see small
+changes more clearly. **Both** puts the lines back on the same scale.
+Switching lines keeps the time you picked on the chart or slider.
+A gap means there was no reading at that time. A zero is a reading.
+If the newest check is a gap, **Last reading** takes you to the most
+recent value on the chart. **Show latest** resumes live updates.
 
 **Measurements** names the source of each reading. Busy time and noise
 can come from different radios. Check the frequency, then select a

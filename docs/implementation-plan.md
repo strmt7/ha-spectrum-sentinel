@@ -2314,6 +2314,24 @@ Both lines show unmatched intervals as isolated diamonds with
 Tests cover adjacent unmatched readings, recovery, keyboard selection and legacy data.
 No extra scan or connection is needed.
 
+**Comparing activity at different scales.** The Home Assistant
+[history chart](https://github.com/home-assistant/frontend/blob/fdda759a62a4231de9ece48ba06c7b2d26546ecc/src/components/chart/state-history-chart-line.ts#L396-L408)
+keeps series names and values together. [Grafana](https://grafana.com/docs/grafana/latest/visualizations/panels-visualizations/configure-legend/)
+can isolate a series from its legend. **Nearby activity** uses a visible
+[radio group](https://www.w3.org/WAI/ARIA/apg/patterns/radio/) with
+**Both**, **Wi-Fi** and **Bluetooth**. It appears when the window has
+multiple checks and a reading from each source. Choose a line to rescale
+the counts without moving the selected time. The choice stays in the
+panel and resets if either history disappears. No extra data is fetched.
+
+The [panel tests](../tests/panel.test.mjs) compare a Wi-Fi peak of 401
+with Bluetooth counts from 0 to 3. **Last reading** uses the most recent
+check with a value on a visible line, including zero. The [browser checks](../tests/sidebar_browser.py)
+switch lines at a Wi-Fi gap with touch, mouse and arrow keys. See
+`activity-line-phone.png` at 320 CSS pixels and 125% text. In UX-1,
+ask a participant to find the Bluetooth count during a Wi-Fi gap and
+return to both lines. Check whether they notice the change of scale.
+
 On **Nearby activity** and the Bluetooth signal chart, tap or click a time
 to inspect the nearest recorded check. Arrow keys move one check at a time.
 When an earlier change is available, **Previous change** selects the first

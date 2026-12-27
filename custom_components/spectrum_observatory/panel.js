@@ -1451,7 +1451,32 @@
       .trend-series strong[data-missing] { font-size: 1rem; line-height: 1.98; color: var(--muted); }
       #trend-ble-value:not([data-missing]) { color: var(--ble); }
       .trend-series .line-key { flex: 0 0 18px; border-width: 3px; }
-      #trend-readout { grid-column: 1 / -1; color: var(--muted); font-weight: 500; overflow-wrap: anywhere; }
+      .trend-tools { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+      #trend-readout { flex: 1 1 auto; color: var(--muted); font-weight: 500; overflow-wrap: anywhere; }
+      #trend-lines {
+        display: grid; grid-template-columns: 1fr 1fr 1.5fr; width: min(100%, 16rem); gap: 2px;
+        margin: 0; padding: 2px; min-width: 0; border-radius: 9px; background: var(--page);
+      }
+      #trend-lines label {
+        position: relative; display: grid; place-items: center; min-height: 44px; padding: 3px;
+        font-weight: 600; overflow-wrap: anywhere; border: 1px solid transparent; border-radius: 7px;
+      }
+      #trend-lines input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+      #trend-lines label:hover { color: var(--ink); background: var(--panel); }
+      #trend-lines label:has(:checked) { background: var(--wash); color: var(--wave); border-color: currentColor; }
+      #trend-lines label:has(:focus-visible) { outline: 2px solid var(--ink); outline-offset: -4px; }
+      #trend-body[data-single] .trend-series {
+        grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px;
+        border: 0; padding: 0;
+      }
+      #trend-body[data-single="ble"] .activity-cursor { stroke: var(--ble); }
+      #trend-body[data-single="ble"] #trend-cursor { accent-color: var(--ble); }
+      @container activity (max-width: 28rem) {
+        #trend-lines { width: 100%; }
+      }
+      @container activity (max-width: 12rem) {
+        #trend-lines { grid-template-columns: 1fr; }
+      }
       @container activity (min-width: 34rem) {
         .trend-series { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
         .trend-series + .trend-series { border-inline-start: 1px solid var(--edge-color); padding-inline-start: 20px; }
@@ -2573,6 +2598,9 @@
       }
       @media (forced-colors: active) {
         :focus-visible { outline-color: Highlight; }
+        #trend-lines label { border-color: Canvas; }
+        #trend-lines label:has(:checked) { border-color: Highlight; text-decoration: underline; }
+        #trend-lines label:has(:focus-visible) { outline-color: CanvasText; }
         .workspaces button[aria-selected="true"] { border-color: Highlight; }
         .current, .reference, .peak-hold, .cursor { stroke: CanvasText; }
         .trace-marker { fill: CanvasText; stroke: Canvas; }
@@ -2643,11 +2671,18 @@
             </details>
             <figure id="trend-body" class="chart-module" hidden>
               <figcaption>
-                <output id="trend-readout" for="trend-cursor" aria-live="off"></output>
+                <div class="trend-tools">
+                  <output id="trend-readout" for="trend-cursor" aria-live="off"></output>
+                  <div id="trend-lines" role="radiogroup" aria-label="Activity shown on the chart" hidden>
+                    <label><input type="radio" name="activity" value="both" aria-controls="trend" checked>Both</label>
+                    <label><input type="radio" name="activity" value="wifi" aria-controls="trend">Wi-Fi</label>
+                    <label><input type="radio" name="activity" value="ble" aria-controls="trend">Bluetooth</label>
+                  </div>
+                </div>
                 <span class="trend-series"><strong id="trend-wifi-value" class="numeric"></strong><span class="legend"><span class="line-key"></span>Saved Wi-Fi results</span></span>
                 <span class="trend-series"><strong id="trend-ble-value" class="numeric"></strong><span class="legend"><span class="line-key ble-key"></span>Bluetooth addresses</span></span>
               </figcaption>
-              <svg id="trend" class="plot" role="img" aria-label="Wi-Fi and Bluetooth observation counts by time; missing observations are gaps"></svg>
+              <svg id="trend" class="plot" role="img" aria-label="Nearby activity over time"></svg>
               <div id="trend-time" class="history-time">
                 <input id="trend-cursor" aria-label="Time in activity chart" type="range" min="0" max="0" value="0" step="1">
                 <button id="trend-previous" class="previous-change" type="button" aria-label="Previous change in Wi-Fi sources" hidden disabled>Previous change</button>
@@ -6901,7 +6936,7 @@
       const { rows } = this.#plot;
       const latest = rows.length - 1;
       if (this.hasReading && Number(this.control.value) === latest) {
-        return rows.findLastIndex(this.hasReading);
+        return rows.findLastIndex(row => this.hasReading(row, this.#plot.series));
       }
       return latest;
     }
@@ -6971,10 +7006,12 @@
       this.jump.disabled = target < 0 || target === index;
       this.jump.textContent = target >= 0 && target < index ? 'Last reading' : 'Show latest';
       const time = (latest ? 'Latest' : 'Selected') + ' · ' + this.#plot.clock.format(row.at);
-      const detail = this.describe(row);
+      const { series } = this.#plot;
+      const detail = this.describe(row, series);
       if (this.renderValues) {
-        this.renderValues(row);
-        this.output.textContent = row.wifi_changed === true ? time + ' · New Wi-Fi series' : time;
+        this.renderValues(row, series);
+        const change = row.wifi_changed === true && series.some(item => item.key === 'wifi');
+        this.output.textContent = change ? time + ' · New Wi-Fi series' : time;
       } else {
         this.output.replaceChildren(element('span', time), ...detail.map(value => element('span', ' ' + value)));
       }
@@ -7748,15 +7785,24 @@
         if (!currentTarget.hidden) this.#showPage(currentTarget.value, true);
       });
       const count = value => Number.isFinite(value) ? this.#fmt.num(value) : 'no reading';
+      this.$('trend-lines').addEventListener('change', () => {
+        if (this.#data && !this.$('trend-lines').hidden) this.#trend(this.#data.trends);
+      });
       this.#activity = new HistoryPlot({
         fmt: this.#fmt,
         chart: this.$('trend'), control: this.$('trend-cursor'),
         output: this.$('trend-readout'), jump: this.$('trend-latest'), previous: this.$('trend-previous'),
-        describe: row => [`Wi-Fi: ${count(row.wifi)}${row.wifi_changed === true ? ' (new series)' : ''}`, `Bluetooth addresses: ${count(row.ble)}`],
-        renderValues: row => {
-          for (const key of ['wifi', 'ble']) {
+        hasReading: (row, series) => series.some(({ key }) => Number.isFinite(row[key])),
+        describe: (row, series) => series.map(({ key }) => key === 'wifi'
+          ? `Wi-Fi: ${count(row.wifi)}${row.wifi_changed === true ? ' (new series)' : ''}`
+          : `Bluetooth addresses: ${count(row.ble)}`),
+        renderValues: (row, series = []) => {
+          for (const item of activitySeries) {
+            const { key } = item;
             const value = this.$('trend-' + key + '-value');
-            value.textContent = row ? count(row[key]) : '';
+            const visible = series.includes(item);
+            value.parentElement.hidden = !visible;
+            value.textContent = visible ? count(row[key]) : '';
             value.toggleAttribute('data-missing', !Number.isFinite(row?.[key]));
           }
         },
@@ -8568,7 +8614,7 @@
       if (this.$('ble-history').contains(focused)) {
         return this.$(this.$('ble-cursor').disabled ? 'ble-title' : 'ble-cursor');
       }
-      if (this.$('trend-time').contains(focused) && !this.$('trend-cursor').disabled) return this.$('trend-cursor');
+      if (this.$('trend-body').contains(focused) && !this.$('trend-cursor').disabled) return this.$('trend-cursor');
       // Keep readers beside the evidence that replaced the hidden control.
       if (this.$('wifi-hardware').contains(focused)) {
         return this.$(this.$('wifi-hardware').hidden ? 'wifi-title' : 'wifi-hardware-title');
@@ -12337,6 +12383,19 @@
 
     #trend(rows) {
       const valid = rows.some(hasActivity);
+      const lines = this.$('trend-lines');
+      const body = this.$('trend-body');
+      const chart = this.$('trend');
+      const canChoose = rows.length > 1 && activitySeries.every(({ key }) => rows.some(row => Number.isFinite(row[key])));
+      lines.hidden = !canChoose;
+      if (!canChoose) lines.querySelector('[value="both"]').checked = true;
+      const choice = lines.querySelector(':checked').value;
+      const series = choice === 'both' ? activitySeries : activitySeries.filter(item => item.key === choice);
+      if (choice === 'both') delete body.dataset.single;
+      else body.dataset.single = choice;
+      const name = choice === 'both' ? 'Wi-Fi and Bluetooth observation counts' :
+        choice === 'wifi' ? 'Saved Wi-Fi result counts' : 'Bluetooth address counts';
+      chart.setAttribute('aria-label', name + ' over time. Gaps mark missing readings.');
       const mesh = this.$('mesh-preview');
       const sensorOnly = !valid && !this.$('sensor-preview').hidden;
       const setup = !this.$('setup-preview').hidden;
@@ -12361,7 +12420,7 @@
       }
       if (!radio.hidden) {
         this.#text('trend-title', 'Radio details');
-        this.$('trend-body').hidden = true;
+        body.hidden = true;
         return this.#activity.clear();
       }
       if (setup || !mesh.hidden) {
@@ -12371,7 +12430,7 @@
             ? 'Some diagnostics were skipped. Radio reception is unknown.'
             : 'There’s no recent signal reading for these integrations.')
           : 'Home Assistant has these readings but doesn’t know when they were taken.');
-        this.$('trend-body').hidden = true;
+        body.hidden = true;
         return this.#activity.clear();
       }
       const setupOnly = showPreview && !noiseOnly && !linkOnly && !wifiOnly &&
@@ -12385,12 +12444,16 @@
         : wifiOnly ? this.$('overview-wifi-title').textContent
         : setupOnly ? this.$('trend-empty-title').textContent : 'Nearby activity');
       this.#text('trend-note', sensorOnly ? '' : 'Up to 20 minutes. Gaps mark missing readings.' +
-        (rows.some(row => row.wifi_changed === true) ? ' The Wi-Fi line also breaks when a source changes or starts reporting again.' : '') +
+        (choice !== 'ble' && rows.some(row => row.wifi_changed === true) ? ' The Wi-Fi line also breaks when a source changes or starts reporting again.' : '') +
         (rows.length > 1 ? ' Select a time on the chart or slider.' : ''));
-      this.$('trend-body').hidden = !valid;
+      body.hidden = !valid;
       if (!valid) return this.#activity.clear();
-      const max = Math.ceil(Math.max(4, ...rows.flatMap(row => [row.wifi ?? 0, row.ble ?? 0])) / 4) * 4;
-      this.#activity.draw(rows, 0, max, this.$('trend').clientWidth < 400 ? 208 : 252, activitySeries, this.#data.at);
+      // Keep every check on the time axis, including gaps in the selected line.
+      let peak = 4;
+      for (const { key } of series) {
+        for (const row of rows) if (Number.isFinite(row[key])) peak = Math.max(peak, row[key]);
+      }
+      this.#activity.draw(rows, 0, Math.ceil(peak / 4) * 4, chart.clientWidth < 400 ? 208 : 252, series, this.#data.at);
     }
 
     #bluetoothStats(ble) {

@@ -120,8 +120,10 @@ later cannot explain what was known at detection.
   Keep the original precision and the same drawing area for picking a bin.
 
 - The overview uses exact observed counts. Missing samples break the trace;
-  zero is used only when reported. The cursor reads a real sample in both
-  series. Wi-Fi totals count reports, not unique access points across sources.
+  zero is used only when reported. The cursor stays on a recorded check
+  when the reader switches between both lines and one line. Keep the
+  full time window and a zero baseline. Scale the vertical axis to the
+  visible counts. Wi-Fi totals can include duplicates across sources.
 - Overview shows up to three saved channel counts. Keep each channel
   number with its label. Expand a row to compare signal readings at the
   exact frequency. Use separate columns for dBm and adapter scores when

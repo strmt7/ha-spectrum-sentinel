@@ -1440,6 +1440,92 @@ def check_activity_cursor(post, width):
     print(f"PASS: activity gap and keyboard return to latest at {width} CSS pixels")
 
 
+def check_activity_lines(post, width, capture=None):
+    """Isolate a line at a Wi-Fi gap and restore the original time and scale."""
+    position = post(
+        "/execute/async",
+        {
+            "script": """
+const [width, done] = arguments;
+if (width === 320) document.documentElement.style.fontSize = '125%';
+const root = loadFixture('activity', true).shadowRoot;
+const get = id => root.getElementById(id);
+document.fonts.ready.then(() => requestAnimationFrame(() => {
+  const lines = get('trend-lines');
+  const slider = get('trend-cursor');
+  slider.value = '46';
+  slider.dispatchEvent(new Event('input'));
+  get('trend-title').scrollIntoView({block:'start', behavior:'instant'});
+  window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
+  const labels = [...lines.querySelectorAll('label')];
+  if (innerWidth !== width || labels.length !== 3 || lines.querySelector(':checked')?.value !== 'both' ||
+      labels.some(label => {
+        const box = label.getBoundingClientRect();
+        const text = document.createRange();
+        text.selectNodeContents(label.lastChild);
+        return box.width < 44 || box.height < 44 || box.left < 0 || box.right > innerWidth + 1 ||
+          text.getClientRects().length !== 1 || label.scrollWidth > label.clientWidth + 1;
+      })) return done('Clipped or missing activity controls');
+  const box = labels[2].getBoundingClientRect();
+  done([Math.round(box.left + box.width / 2), Math.round(box.top + box.height / 2)]);
+}));
+""",
+            "args": [width],
+        },
+    )
+    if not isinstance(position, list):
+        raise AssertionError(f"Activity controls at {width}px: {position}")
+    pointer = select_at(post, width, *position)
+    for choice, maximum in (("ble", "20"), ("wifi", "32"), ("both", "32")):
+        if choice != "ble":
+            press_key(post, "\ue012")  # Left, within the native radio group
+        result = post(
+            "/execute/sync",
+            {
+                "script": """
+const [choice, maximum] = arguments;
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById(id);
+const input = get('trend-lines').querySelector(':checked');
+if (choice === 'ble' && input) input.focus({preventScroll:true});
+const chart = get('trend'), slider = get('trend-cursor');
+const wifi = choice !== 'ble', ble = choice !== 'wifi';
+const speech = slider.getAttribute('aria-valuetext');
+if (!input || input.value !== choice || root.activeElement !== input || slider.value !== '46' ||
+    chart.querySelectorAll('text')[4]?.textContent !== maximum ||
+    !!chart.querySelector('.trend-wifi') !== wifi || !!chart.querySelector('.trend-ble') !== ble ||
+    speech.includes('Wi-Fi: no reading') !== wifi || speech.includes('Bluetooth addresses: 10') !== ble ||
+    chart.querySelectorAll('.trend-point').length !== Number(ble))
+  return [input?.value, slider.value, speech, chart.textContent];
+for (const el of [get('trend-body'), get('trend-lines'), ...root.querySelectorAll('.trend-series:not([hidden])')]) {
+  if (el.scrollWidth > el.clientWidth + 1) return 'Overflow in ' + (el.id || el.className);
+}
+return 'ok';
+""",
+                "args": [choice, maximum],
+            },
+        )
+        if result != "ok":
+            raise AssertionError(f"Activity {choice} at {width}px: {result}")
+        if capture and choice == "ble":
+            capture()
+    press_key(post, "\ue004")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+return root.activeElement === root.getElementById('trend-cursor') && root.activeElement.value === '46';
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError(f"Activity controls lost keyboard position at {width}px")
+    print(
+        f"PASS: activity line selection by {pointer} and keyboard at {width} CSS pixels"
+    )
+
+
 def check_midnight_history(post, width):
     """The last fixture check is exactly midnight in Pacific standard time."""
     if not post(
@@ -5690,6 +5776,7 @@ def exercise(root, session, output):
             check_account_change(post, width)
             check_wifi_focus(post, width)
             check_activity_cursor(post, width)
+            check_activity_lines(post, width)
         result = post(
             "/execute/async",
             {"script": CHECK, "args": [mode, dark, page, width, height, width < 700]},
@@ -9377,6 +9464,13 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         )
     print("PASS: radio interface focus survived refresh and left a replacement")
     check_activity_cursor(post, 320)
+    check_activity_lines(
+        post,
+        320,
+        lambda: save_capture(
+            output / "activity-line-phone.png", screenshot(root, session, 320, 1080)
+        ),
+    )
     result = post("/execute/async", {"script": WIFI_STALE, "args": []})
     if result != "ok":
         raise AssertionError(result)
