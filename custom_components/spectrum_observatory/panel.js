@@ -2079,7 +2079,7 @@
       #path-tools label, #channel-tools label { font-size: var(--body); font-weight: 620; text-wrap: balance; }
       #path-tools > div, #channel-tools > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
       #paths-note { margin-top: 6px; }
-      #sensor-actions { display: flex; flex-wrap: wrap; gap: 0 18px; }
+      #coverage-rows .sensor-action { margin-block: 6px 3px; }
       #path-filter, #channel-filter { min-width: 0; width: 100%; min-height: 44px; padding: 8px 12px;
         border: 1px solid var(--field-edge); border-radius: 7px; background: var(--neutral-wash); font-size: var(--body); }
       @media (pointer: coarse) {
@@ -3095,8 +3095,8 @@
           </div>
           <p class="muted subtle" id="paths-note" hidden></p>
           <div id="sensor-actions" hidden>
-            <a class="wifi-settings" id="sensor-list-link" href="/config/integrations/integration/spectrum_observatory" hidden>Review sensor list</a>
-            <a class="wifi-settings" id="sensor-entities-link" href="/config/entities" hidden>Open Entities</a>
+            <a class="wifi-settings sensor-action" id="sensor-list-link" href="/config/integrations/integration/spectrum_observatory" hidden>Review sensor list</a>
+            <a class="wifi-settings sensor-action" id="sensor-entities-link" href="/config/entities" hidden>Open Entities</a>
           </div>
           <p class="empty muted" id="paths-empty" tabindex="-1">Loading receiver reports…</p>
           <div class="scroller" id="paths-table" role="region" tabindex="0" aria-labelledby="coverage-title" aria-describedby="paths-note" hidden>
@@ -3273,9 +3273,9 @@
     ['invalid', { status: 'Invalid reading', guide: 'Expected a number from −200 to 100 dBm.' }],
   ]);
   const waitingReasons = new Map([
-    ['missing', { status: 'Sensor not found', guide: 'Choose a replacement in Signal sensors or close the gap.', action: 'list' }],
-    ['disabled', { status: 'Sensor disabled', guide: 'In Entities, filter by Disabled to find this sensor.', action: 'entities' }],
-    ['restored', { status: 'Waiting for setup', guide: 'Home Assistant has saved details only. Check the sensor’s integration.' }],
+    ['missing', { status: 'Sensor not found', guide: 'Replace it in Signal sensors or close the gap.', action: 'list' }],
+    ['disabled', { status: 'Sensor disabled', guide: 'In Entities, filter by Disabled.', action: 'entities' }],
+    ['restored', { status: 'Waiting for setup', guide: 'Check whether the sensor’s integration has loaded.' }],
     ['incompatible', { status: 'Check sensor type', guide: 'Choose a signal strength sensor that reports dBm or dB.', action: 'list' }],
     ['unknown', sensorIssues.get('unknown')],
     ['unavailable', sensorIssues.get('unavailable')],
@@ -11147,16 +11147,16 @@
       this.$('paths-note').hidden = !notes.length;
       this.#meshActions(table);
       table.hidden = !count;
+      // Keep one native link per destination. Place it inside the first
+      // matching explanation so it stays out of the report search text.
       const actions = this.$('sensor-actions');
       for (const action of ['list', 'entities']) {
         const link = this.$('sensor-' + action + '-link');
-        const show = table.querySelector('[data-sensor-action="' + action + '"]:not([hidden])');
-        if (!show && this.shadowRoot.activeElement === link) {
-          (count ? table : rows.length ? filter : this.$('paths-empty')).focus({ preventScroll: true });
-        }
-        link.hidden = !show;
+        const guide = table.querySelector('[data-sensor-action="' + action + '"]:not([hidden]) .path-guide');
+        const destination = guide ?? actions;
+        if (link.parentElement !== destination) destination.append(link);
+        link.hidden = !guide;
       }
-      actions.hidden = !actions.querySelector('a:not([hidden])');
       const available = this.#scannerReviewKind && count ? this.#visibleScanners().size : 0;
       this.$('scanner-review-open').hidden = !available;
       this.#text('scanner-review-open', available === 2 ? 'Compare scanners'
@@ -11170,6 +11170,8 @@
       const empty = this.$('paths-empty');
       const active = this.shadowRoot.activeElement;
       const radioKey = table.contains(active) && active.dataset.radioKey;
+      const sensorAction = table.contains(active) && active.classList.contains('sensor-action');
+      const actionSource = sensorAction && active.closest('tr').dataset.signalAlias;
       const selected = table.querySelector('[data-current-signal][aria-current]');
       const restoreSignal = selected?.contains(active);
       const timeFocus = table.contains(active) && active.classList.contains('signal-time-toggle')
@@ -11183,6 +11185,9 @@
       empty.hidden = !!rows.length;
       this.#text('paths-empty', rows.length ? '' : emptyText);
       const headers = table.querySelectorAll('th');
+      // Preserve the actual links, including disabled settings in the
+      // offline exercises, across a full rebuild of the report rows.
+      for (const link of table.querySelectorAll('.sensor-action')) this.$('sensor-actions').append(link);
       this.$('coverage-rows').replaceChildren(...rows.map(row => {
         const tr = element('tr', '');
         tr.dataset.pathKind = row.kind;
@@ -11375,7 +11380,10 @@
           return;
         }
       }
-      if (timeFocus) {
+      if (sensorAction) {
+        const same = !active.hidden && active.closest('tr')?.dataset.signalAlias === actionSource;
+        restoreReportFocus(same ? active : null, fallback, table, reportVisible);
+      } else if (timeFocus) {
         const row = this.#signalRow(timeFocus);
         const same = row && !row.hidden ? row.querySelector('.signal-time-toggle') : null;
         restoreReportFocus(same, fallback, table, reportVisible);

@@ -1598,30 +1598,41 @@ test('selected sensor setup guidance follows the visible gaps and keyboard focus
   assert.deepEqual(rows.map(row => row.cells[2].firstChild.textContent), labels);
   assert.ok(rows.every(row => row.cells[3].textContent === '—' && !row.querySelector('time,meter')));
   assert.doesNotMatch(get('coverage-rows').textContent, /private-reason/);
-  const entities = get('sensor-entities-link'), settings = get('sensor-list-link'), actions = get('sensor-actions');
+  const entities = get('sensor-entities-link'), settings = get('sensor-list-link');
+  const actions = () => get('coverage-rows').querySelectorAll('a.sensor-action:not([hidden])');
   assert.equal(entities.getAttribute('href'), '/config/entities');
   assert.equal(settings.getAttribute('href'), get('settings-link').getAttribute('href'));
   get('go-sources').click();
   assert.equal(get('paths-table'), root.activeElement);
-  assert.equal(actions.querySelectorAll('a:not([hidden])').length, 2);
+  assert.equal(actions().length, 2);
+  assert.equal(settings.closest('tr'), rows[0]);
+  assert.equal(entities.closest('tr'), rows[1]);
   assert.match(get('paths-note').textContent, /Missing sensors keep/);
   const field = get('path-filter');
   const search = term => {
     field.value = term;
     field.dispatchEvent(new field.ownerDocument.defaultView.Event('input'));
   };
+  search('HA signal 4');
+  assert.equal(actions().length, 1);
+  assert.equal(settings.closest('tr'), rows[3]);
+  search('Review sensor list');
+  assert.equal(get('paths-table').hidden, true);
   search('HA signal 3');
-  assert.equal(actions.hidden, true);
+  assert.equal(actions().length, 0);
   search('HA signal 2');
-  assert.equal(actions.hidden, false);
+  assert.equal(actions().length, 1);
   assert.equal(settings.hidden, true);
   assert.equal(entities.hidden, false);
   assert.equal(requests.length, 1);
   entities.focus();
+  await timers.advance(1);
+  assert.equal(root.activeElement, entities);
+  assert.equal(entities.closest('tr').dataset.signalAlias, 'HA signal 2');
   paths = pathView({ ...dbReport(2, 18), selected: true }, pending[0]);
   await timers.advance(1);
   assert.equal(root.activeElement, get('paths-table'));
-  assert.equal(actions.hidden, true);
+  assert.equal(actions().length, 0);
   assert.match(get('sensor-names').textContent, /skip missing/);
   search('Sensor not found');
   assert.equal(settings.hidden, false);
@@ -1630,9 +1641,17 @@ test('selected sensor setup guidance follows the visible gaps and keyboard focus
   paths = pathView({ ...signalPair(1, -60, -64), selected: true, waiting_reason: 'missing' });
   await timers.advance(1);
   assert.equal(root.activeElement, field);
-  assert.equal(actions.hidden, true);
+  assert.equal(actions().length, 0);
   assert.equal(field.value, 'Sensor not found');
   assert.doesNotMatch(get('sensor-limit').textContent, /Missing/);
+  search('');
+  paths = pathView(pending[0], pending[3]);
+  await timers.advance(1);
+  settings.focus();
+  paths = pathView(pending[3]);
+  await timers.advance(1);
+  assert.equal(settings.closest('tr').dataset.signalAlias, 'HA signal 4');
+  assert.equal(root.activeElement, get('paths-table'), 'a reused link must not carry focus to another sensor');
 });
 
 test('a quiet selection explains each gap while keeping the main action and any activity history', async t => {
@@ -13206,7 +13225,7 @@ test('only confirmed disabled signal sensors offer Entities in automatic mode', 
     paths = pathView({ ...hint, ...change });
     await timers.advance(1);
     assert.equal(get('overview-sensor-row').hidden, true);
-    assert.equal(get('sensor-actions').hidden, true);
+    assert.equal(get('coverage-rows').querySelector('.sensor-action'), null);
     assert.equal(action.hidden, true);
     assert.doesNotMatch(get('coverage-rows').textContent, /Disabled sensor found/);
   }

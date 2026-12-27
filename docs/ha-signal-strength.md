@@ -89,6 +89,9 @@ other activity to show, Overview lists each sensor with its status.
 **Check signal sensors** opens the missing reports. You can leave
 Wi-Fi and Bluetooth off.
 
+Each settings link appears beside the first visible report that needs it.
+Search for a sensor number to see its own guidance and available actions.
+
 | Status | What to check |
 | --- | --- |
 | Sensor not found | Home Assistant no longer lists this sensor. Select **Review sensor list** to replace it or close the gap. |

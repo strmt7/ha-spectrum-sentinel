@@ -1396,7 +1396,9 @@ absent, disabled, awaiting setup or reporting an unusable state. Keep
 these [reasons](ha-signal-strength.md#why-did-a-reading-disappear)
 separate from a measurement. The Core check exercises the anonymous hint,
 the lookup budget and recovery. The browser check filters the visible
-actions in `sensor-setup-phone.png`. In UX-1 ask which sensor could still
+actions in `sensor-setup-phone.png`. Keep each settings link beside the
+first visible explanation that needs it. On refresh, preserve keyboard
+focus only if the link still belongs to the same position. In UX-1 ask which sensor could still
 report under its existing number and where to investigate it.
 
 **Looking up report times.** A user who starts in **Receiver reports**

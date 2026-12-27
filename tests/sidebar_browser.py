@@ -2371,19 +2371,22 @@ def check_selected_sensors(
               requestAnimationFrame(() => {
                 get('go-sources').click();
                 const list = get('sensor-list-link'), entities = get('sensor-entities-link');
-                const actions = get('sensor-actions'), table = get('paths-table');
+                const table = get('paths-table');
                 const rows = [...table.querySelectorAll('[data-signal-gap]')];
                 const statuses = rows.map(row => row.cells[2].firstChild.textContent);
                 if (root.activeElement !== table || list.offsetHeight < 44 || entities.offsetHeight < 44 ||
-                    actions.scrollWidth > actions.clientWidth + 1 ||
+                    list.closest('tr') !== rows[0] || entities.closest('tr') !== rows[1] ||
+                    table.querySelectorAll('.sensor-action').length !== 2 ||
                     statuses.join('|') !== 'Sensor not found|Sensor disabled|Waiting for setup|Check sensor type' ||
                     rows.some(row => row.scrollWidth > row.clientWidth + 1 || row.cells[3].textContent !== '—'))
                   return done(false);
                 const search = get('path-filter');
-                for (const [query, visible, hidden] of [['HA signal 2', entities, list], ['HA signal 1', list, entities]]) {
+                for (const [query, visible, hidden] of [['HA signal 2', entities, list], ['HA signal 4', list, entities],
+                    ['HA signal 1', list, entities]]) {
                   search.value = query;
                   search.dispatchEvent(new Event('input'));
-                  if (visible.offsetHeight < 44 || hidden.offsetHeight) return done(false);
+                  if (visible.offsetHeight < 44 || hidden.offsetHeight ||
+                      visible.closest('tr').dataset.signalAlias !== query) return done(false);
                 }
                 search.value = '';
                 search.dispatchEvent(new Event('input'));
