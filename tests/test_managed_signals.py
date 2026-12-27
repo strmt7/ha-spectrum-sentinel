@@ -341,6 +341,73 @@ class SignalReportTests(unittest.TestCase):
         self.write(owner="another", report_at=NOW + 2, now=NOW + 2, steady=STEADY + 2)
         self.assertEqual(self.book.summary(STEADY)[0]["source"], "HA signal 3")
 
+    def test_removal_fences_the_last_write_even_between_ticks(self):
+        self.write(report_at=NOW - 5)
+        self.book.forget(KEY, last_report_at=NOW - 3, now=NOW)
+        self.write(owner="replacement", report_at=NOW - 3)
+        self.assertEqual(self.book.ids(), ())
+        # A second short-lived state can also disappear before the queued read.
+        self.book.forget(KEY, last_report_at=NOW - 1, now=NOW)
+        self.book.forget(KEY, last_report_at=NOW - 4, now=NOW)
+        self.write(owner="replacement", report_at=NOW - 1)
+        self.assertEqual(self.book.ids(), ())
+        self.write(owner="replacement")
+        [fresh] = self.book.summary(STEADY)
+        self.assertEqual(fresh["source"], "HA signal 2")
+        self.assertNotIn("previous_report", fresh)
+
+    def test_invalid_removal_time_preserves_the_known_cutoff(self):
+        for at in (NOW - 5, NOW + 1, float("nan"), float("inf"), None):
+            with self.subTest(at=at):
+                self.book = SignalReports()
+                self.write(report_at=NOW - 2)
+                self.book.forget(KEY, last_report_at=at, now=NOW)
+                self.write(report_at=NOW - 2)
+                self.assertEqual(self.book.ids(), ())
+                self.write()
+                self.assertEqual(self.book.ids(), (KEY,))
+
+    def test_unknown_removals_cannot_displace_retirement_history(self):
+        self.write(report_at=NOW - 3)
+        self.book.forget(KEY)
+        for index in range(MAX_TRACKED + 1):
+            key = f"sensor.unrelated_{index}"
+            self.book.forget(key, last_report_at=NOW, now=NOW)
+            self.assertFalse(self.book.has_history(key))
+        self.assertTrue(self.book.has_history(KEY))
+        self.write("sensor.new", report_at=NOW - 4)
+        self.assertEqual(self.book.ids(), ("sensor.new",))
+
+    def test_full_retirement_history_changes_only_on_successful_admission(self):
+        # Retirement order need not match write order. The oldest cutoff is
+        # newer than both the returning sensor's old write and its fresh one.
+        for i in range(MAX_TRACKED):
+            key = f"sensor.removed_{i}"
+            self.write(key, report_at=NOW - (10 if i == 0 else 50))
+            self.book.forget(key)
+        for i in range(MAX_TRACKED):
+            self.write(f"sensor.live_{i}", report_at=NOW - 20)
+        self.write("sensor.live_0", value="unavailable")
+        original = self.book.summary(STEADY)
+        for offset in (15, 10):
+            self.write("sensor.new", report_at=NOW - offset)
+            self.assertEqual(self.book.summary(STEADY), original)
+
+        # A returning key frees its own retirement slot. No overflow or
+        # shared cutoff increase is necessary to admit this fresh write.
+        self.write("sensor.removed_1", report_at=NOW - 15)
+        *unchanged, fresh = self.book.summary(STEADY)
+        self.assertEqual(unchanged, original[1:])
+        self.assertEqual(fresh["source"], f"HA signal {2 * MAX_TRACKED + 1}")
+        self.assertEqual(fresh["reported_at"], NOW - 15)
+        self.assertNotIn("previous_report", fresh)
+        self.write("sensor.live_1", value="unavailable")
+        self.write("sensor.new", report_at=NOW - 9)
+        self.assertIn("sensor.new", self.book.ids())
+        self.book.forget("sensor.new")
+        self.write("sensor.removed_0", report_at=NOW - 10)
+        self.assertNotIn("sensor.removed_0", self.book.ids())
+
     def test_full_book_only_reclaims_stale_or_unavailable_for_fresh_data(self):
         self.assertEqual(MAX_TRACKED, 8)
         keys = tuple(f"sensor.private_{i}" for i in range(MAX_TRACKED))

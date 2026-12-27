@@ -1917,22 +1917,24 @@ const toggle = root.getElementById('sensor-toggle');
 const meters = [...root.querySelectorAll('#sensor-readings meter')].filter(m => m.getClientRects().length);
 const previous = [-68, -80, -51, -92, -110, null, -55.25, -98];
 const difference = ['6 dB higher', '4 dB lower', 'No change', '13 dB lower',
-  '32 dB higher', null, '10.75 dB lower', '4 dB higher'];
+  '32 dB higher', 'No comparison', '10.75 dB lower', '4 dB higher'];
 const aligned = (meter, index) => {
   const item = meter.closest('li');
   const label = item.querySelector('.sensor-difference');
   const tick = item.querySelector('.sensor-prior');
-  if (previous[index] === null) return !label && !tick;
-  if (!label || !tick || label.innerText !== difference[index] ||
+  if (!label?.offsetHeight || label.innerText !== difference[index] ||
+      label.scrollWidth > label.clientWidth + 1 || item.scrollWidth > item.clientWidth + 1 ||
+      !meter.getAttribute('aria-valuetext')?.includes(difference[index]) ||
       !item.querySelector('button').getAttribute('aria-label')?.includes(difference[index])) return false;
+  if (previous[index] === null) return !tick;
+  if (!tick) return false;
   const mark = tick.getBoundingClientRect(), bar = meter.getBoundingClientRect();
   const x = bar.left + bar.width * (previous[index] - meter.min) / (meter.max - meter.min);
   const style = getComputedStyle(tick);
   return style.pointerEvents === 'none' && style.visibility === 'visible' &&
     Number(style.zIndex) > (Number(getComputedStyle(meter).zIndex) || 0) &&
     mark.width >= 2 && Math.abs(mark.left + mark.width / 2 - x) <= 1.5 &&
-    Math.abs(mark.top + mark.height / 2 - bar.top - bar.height / 2) <= 1 &&
-    item.scrollWidth <= item.clientWidth + 1 && label.scrollWidth <= label.clientWidth + 1;
+    Math.abs(mark.top + mark.height / 2 - bar.top - bar.height / 2) <= 1;
 };
 return root.activeElement === toggle && meters.every(aligned) && toggle.getAttribute('aria-expanded') === String(arguments[0] === 8) &&
     meters.length === arguments[0] && meters.every(m => m.min === -110 && m.max === 0) &&
@@ -1954,8 +1956,8 @@ return root.activeElement === toggle && meters.every(aligned) && toggle.getAttri
     print(f"PASS: keyboard sensor comparison at {width} CSS pixels")
 
 
-def check_sensor_report(post, width, capture=None):
-    """Follow a non-leading bar, then return to the expanded comparison."""
+def check_fourth_sensor(post, *, enlarged_phone=False):
+    """Start at the expanded sensor toggle and open the first previously hidden report."""
     for _ in range(4):
         press_key(post, "\ue004")
     press_key(post, "\ue007")
@@ -1971,7 +1973,7 @@ def check_sensor_report(post, width, capture=None):
         const bounds = table.getBoundingClientRect();
         const prior = row.querySelector('.signal-prior-value');
         if (!prior || prior.textContent !== '-92 dBm') return false;
-        if (arguments[0] === 320) {
+        if (arguments[0]) {
           const headers = [...table.querySelectorAll('thead th[scope="col"]')];
           const adjacent = [...table.querySelectorAll('tbody tr')].slice(0, 3);
           if (innerWidth !== 320 || innerHeight !== 1080 ||
@@ -1991,6 +1993,13 @@ def check_sensor_report(post, width, capture=None):
                 fitsLine(item.cells[0].firstChild, 'HA signal ' + (i + 1)) &&
                 fitsLine(item.querySelector('.signal-current-age'), (i + 1) * 7 + ' s ago') &&
                 fitsLine(item.querySelector('.signal-prior-age'), (i + 1) * 7 + 20 + ' s ago'))) return false;
+          const age = row.querySelector('.signal-current-age').getBoundingClientRect();
+          const peer = adjacent[2].querySelector('.signal-current-age').getBoundingClientRect();
+          const parts = row.querySelectorAll('.sensor-at bdi');
+          if (Math.abs(age.right - peer.right) > 1 ||
+              Math.abs(age.top - row.cells[0].getBoundingClientRect().top) > 5 ||
+              parts.length !== 2 || ![...parts].every(part => fitsLine(part, part.textContent)) ||
+              parts[0].getBoundingClientRect().top < prior.getBoundingClientRect().bottom - 1) return false;
           // Measure three consecutive summaries together, leaving the selected report room for details.
           const span = adjacent[2].getBoundingClientRect().bottom - adjacent[0].getBoundingClientRect().top;
           if (span > Math.min(table.clientHeight, innerHeight * .6) + 1 ||
@@ -2002,37 +2011,51 @@ def check_sensor_report(post, width, capture=None):
         }
         const unit = document.createRange();
         unit.selectNodeContents(prior);
+        const banner = document.querySelector('.fixture').getBoundingClientRect();
         return unit.getClientRects().length === 1 &&
           row.textContent.includes('-105 dBm') && row.cells[3].innerText.includes('28 s ago') &&
           row.querySelector('.signal-comparison')?.textContent.includes('13 dB lower') &&
           row.querySelector('.signal-comparison')?.textContent.includes('-92 dBm · 48 s ago') &&
           row.querySelector('.sensor-at')?.textContent.length > 10 &&
           row.querySelector('.sensor-at').offsetHeight > 0 &&
-          box.top >= Math.max(40, bounds.top) - 1 && box.bottom <= Math.min(innerHeight, bounds.bottom) + 1 &&
+          box.top >= Math.max(40, banner.bottom, bounds.top) - 1 && box.bottom <= Math.min(innerHeight, bounds.bottom) + 1 &&
           row.querySelector('.sensor-back').offsetHeight >= 44 &&
           table.scrollWidth <= table.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1;
     """,
-            "args": [width],
+            "args": [enlarged_phone],
         },
     ):
-        raise AssertionError(f"Signal shortcut missed the fourth sensor at {width}px")
-    if capture:
-        capture()
-    press_key(post, "\ue004")
-    press_key(post, "\ue00c" if width == 320 else "\ue007")
+        raise AssertionError("Fourth sensor or its comparison was not visible")
+
+
+def check_sensor_return(post):
+    """The original bar must remain visible and focused in the expanded list."""
     if not post(
         "/execute/sync",
         {
             "script": """
         const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
-        return root.activeElement?.dataset.sensor === 'HA signal 4' &&
+        const active = root.activeElement;
+        const box = active?.getBoundingClientRect();
+        return active?.dataset.sensor === 'HA signal 4' &&
+          box.top >= document.querySelector('.fixture').getBoundingClientRect().bottom && box.bottom <= innerHeight &&
           root.getElementById('sensor-toggle').getAttribute('aria-expanded') === 'true' &&
           !root.querySelector('#coverage-rows [aria-current]') && !root.getElementById('page-overview').hidden;
     """,
             "args": [],
         },
     ):
-        raise AssertionError(f"Sensor comparison lost keyboard focus at {width}px")
+        raise AssertionError("Sensor comparison lost keyboard focus on return")
+
+
+def check_sensor_report(post, width, capture=None):
+    """Follow a non-leading bar, then return to the expanded comparison."""
+    check_fourth_sensor(post, enlarged_phone=width == 320)
+    if capture:
+        capture()
+    press_key(post, "\ue004")
+    press_key(post, "\ue00c" if width == 320 else "\ue007")
+    check_sensor_return(post)
     print(f"PASS: keyboard sensor report and return at {width} CSS pixels")
     position = post(
         "/execute/sync",
@@ -2053,8 +2076,10 @@ def check_sensor_report(post, width, capture=None):
         {
             "script": """
         const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
-        return root.activeElement?.dataset.currentSignal === 'HA signal 6' &&
-          root.activeElement.textContent.includes('-55 dBm');
+        const selected = root.activeElement;
+        return selected?.dataset.currentSignal === 'HA signal 6' &&
+          selected.textContent.includes('-55 dBm') && !selected.querySelector('.signal-prior-value') &&
+          selected.querySelector('.signal-comparison')?.textContent === 'No comparison';
     """,
             "args": [],
         },
@@ -3138,9 +3163,14 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 """
 
 
-SCENARIOS = dict(
-    zip("ABCDE", ("diagnostics", "sensors", "coverage", "empty", "live"), strict=True)
-)
+SCENARIOS = {
+    "A": "diagnostics",
+    "B": "sensors",
+    "C": "coverage",
+    "D": "empty",
+    "E": "live",
+    "F": "many-sensors",
+}
 
 
 def check_event_list(post, width, font):
@@ -3469,8 +3499,21 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     C: ['#tab-sources', '#coverage-rows', '1 of 2 entries loaded'],
     D: ['#tab-sources', '#wifi-band-viz meter', ''],
     E: ['#tab-spectrum', '#trace path.current', ''],
+    F: ['#sensor-toggle', '#coverage-rows [aria-current][data-current-signal="HA signal 6"]', '-55 dBm'],
   }[code];
+  if (code === 'F' && root.querySelectorAll('#sensor-readings li:not([hidden])').length !== 3)
+    throw Error('Expected three initial signal readings');
   get(target).click();
+  if (code === 'F') {
+    const third = get('[data-sensor="HA signal 3"]').closest('li');
+    const sixth = get('[data-sensor="HA signal 6"]');
+    if (root.querySelectorAll('#sensor-readings li:not([hidden])').length !== 8 ||
+        !third.querySelector('.sensor-prior') || third.querySelector('.sensor-difference')?.innerText !== 'No change' ||
+        sixth.closest('li').querySelector('.sensor-prior') ||
+        sixth.closest('li').querySelector('.sensor-difference')?.innerText !== 'No comparison')
+      throw Error('Missing distinction between repeated and unpaired reports');
+    sixth.click();
+  }
   await frame();
   await frame();
   if (root.querySelector('a[href]') || (code === 'C' &&
@@ -3480,6 +3523,18 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   const banner = document.querySelector('.fixture');
   if (!result?.getClientRects().length || !result.textContent.includes(text))
     throw Error('Missing scenario evidence ' + evidence);
+  if (code === 'F') {
+    const repeated = get('#coverage-rows [data-current-signal="HA signal 3"]');
+    if (repeated.cells[1].querySelector('.muted')?.innerText !== '-51 dBm' ||
+        repeated.querySelector('.signal-current-age')?.innerText !== '21 s ago' ||
+        repeated.querySelector('.signal-prior-value')?.innerText !== '-51 dBm' ||
+        repeated.querySelector('.signal-prior-age')?.innerText !== '41 s ago')
+      throw Error('Incorrect repeated report for HA signal 3');
+    if (result.querySelector('.signal-prior-value') ||
+        result.querySelector('.signal-comparison')?.textContent !== 'No comparison' ||
+        result.querySelector('.signal-current-age')?.innerText !== '42 s ago')
+      throw Error('Incorrect single report for HA signal 6');
+  }
   result.scrollIntoView({block:'center', behavior:'instant'});
   await frame();
   if (banner.getBoundingClientRect().top !== 0 || document.documentElement.scrollWidth > innerWidth + 1)
@@ -3512,15 +3567,8 @@ def press_key(post, key, *, shift=False):
     )
 
 
-def check_keyboard_path(post, code):
-    """Reach each shortcut by Tab alone and inspect the resulting viewport."""
-    shortcut, focus, evidence = {
-        "A": ("go-sources", "paths-table", "[data-current-mesh]"),
-        "B": ("go-sources", "paths-table", "[data-current-signal]"),
-        "C": ("mesh-entry-link", "paths-table", "[data-mesh-failed]"),
-        "D": ("go-sources", "wifi-hardware-title", "#wifi-band-viz meter"),
-        "E": ("go-spectrum", "tab-spectrum", "#peak"),
-    }[code]
+def activate_exercise_shortcut(post, code, shortcut):
+    """Reach the first action by Tab alone, then activate it with Enter."""
     for _ in range(24):
         press_key(post, "\ue004")
         reached = post(
@@ -3541,6 +3589,24 @@ def check_keyboard_path(post, code):
     else:
         raise AssertionError(f"Exercise {code}: Tab did not reach visible {shortcut}")
     press_key(post, "\ue007")
+
+
+def check_keyboard_path(post, code):
+    """Inspect the focused evidence without scripted scrolling."""
+    if code == "F":
+        activate_exercise_shortcut(post, code, "sensor-toggle")
+        check_fourth_sensor(post)
+        press_key(post, "\ue00c")  # Escape from the selected report itself.
+        check_sensor_return(post)
+        return
+    shortcut, focus, evidence = {
+        "A": ("go-sources", "paths-table", "[data-current-mesh]"),
+        "B": ("go-sources", "paths-table", "[data-current-signal]"),
+        "C": ("mesh-entry-link", "paths-table", "[data-mesh-failed]"),
+        "D": ("go-sources", "wifi-hardware-title", "#wifi-band-viz meter"),
+        "E": ("go-spectrum", "tab-spectrum", "#peak"),
+    }[code]
+    activate_exercise_shortcut(post, code, shortcut)
     result = post(
         "/execute/async",
         {
@@ -3589,7 +3655,7 @@ def check_sessions(post, output):
         post("/url", {"url": uri})
         check_keyboard_path(post, code)
         print(f"PASS: exercise {code} keyboard shortcut, focus and evidence")
-    print("PASS: five self-contained synthetic exercises and their evidence paths")
+    print(f"PASS: {len(SCENARIOS)} self-contained exercises and their evidence paths")
 
 
 # Change only the room left for the panel, as when HA opens its sidebar.

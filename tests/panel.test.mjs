@@ -1283,6 +1283,38 @@ test('sensor comparisons distinguish higher, lower and equal reports and share a
   assert.doesNotMatch(get('coverage-rows').textContent, /previous|dBm/i);
 });
 
+test('one reading is distinct from two equal reports in the chart and receiver list', async t => {
+  const timers = controlTimers(t);
+  const rows = [signalPair(1, -64, -64), signalPair(2, -57, -61)];
+  delete rows[1].previous_report;
+  const { root } = mount(t, () => ({ ...empty, receiver_paths: pathView(...rows) }));
+  await tick();
+  const item = root.querySelector('#sensor-readings li:last-child');
+  const button = item.querySelector('button');
+  const meter = item.querySelector('meter');
+  const reports = () => [...root.querySelectorAll('#coverage-rows .signal-comparison')];
+  assert.equal(reports()[0].firstChild.textContent, 'No change');
+  assert.equal(reports()[1].textContent, 'No comparison');
+  assert.equal(item.querySelector('.sensor-difference').textContent, 'No comparison');
+  assert.equal(item.querySelector('.sensor-prior'), null);
+  for (const label of [button.getAttribute('aria-label'), meter.getAttribute('aria-valuetext')]) {
+    assert.match(label, /-57 dBm, 7 s ago, No comparison$/);
+  }
+  button.click();
+  assert.equal(reports()[1].closest('tr'), root.activeElement);
+  rows[1] = signalPair(2, -57, -61);
+  await timers.advance(1);
+  assert.ok(item.querySelector('.sensor-prior'));
+  assert.match(reports()[1].textContent, /4 dB higher/);
+  assert.match(button.getAttribute('aria-label'), /4 dB higher/);
+  assert.doesNotMatch(meter.getAttribute('aria-valuetext'), /No comparison/);
+  for (const row of rows) delete row.previous_report;
+  await timers.advance(1);
+  assert.equal(reports().length, 0);
+  assert.equal(item.querySelector('.sensor-difference'), null);
+  assert.doesNotMatch(meter.getAttribute('aria-valuetext'), /comparison|higher|previous/i);
+});
+
 test('sensor comparisons ignore gaps, invalid timestamps and stale values without hiding a good reading', async t => {
   const timers = controlTimers(t);
   const current = signalPair(1, -62, -70);
@@ -1634,7 +1666,10 @@ test('sensor bars open the matching report and return by alias across polling an
   assert.equal(current(), get('coverage-rows').lastElementChild);
   assert.equal(root.activeElement, current());
   assert.match(current().textContent, /HA signal 10.*-60 dBm.*Received by Home Assistant 10 s ago/);
-  assert.match(current().querySelector('.sensor-at').textContent, /GMT|UTC/);
+  const stamp = current().querySelector('.sensor-at');
+  assert.equal(stamp.querySelectorAll('bdi').length, 2);
+  assert.match(stamp.firstElementChild.textContent, /,$/);
+  assert.match(stamp.lastElementChild.textContent, /GMT|UTC/);
   assert.equal(current().querySelector('.path-guide'), null);
   assert.match(get('paths-note').textContent, /Sensors can repeat.*frequency/);
   assert.equal(current().getAttribute('aria-describedby'), 'paths-note');

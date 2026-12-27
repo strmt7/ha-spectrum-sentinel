@@ -32,6 +32,15 @@ def _signal_dbm(value):
     return dbm if -200 <= dbm <= 100 else None
 
 
+def _valid_report_time(report_at, now):
+    return (
+        type(report_at) in (int, float)
+        and type(now) in (int, float)
+        and 0 < report_at <= now
+        and isfinite(now)
+    )
+
+
 @dataclass(frozen=True, slots=True, repr=False)
 class _Previous:
     """Only scalars. Never retain a link to a previous report or registry owner."""
@@ -89,6 +98,9 @@ class SignalReports:
     def ids(self) -> tuple[str, ...]:
         return tuple(self._reports)
 
+    def has_history(self, key) -> bool:
+        return key in self._reports or key in self._retired
+
     def _reclaimable(self, steady):
         for key, report in self._reports.items():
             if report.state(steady) != "reported":
@@ -98,7 +110,7 @@ class SignalReports:
     def can_admit(self, steady) -> bool:
         return len(self._reports) < MAX_TRACKED or self._reclaimable(steady) is not None
 
-    def forget(self, key):
+    def forget(self, key, *, last_report_at=None, now=None):
         old = self._reports.pop(key, None)
         if old is not None:
             # Keep only the write cutoff. Fold overflow into a conservative
@@ -107,6 +119,9 @@ class SignalReports:
             if len(self._retired) > MAX_TRACKED:
                 _, cutoff = self._retired.popitem(last=False)
                 self._retired_through = max(self._retired_through, cutoff)
+        if key in self._retired and _valid_report_time(last_report_at, now):
+            # The removed HA state may include a write between observer ticks.
+            self._retired[key] = max(self._retired[key], last_report_at)
 
     def clear(self):
         self._reports.clear()
@@ -133,11 +148,9 @@ class SignalReports:
 
         dbm = _signal_dbm(value)
         valid_time = (
-            all(
-                type(t) in (int, float) and isfinite(t)
-                for t in (report_at, now, steady)
-            )
-            and 0 < report_at <= now
+            _valid_report_time(report_at, now)
+            and type(steady) in (int, float)
+            and isfinite(steady)
         )
         if old is not None and valid_time:
             old.observe_clock(now, steady)
@@ -166,13 +179,22 @@ class SignalReports:
             if remaining <= 0:
                 self._retired_through = max(self._retired_through, report_at)
                 return
+            victim = None
             if len(self._reports) >= MAX_TRACKED:
                 victim = self._reclaimable(steady)
                 if victim is None:
                     return
-                self.forget(victim)
-                if report_at <= self._retired_through:
+                # Check the floor that retiring the victim would create before
+                # changing either collection. A returning key frees its own slot.
+                if (
+                    key not in self._retired
+                    and len(self._retired) == MAX_TRACKED
+                    and report_at <= next(iter(self._retired.values()))
+                ):
                     return
+            self._retired.pop(key, None)
+            if victim is not None:
+                self.forget(victim)
             self._serial += 1
             source = f"HA signal {self._serial}"
         else:
@@ -188,7 +210,6 @@ class SignalReports:
             if old is not None and remaining > 0
             else None,
         )
-        self._retired.pop(key, None)
 
     def summary(self, steady, *, now=None) -> list[dict]:
         rows = []

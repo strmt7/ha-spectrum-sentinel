@@ -111,17 +111,17 @@
       }
       if (resetNumbers) this.configureNumbers(numbers, lang);
       const date = profileDate(order, pattern, lang, time.timeZone);
-      const dated = options => {
-        const clock = new Intl.DateTimeFormat(lang, { ...time, timeZoneName: 'shortOffset', ...options });
-        return instant => date(instant) + ', ' + clock.format(instant);
-      };
+      const clock = options => new Intl.DateTimeFormat(lang, { ...time, timeZoneName: 'shortOffset', ...options }).format;
+      const seconds = clock();
+      const millis = clock({ fractionalSecondDigits: 3 });
       // Compare days and offsets independently of custom display formats.
       this.dayAndOffset = new Intl.DateTimeFormat('en-CA', {
         timeZone: time.timeZone, year: 'numeric', month: '2-digit', day: '2-digit', timeZoneName: 'shortOffset',
       }).format;
       this.shortMillis = new Intl.DateTimeFormat(lang, { ...time, fractionalSecondDigits: 3 }).format;
-      this.dated = dated();
-      this.precise = dated({ fractionalSecondDigits: 3 });
+      this.datedParts = instant => [date(instant), seconds(instant)];
+      this.dated = instant => date(instant) + ', ' + seconds(instant);
+      this.precise = instant => date(instant) + ', ' + millis(instant);
       return true;
     }
 
@@ -1175,6 +1175,7 @@
       #sensor-readings li:hover, #sensor-readings li:focus-within { background: var(--wash); }
       .sensor-back { display: block; }
       .sensor-at { margin-top: .35rem; font-variant-numeric: tabular-nums; text-wrap: balance; }
+      .sensor-at bdi { display: inline-block; max-inline-size: 100%; }
       #coverage-rows [data-current-signal] td[headers="path-evidence"] .muted {
         color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums;
       }
@@ -2229,7 +2230,7 @@
         #paths-table[data-signals-only] #coverage-rows td { padding: 0; min-height: 0; }
         #paths-table[data-signals-only] #coverage-rows td::before { content: none; }
         #paths-table[data-signals-only] #coverage-rows :is(td:first-child .muted, td[headers="path-state"], .signal-shared,
-            tr:not([aria-current]) .signal-received) {
+            .signal-received) {
           position: absolute; inset: 0 auto auto 0; width: 1px; height: 1px; overflow: hidden;
           clip-path: inset(50%); white-space: nowrap;
         }
@@ -2246,11 +2247,18 @@
           grid-column: 2; grid-row: 1; align-self: baseline; text-align: end;
           color: var(--muted); font-size: var(--note);
         }
+        /* Keep the age beside the alias. Only the exact timestamp and return action span the row. */
+        #paths-table[data-signals-only] tr[aria-current] td:first-child { grid-area: 1 / 1; }
         #paths-table[data-signals-only] tr[aria-current] td[headers="path-time"] {
-          grid-column: 1 / -1; grid-row: 3; text-align: start; margin-top: .35rem;
+          grid-area: 1 / 1 / 5 / -1; display: grid; align-self: stretch;
+          grid-template-columns: subgrid; grid-template-rows: subgrid; pointer-events: none;
         }
-        #paths-table[data-signals-only] #coverage-rows :is(.sensor-at, .sensor-back) { margin-inline-start: 0; }
-        #paths-table[data-signals-only] .sensor-back { font-size: var(--body); }
+        #paths-table[data-signals-only] .signal-current-age { grid-area: 1 / 2; align-self: baseline; pointer-events: auto; }
+        #paths-table[data-signals-only] #coverage-rows :is(.sensor-at, .sensor-back) {
+          grid-column: 1 / -1; margin-inline-start: 0; text-align: start; pointer-events: auto;
+        }
+        #paths-table[data-signals-only] .sensor-at { grid-row: 3; }
+        #paths-table[data-signals-only] .sensor-back { grid-row: 4; justify-self: start; font-size: var(--body); }
         #coverage-rows .scanner-row td:nth-child(2) { padding-inline-start: .25rem; }
         #coverage-rows .scanner-row td:nth-child(2)::before { position: static; display: block; }
       }
@@ -3126,6 +3134,7 @@
     row.state === 'reported' && row.basis === 'ha_report' && Number.isFinite(row.at) &&
     signalAlias(row.source) && signalLevel(row.signal_dbm);
   const sensorValue = (fmt, value) => fmt.metricNumber(value === 0 ? 0 : value) + ' dBm';
+  const noComparison = 'No comparison';
 
   // Only Core can pair writes by registry owner. Never join aliases across snapshots.
   function sensorComparison(fmt, row, now) {
@@ -5503,7 +5512,14 @@
     const receivers = data.receivers ?? data.power_sources;
     const power = preferredPower(receivers);
     const hasPower = Boolean(power);
-    const sensors = (paths ?? []).filter(currentSignal).slice(0, 8);
+    const signals = (paths ?? []).filter(currentSignal);
+    const sensors = signals.slice(0, 8);
+    // Both views use the exact same pairs from this snapshot, including after a locale change.
+    const comparisons = new Map();
+    for (const row of signals) {
+      const pair = sensorComparison(fmt, row, data.at);
+      if (pair) comparisons.set(row, pair);
+    }
     const observers = wifiObservers(fmt, data.wifi_sources);
     const { adapters, busy, noise, surveySource } = observers;
     const contributions = wifiContributions(wifi, adapters);
@@ -5522,7 +5538,7 @@
     const queueOnly = !hasBands && !radioDetails && !antennaOnly && inventory.queues.length > 0;
     const hasInventory = hasBands || radioDetails || antennaOnly || queueOnly;
     const scanners = scannerSummary(fmt, data.ble, paths);
-    return { wifi, paths, localWifi: localWifiState(paths), reports, radio, mesh, setup, wifiCount, contributions, bleCount, scanners, hasPower, receivers, sensors, measurements, observers, surveySource, linkSignal, station, inventory, hasInventory, radioDetails, antennaOnly, queueOnly };
+    return { wifi, paths, localWifi: localWifiState(paths), reports, radio, mesh, setup, wifiCount, contributions, bleCount, scanners, hasPower, receivers, sensors, comparisons, measurements, observers, surveySource, linkSignal, station, inventory, hasInventory, radioDetails, antennaOnly, queueOnly };
   }
 
   function activityMessage(online, model, ble, cache) {
@@ -7944,7 +7960,7 @@
       this.#text('ble-median-label', 'Median · ' + period);
       this.#text('ble-peak-label', 'Strongest · ' + period);
       this.#bluetoothStats(data.ble);
-      this.#receiverPaths(model.paths, model.radio, data.at, online, online ? model.scanners : {}, reportVisible);
+      this.#receiverPaths(model, data.at, online, reportVisible);
       this.#rises(data, online, sources);
       this.#sourceNav.refresh(online);
       this.#draw({ keepSample });
@@ -8325,8 +8341,13 @@
       back.type = 'button';
       back.className = 'sensor-back';
       back.addEventListener('click', () => this.#returnToSensor(row.dataset.currentSignal));
-      const stamp = this.#fmt.stamp(Number(row.dataset.reportAt), this.#fmt.dated, '');
-      if (stamp) row.cells[3].append(Object.assign(element('div', stamp), { className: 'sensor-at' }));
+      const parts = this.#fmt.stamp(Number(row.dataset.reportAt), this.#fmt.datedParts, null);
+      if (parts) {
+        const stamp = element('div', '');
+        stamp.className = 'sensor-at';
+        stamp.append(element('bdi', parts[0] + ','), ' ', element('bdi', parts[1]));
+        row.cells[3].append(stamp);
+      }
       row.cells[3].append(back);
       return back;
     }
@@ -8526,7 +8547,7 @@
       const { wifi, paths, mesh, setup, wifiCount, bleCount, hasPower, sensors } = model;
       this.#coverageLinks(model, online);
       const hasSurvey = model.surveySource || model.observers.radioSource;
-      this.#sensorPreview(sensors, data.at);
+      this.#sensorPreview(sensors, model.comparisons, data.at);
       const hasChart = sensors.length || data.trends.some(hasActivity);
       this.#radio(model.reports, model.radio, !hasChart);
       const shown = hasChart || model.radio.length ? [] : mesh;
@@ -8707,16 +8728,15 @@
       return button ?? this.$('go-sources');
     }
 
-    #sensorPreview(rows, now) {
+    #sensorPreview(rows, comparisons, now) {
       const active = this.shadowRoot.activeElement;
       const focused = active?.dataset.sensor;
       const wasVisible = focused && reportInView(active);
       this.$('overview-sensor-row').hidden = !rows.length;
       this.#text('overview-sensors', rows.length ? this.#fmt.num(rows.length) + (rows.length === 1 ? ' recent report' : ' recent reports') : '');
       // Hidden sensors and prior readings share the same scale when the list opens.
-      const comparisons = rows.map(row => sensorComparison(this.#fmt, row, now));
       const levels = rows.map(row => row.signal_dbm);
-      for (const comparison of comparisons) if (comparison) levels.push(comparison.level);
+      for (const row of rows) if (comparisons.has(row)) levels.push(comparisons.get(row).level);
       const low = Math.min(-100, Math.floor(Math.min(...levels) / 10) * 10);
       const high = Math.max(0, Math.ceil(Math.max(...levels) / 10) * 10);
       this.$('sensor-preview').hidden = !rows.length;
@@ -8724,7 +8744,7 @@
       this.#text('sensor-scale', rows.length ? scale : '');
       const list = this.$('sensor-readings');
       const existing = new Map(Array.from(list.children, item => [item.querySelector('button').dataset.sensor, item]));
-      const items = rows.map((row, i) => {
+      const items = rows.map(row => {
         const mark = existing.get(row.source) ?? meterRow(row.source, row.signal_dbm, high, '', low);
         const name = mark.firstElementChild;
         let button = name.querySelector('button');
@@ -8743,12 +8763,14 @@
         meter.min = low;
         meter.max = high;
         meter.value = row.signal_dbm;
-        const comparison = comparisons[i];
-        let tick = mark.querySelector('.sensor-prior');
-        if (comparison) {
-          const difference = element('span', comparison.label);
+        const comparison = comparisons.get(row);
+        if (comparisons.size) {
+          const difference = element('span', comparison?.label ?? noComparison);
           difference.className = 'sensor-difference';
           detail.append(difference);
+        }
+        let tick = mark.querySelector('.sensor-prior');
+        if (comparison) {
           if (!tick) {
             tick = element('span', '');
             tick.className = 'sensor-prior';
@@ -8758,7 +8780,8 @@
           tick.style.setProperty('--position', (comparison.level - low) * 100 / (high - low) + '%');
         } else tick?.remove();
         const reading = value + ', ' + received + (comparison
-          ? ', ' + comparison.label + ', previous report ' + comparison.value + ', ' + comparison.age : '');
+          ? ', ' + comparison.label + ', previous report ' + comparison.value + ', ' + comparison.age
+          : comparisons.size ? ', ' + noComparison : '');
         button.setAttribute('aria-label', 'View report for ' + row.source + ', ' + reading);
         meter.setAttribute('aria-label', row.source);
         meter.setAttribute('aria-valuetext', reading);
@@ -10745,7 +10768,8 @@
       if (resetScroll) table.scrollTop = 0;
     }
 
-    #receiverPaths(paths, radio, now, online, { group, review }, reportVisible) {
+    #receiverPaths({ paths, radio, comparisons, scanners }, now, online, reportVisible) {
+      const { group, review } = online ? scanners : {};
       const table = this.$('paths-table');
       const empty = this.$('paths-empty');
       const active = this.shadowRoot.activeElement;
@@ -10859,11 +10883,12 @@
           if (row.state === 'reported' && Number.isFinite(row.covered_hz)) detail += ` · ${this.#fmt.mhz(row.covered_hz)} measured`;
         }
         if (detail) evidence.append(Object.assign(element('div', detail), { className: 'muted' }));
-        if (validSignal) {
-          const comparison = sensorComparison(this.#fmt, row, now);
+        if (validSignal && comparisons.size) {
+          const comparison = comparisons.get(row);
+          const previous = element('div', '');
+          previous.className = 'signal-comparison';
+          previous.append(element('span', comparison?.label ?? noComparison));
           if (comparison) {
-            const previous = element('div', '');
-            previous.className = 'signal-comparison';
             const report = element('div', '');
             const title = element('span', 'Previous');
             title.append(Object.assign(element('span', ' report'), { className: 'signal-shared' }));
@@ -10874,9 +10899,9 @@
             elapsed.className = 'signal-prior-age';
             detail.append(value, ' · ', elapsed);
             report.append(title, ' ', detail);
-            previous.append(element('span', comparison.label), report);
-            evidence.append(previous);
+            previous.append(report);
           }
+          evidence.append(previous);
         }
         const invalidSignal = row.kind === 'ha_signal' && row.state === 'reported' && !validSignal;
         const basis = invalidSignal ? null : pathTime.get(row.basis);

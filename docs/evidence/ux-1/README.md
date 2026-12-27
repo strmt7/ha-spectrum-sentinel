@@ -21,7 +21,7 @@ names or device details in Git.
 Use the **Verification** run for the tested main push. Download its
 `first-use-exercises-<commit>-attempt-<number>` artifact within 14 days.
 Check the full commit against the run and the short prefix in each file's
-title. Extract the five HTML files outside Home Assistant. Use only a
+title. Extract the six HTML files outside Home Assistant. Use only a
 reviewed run in an approved isolated test environment. Each file opens
 independently without a server or any installation. The person trying
 the panel needs only the current exercise on screen. Keep this guide
@@ -34,6 +34,7 @@ and filenames for later tasks out of view.
 | C.html | 3 | Partial coverage |
 | D.html | 4 | No observations |
 | E.html | 5 | Receiver reporting |
+| F.html | 6 | Comparing sensor reports |
 
 Explain that the data are synthetic and time is frozen. Refresh returns
 the same snapshot. Settings is unavailable. Use a fresh file for each
@@ -51,7 +52,11 @@ separate and outside Git. See the [consent guidance](https://www.gov.uk/service-
 
 Present one task at a time. Ask what the participant expects before they
 act. Avoid teaching the labels. Rotate the first scenario between sessions.
-Keep the expected observations below out of view.
+Keep the expected observations below out of view. B and F both use sensor
+reports. Choose one for first use. If you also run the other, record it as
+a follow-up. Ask the second part of F only after the first answer, so the
+[task wording](https://www.nngroup.com/articles/task-scenarios-usability-testing/)
+doesn't give away how to get there.
 
 1. **diagnostics** — A room sensor has been unreliable. What can you
    tell about its network here? Show where you would check the evidence.
@@ -65,11 +70,17 @@ Keep the expected observations below out of view.
    first? Can you conclude the channel is quiet?
 5. **live** — What is being measured? How would you tell whether the
    receiver is reporting now? Which part would need a separate host?
+6. **comparison** — A housemate is keeping an eye on HA signal 4.
+   What, if anything, has changed? Show how you decided. What do the
+   times tell you?
+
+   Then ask them to return to the comparison. What can they tell about
+   changes in HA signal 6 and HA signal 3?
 
 ## Observer key
 
 - For diagnostics, look for a reported channel or signal strength (RSSI) and the matching
-  Matter row under Receiver paths. The cache check has an age. The radio
+  Matter row under Receiver reports. The cache check has an age. The radio
   sample has no known time. A counter range cannot identify the sensor
   or determine its loss rate.
 - For sensors, the report belongs to a Home Assistant sensor. A dBm value
@@ -81,6 +92,14 @@ Keep the expected observations below out of view.
   channel activity. Check existing sources before adding hardware.
 - For live input, identify frequency, units and receiver state. The collector
   is separate from Home Assistant. No participant should change settings.
+- For comparison, look for the participant to find HA signal 4 beyond
+  the first three sensors and open its report. It fell 13 dB, from
+  −92 dBm (48 seconds ago) to −105 dBm (28 seconds ago). The tick marks
+  the earlier value. The ages tell you when Home Assistant received
+  the reports. The physical measurement times and the cause of the
+  change are unknown. On return, HA signal 6 has only one reading to
+  check. HA signal 3 has two reports with the same value. Record whether
+  the participant distinguishes the two cases.
 
 For each task, record the first action, interpretation, evidence located,
 any help given and the outcome (independent, prompted, missed or untested).
@@ -128,14 +147,16 @@ and [status messages](https://www.w3.org/WAI/WCAG22/Understanding/status-message
 Keep the existing status region for updates. Move focus only after a request
 to inspect a reading. These checks do not certify accessibility.
 
-The hosted check opens all five generated files, follows an evidence
+The hosted check opens all six generated files, follows an evidence
 path in each and checks the synthetic label, width and disabled settings
 link. A second pass reloads each file, uses WebDriver
 [Tab and Enter actions](https://www.w3.org/TR/webdriver2/#actions)
 to activate the overview shortcut, and checks the focus destination and
 visible evidence without scripted scrolling. The check allows up to 24
 Tab presses and tests viewport intersection, including the scrollable
-Receiver paths region and the sticky exercise label. It cannot establish
+Receiver reports region and the sticky exercise label. In F the check
+expands the sensor list, opens the fourth report and uses Escape to
+return to that sensor. It cannot establish
 that someone would find or understand the control. See the [shortcut
 research receipts](shortcut-receipts.json).
 

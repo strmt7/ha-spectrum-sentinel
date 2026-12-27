@@ -92,7 +92,11 @@ class ManagedSignalSource:
         if self.active:
             key = event.data["entity_id"]
             self._pending.pop(key, None)
-            self._reports.forget(key)
+            if self._reports.has_history(key):
+                old = event.data["old_state"]
+                self._reports.forget(
+                    key, last_report_at=old.last_reported.timestamp(), now=time()
+                )
 
     @callback
     def _async_added(self, event):

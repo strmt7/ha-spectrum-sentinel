@@ -171,8 +171,10 @@ contain only labeled synthetic fixtures. A sensor-only fixture checks
 three signed dBm readings on desktop and phone, then follows the shortcut
 to the corresponding receiver path and checks focus and visibility. The
 job also verifies the fixture URL and title and checks Chrome's console
-for warnings and errors. It opens the [five first-use exercises](evidence/ux-1/README.md#interactive-exercises-for-the-moderator)
-as standalone files. Only main pushes retain the HTML artifact. No
+for warnings and errors. It opens the [six first-use exercises](evidence/ux-1/README.md#interactive-exercises-for-the-moderator)
+as standalone files. The sensor comparison exercise checks that keyboard
+focus returns to the same sensor in the expanded list after inspection.
+Only main pushes retain the HTML artifact. No
 browser test demonstrates participant comprehension.
 The Marketplace upgrade rehearsal
 starts from the released `v0.16.0` and verifies retained entry settings and

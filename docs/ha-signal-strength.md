@@ -9,8 +9,8 @@ labels that keep your entity names private.
 A bar shows the latest value in dBm. A tick marks the preceding report
 the integration saw from that sensor. For example, a change from −68 dBm
 to −62 dBm reads **6 dB higher**. **No change** means two different
-reports contained the same value. With only one recent report there is
-no tick or comparison.
+reports contained the same value. If only some sensors have two recent
+reports, **No comparison** marks those with just one. Their bars have no tick.
 
 Select a sensor number to open its row in **Receiver reports**. The row
 shows the current value and when Home Assistant received it. A sensor can
@@ -100,9 +100,13 @@ Duplicates consume budget. Removal drops the pending ID and stopping the
 observer cancels the queued work. Pending IDs count against the next
 budget if a tick occurs before the read. Later discovery can pick up
 other current states when space is available.
-Removal frees a tracked slot even when all eight slots are full. Only stale
-or unavailable slots can be reclaimed for a new sensor. The list shows
-a sample of the sensors Home Assistant knows about.
+Removal frees a tracked slot even when all eight slots are full. The
+[removal event](https://github.com/home-assistant/core/blob/2026.12.3/homeassistant/core.py#L2206-L2220)
+can carry a later write than the observer saw. Its timestamp helps keep
+that old report from returning under a new owner. Only stale or unavailable
+slots can be reclaimed for a new sensor. A rejected newcomer leaves those
+rows in place. The list shows a sample of the sensors Home Assistant knows
+about.
 
 The admin-only snapshot exposes an alias, report time, state and current
 dBm. A current row can also include `previous_report` with only `at` and

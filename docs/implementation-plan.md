@@ -1357,7 +1357,10 @@ It checks which reports reach the admin WebSocket. When a batch starts
 with an unavailable state, the observer reads the latest state
 [on the next loop turn](https://docs.python.org/3/library/asyncio-eventloop.html#asyncio.loop.call_soon).
 The same exercise verifies the 32-event limit across a tick, duplicate
-additions, cancellation on removal and shutdown.
+additions, cancellation on removal and shutdown. It replays the last
+write before removal, including a write between checks. At capacity,
+test that a rejected reading leaves every existing row intact and a
+returning sensor can reuse its own place in the retirement history.
 
 The [panel tests](../tests/panel.test.mjs) check search, reordering and
 incomplete comparisons. The [browser checks](../tests/sidebar_browser.py)
@@ -1375,9 +1378,10 @@ Measurement names use [inline text](https://www.w3.org/TR/css-text-3/#line-break
 so a comma stays with the name. The browser check measures both on the
 same line, including when monitoring is off.
 Each [grid row](https://www.w3.org/TR/css-grid-1/#abspos)
-contains its own visually hidden labels. Ask a first-time user
-which reports the tick compares and whether a new report proves a new
-physical sample. The participant session remains open.
+contains its own visually hidden labels. [Exercise F](evidence/ux-1/README.md#prompts)
+asks a first-time user to check a change outside the first three sensors,
+interpret the report times and distinguish two equal readings from a
+missing comparison. The participant session remains open.
 
 **Checking a measurement.** Overview names the source beside each value.
 When two or more readings are missing, Measurements lists them once
@@ -1917,7 +1921,7 @@ sources link to [Adapters](https://www.home-assistant.io/connectivity/bluetooth/
 in the [Home Assistant frontend](https://github.com/home-assistant/frontend/blob/20261125.7/src/panels/config/integrations/integration-panels/bluetooth/bluetooth-config-dashboard.ts).
 If Bluetooth needs setup, the link opens Devices & services. If nearby
 monitoring is disabled, it opens Spectrum Observatory settings. These
-links change no settings and are inactive in the five offline exercises.
+links change no settings and are inactive in the offline exercises.
 
 The Overview count opens **Bluetooth nearby**. Each address counts once
 across scanners. [Home Assistant documents why a device can change
@@ -2316,11 +2320,11 @@ moves focus to the matching row by source and radio label. The panel
 keeps focus through refreshes and directs it to the table if the source
 changes labels. Duplicate source IDs are ambiguous and excluded. The
 hosted keyboard check expands the list and opens the fourth current
-report after a stale row. Main push verification prepares five
+report after a stale row. Main push verification prepares six
 self-contained synthetic exercises and tests navigation in hosted Chrome.
 [First actions](evidence/ux-1/README.md#checking-the-first-action) now lead
 to the reported bands or failed entry where relevant. The hosted check
-also exercises Tab and Enter in all five files. [Multi-adapter navigation](evidence/ux-1/README.md#multiple-wi-fi-adapters)
+also exercises Tab and Enter in each file. [Multi-adapter navigation](evidence/ux-1/README.md#multiple-wi-fi-adapters)
 keeps the Wi-Fi chart and its shortcut on the same reporting interface.
 **Compare sources** on Overview splits the total into saved Wi-Fi results
 per interface. Two adapters can see the same access point. A single access

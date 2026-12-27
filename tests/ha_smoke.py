@@ -237,7 +237,10 @@ async def check_managed_budgets(hass, observer):
             probe._async_added(events[0])
             probe._async_added(SimpleNamespace(data=dict(events[0].data)))
             probe._async_added(events[1])
-            probe._async_removed(events[1])
+            # Unrelated removals must not inspect the old state or do lookups.
+            # These synthetic events deliberately contain only an ID.
+            for event in events[1:]:
+                probe._async_removed(event)
             await hass.async_block_till_done()
             lookup.assert_called_once_with(events[0].data["entity_id"])
             lookup.reset_mock()
@@ -346,32 +349,41 @@ async def check_managed_registry_reassignment(hass, observer_type):
         observer.async_tick()
         assert observer.summary(time.monotonic()) == [initial]
 
+        # HA receives another write before our next tick. Only the removal
+        # event tells this observer the last timestamp under the old owner.
+        hass.states.async_set(entity_id, "-60", HA_SIGNAL_ATTRS)
+        final = hass.states.get(entity_id)
+        assert final.last_reported > cached.last_reported
         registry.async_remove(entity_id)
         hass.states.async_remove(entity_id)
         replacement = registry.async_update_entity(
             other.entity_id, new_entity_id=entity_id
         )
         assert replacement.id != old.id
-        assert replacement.created_at <= cached.last_reported < replacement.modified_at
+        assert replacement.created_at <= cached.last_reported
+        assert final.last_reported < replacement.modified_at
         # Core requires the ID to be unoccupied at rename time. Model a
-        # delayed write after reassignment which carries the original time.
-        hass.states.async_set(
-            entity_id,
-            cached.state,
-            cached.attributes,
-            timestamp=cached.last_reported.timestamp(),
-        )
-        assert hass.states.get(entity_id).last_reported == cached.last_reported
-        await hass.async_block_till_done()
-        observer.async_tick()
-        assert not observer.summary(time.monotonic()), (
-            "Reassigned registry ID accepted a delayed old write"
-        )
+        # delayed replay of both the observed write and the unseen final one.
+        for replay in (cached, final):
+            hass.states.async_set(
+                entity_id,
+                replay.state,
+                replay.attributes,
+                timestamp=replay.last_reported.timestamp(),
+            )
+            assert hass.states.get(entity_id).last_reported == replay.last_reported
+            await hass.async_block_till_done()
+            with patch.object(observer, "_next_discovery", None):
+                observer.async_tick()
+            assert not observer.summary(time.monotonic()), (
+                "Reassigned registry ID accepted a delayed old write"
+            )
         hass.states.async_set(entity_id, "-47", HA_SIGNAL_ATTRS)
         with patch.object(observer, "_next_discovery", None):
             observer.async_tick()
         [fresh] = observer.summary(time.monotonic())
         assert fresh["signal_dbm"] == -47 and fresh["source"] != initial["source"]
+        assert "previous_report" not in fresh
     finally:
         observer.async_stop()
         hass.states.async_remove(entity_id)
