@@ -18,10 +18,27 @@ to find a current power level. Use `dB` to find relative levels without
 matching `dBm`. Sensor comparisons and their timestamps stay
 out of the results when you search by value.
 
+Open **Tips** to try a limit. Choose **Below −70 dBm** and type
+`-80` to replace just the number. You can also combine a name with
+a limit, as in `Bluetooth < -80 dBm`. Use one of `<`, `<=`, `=`,
+`>=` or `>` and include the unit. The search also accepts ≤ and ≥.
+
+- **dBm** checks the latest sensor power, Bluetooth signal, external
+  radio RSSI and the ends of Zigbee and Matter Wi-Fi signal ranges.
+  A range of −80 to −60 dBm matches `< -70 dBm`. It doesn't establish
+  that any device reported exactly −70 dBm.
+- **dB** checks relative sensor readings and radio signal-to-noise
+  ratios. For example, `>= 10 dB` includes 10 dB.
+
+Limits skip earlier reports, changes, noise levels and the Bluetooth
+scanner's separate transmit power field. A [Home Assistant sensor](ha-signal-strength.md)
+can itself report transmit power. Check what it measures before comparing
+devices. Searching uses the reports already in the panel and starts no scans.
+
 On a narrow screen, a list of current sensors shows each sensor number,
 reading, change and report age together. The time is when Home Assistant
-received the report. If a stale sensor or another source is visible, the
-table shows full labels for each report.
+received the report. A missing or stale reading keeps its own explanation.
+When the list also includes other types of sources, each report has full labels.
 
 To find **BLE scanner 1**, start with `scanner 1`. This skips scanner 17
 even when it has one free slot. It also excludes relay names such as
@@ -43,6 +60,7 @@ Reports update while you search. If the last report in your group
 disappears, the group stays selected and shows zero until a report
 returns or you change the filter. If no reports match anywhere,
 try fewer words. Press Escape or select **Clear filter** to start over.
+If **Tips** is open, the first Escape closes it and keeps your search.
 
 For an external radio, search for a value like `-89 dBm` or combine a
 source name with a reading, such as `garden -89`. Select the underlined

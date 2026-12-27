@@ -101,6 +101,7 @@ To reproduce the narrower check, continue with the same variables.
 direct = {p for p in sensors if re.fullmatch(r"[^/]+/sensor\.py", p)}
 mentions = direct.intersection(matches)
 declared, disabled = [], []
+units = {}
 with tarfile.open(archive, "r|gz", stream=True) as source:
     for member in source:
         path = member.name.removeprefix(prefix)
@@ -112,12 +113,24 @@ with tarfile.open(archive, "r|gz", stream=True) as source:
             args = {k.arg: ast.unparse(k.value) for k in node.keywords}
             if args.get("device_class") == signal:
                 declared.append(path)
+                name = args.get("native_unit_of_measurement")
+                units.setdefault(name, []).append(path)
                 if args.get("entity_registry_enabled_default") == "False":
                     disabled.append(path)
 print(len(direct), len(mentions))
 for group in (declared, disabled):
     print(len(group), len(set(group)))
+for name, paths in units.items():
+    print(name, len(paths), len(set(paths)))
+print(set(units[unit]).intersection(units["SIGNAL_STRENGTH_DECIBELS_MILLIWATT"]))
 ```
+
+Of these 137 calls, 104 in 81 files used the dBm constant and 18 in
+11 files used the dB constant. Only `teltonika/sensor.py` used both in
+these calls. One call used `UnitOfSoundPressure.DECIBEL` and 14 in
+five files omitted the keyword. A missing keyword says nothing about
+the final unit at runtime. [Report limits](../../receiver-paths.md#find-a-report)
+use the unit of each validated reading, even within a single source.
 
 [Disabled entities](https://www.home-assistant.io/docs/organizing/tables/)
 have no state to search by device class in the Entities table. Use the

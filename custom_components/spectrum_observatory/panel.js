@@ -323,7 +323,7 @@
       chosen: scannerCount(row) ? fmt.num(row.selected_count) : undefined,
       received: selectedScanner(row)
         ? (review ? fmt.duration(row.selected_age_s) : age(0, row.selected_age_s)) : undefined,
-      signal: scannerSignal(row) ? fmt.dbm(row.selected_dbm) : undefined,
+      signal: scannerSignal(row) ? fmt.metricNumber(row.selected_dbm) + ' dBm' : undefined,
       tx: scannerTx(row) ? fmt.dbm(row.cached_tx_dbm) : undefined,
     };
   }
@@ -854,7 +854,7 @@
   function radioReadings(fmt, values, hasWindow) {
     return radioMetrics.filter(([key, , unit, low, high]) => (unit !== '%' || hasWindow) &&
       Number.isFinite(values?.[key]) && values[key] >= low && values[key] <= high)
-      .map(([key, label, unit]) => ({ key, text: label + ' ' + fmt.metricNumber(values[key]) + unit }));
+      .map(([key, label, unit]) => ({ key, value: values[key], text: label + ' ' + fmt.metricNumber(values[key]) + unit }));
   }
   const metricText = (fmt, values) => radioReadings(fmt, values, true).map(reading => reading.text).join(' · ');
   const radioID = value => typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$/.test(value);
@@ -1719,15 +1719,15 @@
       #wifi-inventory-filters .control { flex: 1 1 10rem; margin-top: 10px; }
       #wifi-inventory-filters select { width: 100%; text-overflow: ellipsis; }
       #page-sources :is(h2,h3)[tabindex="-1"] { scroll-margin-block-start: 4rem; }
-      #source-nav-toggle {
+      :is(#source-nav-toggle, #path-tips-toggle) {
         display: inline-flex; gap: 12px; align-items: center; padding-inline: 8px;
         background: transparent; color: var(--wave); border-color: transparent;
       }
-      #source-nav-toggle::after {
+      :is(#source-nav-toggle, #path-tips-toggle)::after {
         content: ''; width: .45rem; height: .45rem; flex: none; margin-block-end: 3px;
         border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg);
       }
-      #source-nav-toggle[aria-expanded="true"]::after { transform: rotate(225deg); margin-block: 4px 0; }
+      :is(#source-nav-toggle, #path-tips-toggle)[aria-expanded="true"]::after { transform: rotate(225deg); margin-block: 4px 0; }
       #source-sections {
         display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
         gap: 8px 12px; margin-block: -4px 16px; padding-block: 8px;
@@ -2079,6 +2079,12 @@
       #path-tools, #channel-tools { display: grid; gap: 6px; margin-top: 12px; max-width: 32rem; }
       #path-tools label, #channel-tools label { font-size: var(--body); font-weight: 620; text-wrap: balance; }
       #path-tools > div, #channel-tools > div { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+      #path-tips-toggle { font-size: var(--note); }
+      #path-tips { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 8px;
+        background: var(--neutral-wash); font-size: var(--note); overflow-wrap: anywhere; }
+      #path-tips p { margin: 0; }
+      #path-tips div { display: flex; flex-wrap: wrap; gap: 8px; }
+      #path-tips button { flex: 1 1 9rem; min-width: 0; min-height: 44px; color: var(--wave); font-size: inherit; }
       #paths-note { margin-top: 6px; }
       #signal-change {
         margin-block: 10px; padding: 8px 12px; background: var(--wash);
@@ -2094,7 +2100,7 @@
       #path-filter, #channel-filter { min-width: 0; width: 100%; min-height: 44px; padding: 8px 12px;
         border: 1px solid var(--field-edge); border-radius: 7px; background: var(--neutral-wash); font-size: var(--body); }
       @media (pointer: coarse) {
-        :is(input[type="search"], select) { font-size: max(16px, var(--body)); }
+        :is(input[type="search"], #path-filter, #channel-filter, select) { font-size: max(16px, var(--body)); }
       }
       #path-count, #channel-count { font-size: var(--body); }
       #path-restore, #path-clear, #channel-clear { background: transparent; padding-inline: 4px; color: var(--wave); border: 0; }
@@ -3094,7 +3100,19 @@
         <div id="path-live">
           <div id="path-tools" hidden>
             <fieldset id="path-groups" aria-label="Source type" hidden></fieldset>
-            <label for="path-filter">Search reports</label>
+            <div>
+              <label for="path-filter">Search reports</label>
+              <button type="button" id="path-tips-toggle" aria-label="Search tips" aria-controls="path-tips" aria-expanded="false">Tips</button>
+            </div>
+            <section id="path-tips" aria-label="Search tips" hidden>
+              <p>Search by name or combine words with a limit, like <strong>Bluetooth &lt; -70 dBm</strong>.</p>
+              <p class="muted">Use dBm for power and dB for relative readings like signal-to-noise ratio.</p>
+              <p>Try a search, then edit the number.</p>
+              <div>
+                <button type="button" value="&lt; -70 dBm">Below −70 dBm</button>
+                <button type="button" value="≥ 10 dB">At least 10 dB</button>
+              </div>
+            </section>
             <input id="path-filter" type="text" role="searchbox" inputmode="search" maxlength="96" autocomplete="off"
               spellcheck="false" autocapitalize="off" aria-controls="paths-table" aria-describedby="path-count">
             <div>
@@ -3175,17 +3193,41 @@
     return table.querySelector(selector + ':not([hidden])') ?? table.querySelector(selector);
   }
 
+  // Keep only measurements already validated for this rendered report.
+  // Parsing cell text would also accept transmit power, noise and old values.
+  const pathLevels = new WeakMap();
+  function levelMatches(row, { unit, operator, limit }) {
+    return pathLevels.get(row)?.[unit]?.some(value => {
+      switch (operator) {
+        case '<': return value < limit;
+        case '>': return value > limit;
+        case '≤': case '<=': return value <= limit;
+        case '≥': case '>=': return value >= limit;
+        case '=': return value === limit;
+      }
+    });
+  }
+
   function pathQuery(text) {
-    const terms = pathSearchText(text).split(/\s+/).filter(Boolean);
+    let search = pathSearchText(text);
+    let level;
+    if (/[<>=≤≥]/.test(search)) {
+      const match = /(?:^|\s)(<=|>=|[<>=≤≥])\s*([+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+))\s*(dbm?)(?=\s|$)/.exec(search);
+      if (!match) return { terms: [], invalid: true };
+      search = search.replace(match[0], ' ');
+      if (/[<>=≤≥]/.test(search)) return { terms: [], invalid: true };
+      level = { operator: match[1], limit: Number(match[2].replace(',', '.')), unit: match[3] };
+    }
+    const terms = search.split(/\s+/).filter(Boolean);
     // Typing a number can narrow a sensor list. The full label is an exact match.
     const offset = terms[0] === 'ha' ? 1 : 0;
     if (terms[offset] === 'signal' && /^[1-9]\d*$/.test(terms[offset + 1])) {
-      return { terms, signal: 'HA signal ' + terms[offset + 1], exact: offset === 1, rest: terms.slice(offset + 2) };
+      return { terms, level, signal: 'HA signal ' + terms[offset + 1], exact: offset === 1, rest: terms.slice(offset + 2) };
     }
     const start = ['bluetooth', 'ble'].includes(terms[0]) ? 1 : 0;
     const number = terms[start + 1];
-    if (terms[start] !== 'scanner' || !/^[1-9]\d*$/.test(number)) return { terms };
-    return { terms, scanner: 'BLE scanner ' + number, number: Number(number), rest: terms.slice(start + 2) };
+    if (terms[start] !== 'scanner' || !/^[1-9]\d*$/.test(number)) return { terms, level };
+    return { terms, level, scanner: 'BLE scanner ' + number, number: Number(number), rest: terms.slice(start + 2) };
   }
 
   function scannerTermsMatch(row, terms) {
@@ -3203,7 +3245,9 @@
   }
 
   function pathMatches(row, query) {
+    if (query.invalid || (query.level && !levelMatches(row, query.level))) return false;
     let { terms } = query;
+    if (!terms.length) return true;
     if (query.signal) {
       const alias = row.dataset.signalAlias;
       if (!alias || (query.exact ? alias !== query.signal : !alias.startsWith(query.signal))) return false;
@@ -7454,6 +7498,17 @@
       });
       const filter = this.$('path-filter');
       filter.addEventListener('input', () => this.#filterPaths(true));
+      const tips = this.$('path-tips');
+      const toggleTips = this.$('path-tips-toggle');
+      toggleTips.addEventListener('click', () => this.#showPathTips(tips.hidden));
+      tips.addEventListener('click', event => {
+        const sample = event.target.closest('button');
+        if (!sample || tips.hidden) return;
+        filter.value = sample.value;
+        this.#filterPaths(true);
+        filter.focus();
+        filter.setSelectionRange(filter.value.indexOf(' ') + 1, filter.value.lastIndexOf(' '));
+      });
       this.$('scanner-review-open').addEventListener('click', () => this.#reviewScanners());
       this.$('scanner-review-close').addEventListener('click', () => this.#closeScannerReview(true));
       this.$('scanner-free-first').addEventListener('change', () => {
@@ -7490,9 +7545,15 @@
       }
       groups.addEventListener('change', () => this.#filterPaths(true));
       this.$('path-tools').addEventListener('keydown', event => {
-        if (event.key !== 'Escape' || event.isComposing || this.$('path-clear').hidden) return;
+        if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
+        if (tips.hidden && this.$('path-clear').hidden) return;
         event.preventDefault();
         event.stopPropagation();
+        if (!tips.hidden) {
+          if (tips.contains(event.target)) toggleTips.focus();
+          this.#showPathTips(false);
+          return;
+        }
         this.#clearPathFilter();
         filter.focus();
       });
@@ -7787,6 +7848,7 @@
         return;
       }
       this.#sourceNav.refresh(false);
+      this.#showPathTips(false);
       this.#closeScannerReview();
       this.#closeLinkComparison();
       this.#clearRadioOrigin();
@@ -11150,6 +11212,13 @@
       filter.focus();
     }
 
+    #showPathTips(open) {
+      const tips = this.$('path-tips');
+      if (tips.hidden === !open) return;
+      tips.hidden = !open;
+      this.$('path-tips-toggle').setAttribute('aria-expanded', String(open));
+    }
+
     #filterPaths(resetScroll = false, previous) {
       if (resetScroll) this.#clearSignalRow();
       if (resetScroll && this.#radioOrigin?.id === 'coverage-rows') this.#clearRadioOrigin();
@@ -11158,7 +11227,10 @@
       const rows = this.$('coverage-rows').children;
       const groups = this.$('path-groups');
       // Keep one displaced search only until the next edit or loss of reports.
-      if (resetScroll || !rows.length) this.#previousPathFilter = rows.length ? previous : undefined;
+      if (resetScroll || !rows.length) {
+        this.#showPathTips(false);
+        this.#previousPathFilter = rows.length ? previous : undefined;
+      }
       this.$('path-restore').hidden = !this.#previousPathFilter;
       if (!rows.length) {
         filter.value = '';
@@ -11168,17 +11240,18 @@
       const kinds = pathGroups.get(selected);
       const query = pathQuery(filter.value);
       const { terms } = query;
+      const filtering = Boolean(terms.length || query.level || query.invalid);
       const rotating = this.#pathScannerGroup?.rotating && (!selected || selected === 'Bluetooth');
       let waitingForScanner = rotating && boundedInt(query.number, 1, 128);
-      const matches = terms.length ? new Map() : this.#pathCounts;
-      let total = terms.length ? 0 : rows.length;
+      const matches = filtering ? new Map() : this.#pathCounts;
+      let total = filtering ? 0 : rows.length;
       // Count matches before narrowing by source so people can see where else to look.
-      if (kinds || terms.length || resetScroll) {
+      if (kinds || filtering || resetScroll) {
         for (const row of rows) {
           const kind = row.dataset.pathKind;
           if (waitingForScanner && row.dataset.scannerAlias === query.scanner) waitingForScanner = false;
-          const found = !terms.length || pathMatches(row, query);
-          if (terms.length && found) {
+          const found = !filtering || pathMatches(row, query);
+          if (filtering && found) {
             matches.set(kind, (matches.get(kind) ?? 0) + 1);
             total++;
           }
@@ -11210,12 +11283,18 @@
       if (groups.hidden && groups.contains(this.shadowRoot.activeElement)) filter.focus();
       this.$('path-tools').hidden = !rows.length;
       this.$('path-clear').hidden = !filter.value && !kinds;
+      if (query.invalid) filter.setAttribute('aria-invalid', 'true');
+      else filter.removeAttribute('aria-invalid');
       this.#text('path-count', !rows.length ? ''
+        : query.invalid ? 'Use one comparison with a unit, like < -70 dBm or ≥ 10 dB.'
         : !total && waitingForScanner ? 'No match in this group. Your search will check the next scanner group.'
         : !total ? 'No reports match. Try a different search.'
         : !count ? 'No results for ' + selected + '. Choose All to see ' + reports(total) + '.'
         : count < rows.length ? this.#fmt.num(count) + ' of ' + reports(rows.length) : reports(count));
       const notes = [];
+      if (query.level?.unit === 'dbm' && table.querySelector('[data-current-mesh]:not([hidden])')) {
+        notes.push('A range matches if either end meets the limit.');
+      }
       if (this.#previousPathFilter) notes.push('Choose Restore previous filter to return to your search. Escape restores it when the table itself has focus.');
       const mode = terms.length === 1 && (terms[0] === 'active' || terms[0] === 'passive') ? terms[0] : null;
       if (mode && table.querySelector('[data-path-kind="ble_scanner"]:not([hidden]):not([data-scan-mode="' + mode + '"])')) {
@@ -11238,6 +11317,7 @@
         if (table.querySelector('[data-path-kind="ha_signal_db"][data-current-signal]:not([hidden])')) {
           notes.push('dB can mean gain, loss or signal quality. Compare readings from one sensor.');
         }
+        if (query.level?.unit === 'dbm') notes.push('Some sensors report transmit power.');
         notes.push('Sensors can repeat old values. Signal strength doesn’t tell you the frequency.');
       }
       this.#text('paths-note', notes.join(' '));
@@ -11306,6 +11386,12 @@
         if (match) source.replaceChildren(radioButton(match));
         if (label && (row.scope === 'relay' || row.scope === 'ha_entity')) source.append(Object.assign(element('div', pathScope.get(row.scope)), { className: 'muted' }));
         if (match) {
+          const levels = {};
+          for (const { key, value } of match.readings) {
+            if (key === 'rssi_dbm') levels.dbm = [value];
+            if (key === 'snr_db') levels.db = [value];
+          }
+          pathLevels.set(tr, levels);
           const facts = element('div', '');
           facts.className = 'radio-facts';
           const values = [...match.channel, ...match.readings.map(reading => reading.text)];
@@ -11330,6 +11416,7 @@
           }
         }
         if (validSignal) {
+          pathLevels.set(tr, { [isDbSensor(row) ? 'db' : 'dbm']: [sensorLevel(row)] });
           evidence.replaceChildren(Object.assign(element('span', evidence.textContent), { className: 'signal-shared' }));
           tr.dataset.currentSignal = row.source;
           tr.setAttribute('aria-describedby', 'paths-note');
@@ -11348,7 +11435,10 @@
             if (review && row.source && row.scope === 'ha') tr.dataset.reviewScanner = '';
             if (group && row.source && row.scope === 'ha') tr.dataset.scannerGroup = '';
             if (scannerTx(row)) tr.dataset.scannerTx = '';
-            if (scannerSignal(row)) tr.dataset.scannerSignal = '';
+            if (scannerSignal(row)) {
+              tr.dataset.scannerSignal = '';
+              pathLevels.set(tr, { dbm: [row.selected_dbm] });
+            }
             if (scannerSlots(row)) tr.dataset.scannerSlots = row.free_slots ? 'free' : 'full';
             const type = bleTypes.get(row.scanner_type);
             if (row.scanner_type === 'remote') evidence.textContent = type;
@@ -11369,6 +11459,9 @@
             appendControllerReport(evidence, this.#fmt, row, controller);
           } else if (['zigbee', 'matter_thread', 'matter_wifi', 'matter_ethernet'].includes(row.family)) {
             const readings = meshMeasurements(this.#fmt, row);
+            if (row.scope === 'ha_mesh' && readings.some(item => item.term === 'signal')) {
+              pathLevels.set(tr, { dbm: [...row.rssi_dbm] });
+            }
             if (readings.length) {
               const list = element('ul', '');
               list.className = 'mesh-readings';

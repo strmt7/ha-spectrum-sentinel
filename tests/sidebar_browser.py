@@ -1700,6 +1700,72 @@ def check_receiver_warning(post, width):
     print(f"PASS: keyboard receiver warnings at {width} CSS pixels")
 
 
+def check_signal_filter(post, width, capture=None):
+    """Use a limit, replace just its number and clear the search by keyboard."""
+    post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[0], root = loadFixture('many-sensors', true).shadowRoot;
+root.getElementById('tab-sources').click();
+requestAnimationFrame(() => {
+  root.getElementById('path-tips-toggle').focus();
+  done(true);
+});
+""",
+            "args": [],
+        },
+    )
+    press_key(post, "\ue007")  # Enter
+    press_key(post, "\ue004")  # Tab
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById(id);
+get('coverage-title').scrollIntoView({block:'start', behavior:'instant'});
+window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
+const samples = [...get('path-tips').querySelectorAll('button')];
+return get('path-tips-toggle').getAttribute('aria-expanded') === 'true' &&
+  samples.length === 2 && root.activeElement === samples[0] &&
+  [get('path-tips-toggle'), ...samples].every(el => el.offsetHeight >= 44 &&
+    el.scrollWidth <= el.clientWidth + 1) &&
+  get('path-tools').scrollWidth <= get('path-tools').clientWidth + 1;
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            f"Report search examples did not fit or receive focus at {width}"
+        )
+    if capture:
+        capture()
+    press_key(post, "\ue007")
+    for keys, query, expected in (
+        ("", "< -70 dBm", 4),
+        ("-90", "< -90 dBm", 2),
+        ("\ue00c", "", 8),
+    ):
+        for key in keys:
+            press_key(post, key)
+        if not post(
+            "/execute/sync",
+            {
+                "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById(id), field = get('path-filter');
+return root.activeElement === field && field.value === arguments[0] &&
+  !field.hasAttribute('aria-invalid') && get('path-tips').hidden &&
+  get('path-tips-toggle').getAttribute('aria-expanded') === 'false' &&
+  root.querySelectorAll('#coverage-rows tr:not([hidden])').length === arguments[1];
+""",
+                "args": [query, expected],
+            },
+        ):
+            raise AssertionError(f"Unexpected results for {query!r} at {width}")
+
+
 def check_path_filter(post, width, capture=None, capture_restore=None):
     """Type into the real field and follow an Overview link outside the results."""
     post(
@@ -5309,6 +5375,7 @@ def exercise(root, session, output):
             check_sensor_times(post, width)
             check_sensor_units(post, width)
             check_selected_sensors(post, width)
+            check_signal_filter(post, width)
             check_sensor_reload(post, width)
             check_sensor_gaps(post, width)
             check_reconnect(post, width)
@@ -7130,6 +7197,14 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         ),
         lambda: save_capture(
             output / "sensor-setup-phone.png", screenshot(root, session, 320, 1080)
+        ),
+    )
+    check_signal_filter(
+        post,
+        320,
+        lambda: save_capture(
+            output / "report-search-tips-phone.png",
+            screenshot(root, session, 320, 1080),
         ),
     )
     check_sensor_reload(

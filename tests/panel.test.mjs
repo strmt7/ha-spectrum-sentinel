@@ -1843,6 +1843,109 @@ test('sensor value searches distinguish dB from dBm and exclude prior values and
   assert.deepEqual(results('-30 dB'), []);
 });
 
+test('signal comparisons use current report values, separate units and respect range endpoints', async t => {
+  const timers = controlTimers(t);
+  const relay = { id: 'garden', medium: 'sub-ghz', state: 'fresh', measured_at: empty.at - 4,
+    metrics: { rssi_dbm: -92, noise_dbm: -105, snr_db: 11 } };
+  const radio = { kind: 'radio_metrics', scope: 'relay', source: relay.id, medium: relay.medium,
+    state: 'reported', basis: 'sample', at: relay.measured_at };
+  const scanner = { kind: 'ble_scanner', scope: 'ha', source: 'BLE scanner 1', state: 'reported',
+    selected_age_s: 2, selected_dbm: -55.25, cached_tx_dbm: -102 };
+  const mesh = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'zigbee', state: 'reported', rssi_dbm: [-90, -50] };
+  let paths = pathView(signalPair(1, -60, -107), dbReport(2, 10, 0), dbReport(3, 0, 10),
+    { ...sensorGap(4, 'stale'), signal_dbm: -101 }, scanner, radio, mesh,
+    { ...mesh, family: 'matter_wifi', rssi_dbm: [-40, -110] });
+  const { root, requests } = mount(t, () => ({ ...empty, receiver_paths: paths, radio_sources: [relay] }), {}, false, 'sources');
+  await tick();
+  const get = id => root.getElementById(id);
+  const field = get('path-filter');
+  const visible = () => [...root.querySelectorAll('#coverage-rows tr:not([hidden])')]
+    .map(row => row.dataset.currentSignal ?? row.dataset.pathKind);
+  const results = term => {
+    field.value = term;
+    field.dispatchEvent(new dom.window.Event('input'));
+    assert.ok(!field.hasAttribute('aria-invalid'), term);
+    return visible();
+  };
+  assert.deepEqual(results('< -100 dBm'), []);  // previous, stale, TX, noise and malformed range
+  assert.deepEqual(results('<=−90dBm'), ['radio_metrics', 'mesh_cache']);
+  assert.match(get('paths-note').textContent, /either end/);
+  assert.deepEqual(results('= -70 dBm'), []);  // inside the range, no reported value
+  assert.deepEqual(results('≥ -50 dBm'), ['mesh_cache']);
+  assert.deepEqual(results('HA signal 1 < -60 dBm'), []);
+  assert.deepEqual(results('≤ -60 dBm HA signal 1'), ['HA signal 1']);
+  assert.match(get('paths-note').textContent, /transmit power/);
+  assert.deepEqual(results('Bluetooth < -55.2 dBm'), ['ble_scanner']);
+  assert.doesNotMatch(get('paths-note').textContent, /Some sensors/);
+  assert.match(get('coverage-rows').querySelector('[data-scanner-signal]').textContent, /-55\.25/);
+  assert.deepEqual(results('scanner 1 = -55,25 DBM'), ['ble_scanner']);
+  assert.deepEqual(results('scanner 1 > -55.25 dBm'), []);
+  assert.deepEqual(results('>= +10 dB'), ['HA signal 2', 'radio_metrics']);
+  assert.deepEqual(results('= 0 dB'), ['HA signal 3']);
+  assert.deepEqual(results('>10dB'), ['radio_metrics']);
+  assert.equal(requests.length, 1);
+  paths = pathView({ ...radio, at: radio.at - 1 }, { ...scanner, state: 'partial' },
+    { ...mesh, family: 'matter_wifi' }, dbReport(2, 11));
+  await timers.advance(1);
+  assert.deepEqual(visible(), ['HA signal 2']);
+  assert.deepEqual(results('< 0 dBm'), ['mesh_cache']);
+  assert.deepEqual(results('> -90 dBm'), ['mesh_cache']);
+});
+
+test('report search tips help correct invalid limits and close without losing the query', async t => {
+  const timers = controlTimers(t);
+  const paths = pathView(signalPair(1, -73, -60), dbReport(2, 12, 0));
+  const { root, requests, setViewer } = mount(t, () => ({ ...empty, receiver_paths: paths }), {}, false, 'sources');
+  await tick();
+  const get = id => root.getElementById(id);
+  const field = get('path-filter'), toggle = get('path-tips-toggle'), tips = get('path-tips');
+  const [below, above] = tips.querySelectorAll('button');
+  const escape = control => control.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.ok(tips.hidden);
+  for (const invalid of ['<', '> -70', '>=0dBW', '=1e309 dB', '!= 0 dB', '< 0 dBm > -50 dBm', 'HA signal 1 < 10 dB?']) {
+    field.value = invalid;
+    field.dispatchEvent(new dom.window.Event('input'));
+    assert.equal(field.getAttribute('aria-invalid'), 'true', invalid);
+    assert.match(get('path-count').textContent, /one comparison with a unit/);
+    assert.ok(get('paths-table').hidden);
+  }
+  toggle.click();
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  below.focus();
+  escape(below);
+  assert.equal(root.activeElement, toggle);
+  assert.equal(field.value, 'HA signal 1 < 10 dB?');
+  for (const [sample, number, match] of [[below, '-70', 'HA signal 1'], [above, '10', 'HA signal 2']]) {
+    toggle.click();
+    sample.click();
+    assert.equal(root.activeElement, field);
+    assert.equal(field.value.slice(field.selectionStart, field.selectionEnd), number);
+    assert.equal(field.value, sample.value);
+    assert.ok(!field.hasAttribute('aria-invalid') && tips.hidden);
+    assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+    assert.equal(get('path-count').textContent, '1 of 2 reports');
+    assert.equal(get('coverage-rows').querySelector('tr:not([hidden])').dataset.currentSignal, match);
+  }
+  assert.equal(requests.length, 1);
+  toggle.click();
+  above.focus();
+  await timers.advance(1);
+  assert.equal(root.activeElement, above);
+  assert.ok(!tips.hidden);
+  get('tab-overview').click();
+  assert.ok(tips.hidden);
+  get('sensor-readings').querySelector('[data-sensor="HA signal 1"]').click();
+  assert.ok(!get('path-restore').hidden);
+  get('path-restore').click();
+  assert.equal(field.value, above.value);
+  assert.equal(get('path-count').textContent, '1 of 2 reports');
+  escape(field);
+  assert.equal(field.value, '');
+  toggle.click();
+  setViewer({ id: 'guest', is_admin: false });
+  assert.ok(tips.hidden && get('path-tools').hidden);
+});
+
 test('relative sensors reject mixed fields, unsafe values and ambiguous aliases', async t => {
   const rows = [dbReport(1, 20, -40), signalPair(1, -30, -40),
     { ...dbReport(2, 0), signal_dbm: -70 }, { ...signalPair(3, -50, -60), signal_db: -50 },

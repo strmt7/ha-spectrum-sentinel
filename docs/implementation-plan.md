@@ -2001,6 +2001,18 @@ locally. Its placement follows the [Carbon table guidance](https://www.carbondes
 The [result count](https://www.w3.org/WAI/WCAG22/Techniques/aria/ARIA22.html)
 announces changes without moving focus. Hosted keyboard checks cover typing,
 arrow keys, Escape and an Overview shortcut to a hidden row at 320 and 1360 CSS pixels.
+
+[WiFi Explorer](https://www.intuitibits.com/2018/04/08/filtering-results-wifi-explorer/)
+supports signal limits. [Grafana](https://grafana.com/docs/learning-paths/data-transformation/filter-by-value/)
+applies comparisons to a selected field. Receiver reports accept one limit
+with an explicit unit because [one provider can publish both units](evidence/device-compatibility/signal-units.md).
+The comparison uses validated values belonging to the displayed report.
+Panel tests cover range endpoints, stale and mixed-unit reports, scanner
+transmit power, noise and mismatched radio samples. Incomplete limits get
+[an error on the field](https://www.w3.org/WAI/WCAG22/Techniques/aria/ARIA21.html)
+and a correction in the live result count. The hosted keyboard exercise
+opens **Tips**, edits a limit and clears it on phone and desktop.
+
 A search starting with `scanner 1` matches the whole Bluetooth scanner
 number. The panel test excludes a similarly named relay from the count
 and keeps the next-group hint. The 320-pixel keyboard exercise starts with scanners 17 and 18,
