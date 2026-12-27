@@ -2246,6 +2246,7 @@
       #wifi-limit-rows button { display: flex; flex-wrap: wrap; justify-content: space-between; row-gap: 2px; }
       #wifi-limit-rows span { color: var(--muted); font-weight: 450; font-variant-numeric: tabular-nums; }
       #wifi-limits .overview-pages { margin-top: 0; }
+      #wifi-limits > summary, #wifi-counts > summary { font-size: var(--note); font-weight: 600; text-wrap: balance; }
       @container wifi-counts (max-width: 20rem) {
         #wifi-count-rows .wifi-divider { display: none; }
         #wifi-count-rows .wifi-divider + bdi {
@@ -2811,10 +2812,10 @@
                 <a class="wifi-settings" id="overview-wifi-settings" href="/config/integrations/integration/spectrum_observatory" hidden>Open Spectrum Observatory settings</a>
                 <details id="wifi-counts" hidden>
                   <summary id="wifi-count-title"></summary>
-                  <p>If two sources see the same access point, both results count.</p>
+                  <p>If two interfaces see the same access point, both results count.</p>
                   <strong id="wifi-count-host" hidden></strong>
                   <div class="wifi-page-tools" hidden>
-                    <div class="overview-pages" id="overview-count-pages" role="group" aria-label="Saved Wi-Fi results by source" hidden></div>
+                    <div class="overview-pages" id="overview-count-pages" role="group" aria-label="Saved Wi-Fi results by interface" hidden></div>
                     <button id="wifi-count-all" type="button" aria-controls="wifi-count-rows" aria-expanded="false" hidden></button>
                   </div>
                   <div id="wifi-count-rows"></div>
@@ -7856,7 +7857,7 @@
         row.querySelector('summary').focus({ preventScroll: true });
         row.scrollIntoView?.({ block: 'center' });
       });
-      this.#compareCounts = this.#bindWifiComparison('count', 'Wi-Fi sources', (button, item) =>
+      this.#compareCounts = this.#bindWifiComparison('count', 'Wi-Fi interfaces', (button, item) =>
         this.#countButton(button, item));
       this.#showWifiLimits = this.#bindWifiLimits();
       this.#compareSurveys = this.#bindWifiComparison('survey', 'Wi-Fi readings', (button, item) =>
@@ -9157,7 +9158,7 @@
         ? rows[0].sourceId : '';
       this.#text('wifi-count-host', host);
       this.$('wifi-count-host').hidden = !host;
-      this.#text('wifi-count-title', rows.length > 1 ? 'Compare ' + this.#fmt.num(rows.length) + ' sources' : '');
+      this.#text('wifi-count-title', rows.length > 1 ? 'Compare ' + this.#fmt.num(rows.length) + ' interfaces' : '');
       this.#compareCounts(rows);
     }
 

@@ -1665,6 +1665,15 @@ See `wifi-limit-pages-phone.png` and `wifi-limit-pages-desktop.png` in
 the hosted captures. In UX-1 ask someone to find which host reported
 four of six interfaces and return from its first interface.
 
+The [first capture](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52138697467)
+called both the nine hosts and their 36 interfaces “sources”. Use
+[distinct labels](https://www.w3.org/WAI/WCAG22/Understanding/headings-and-labels.html)
+in the two controls and their accessible names. At 320 CSS pixels and
+125% text, keep each example heading on one line at the roster text
+size, with a [44-pixel target](https://www.w3.org/WAI/WCAG22/Understanding/target-size-enhanced.html).
+The fixture now marks the change from one source to nine so its chart
+doesn’t suggest that the original source saw a spike.
+
 Expanding a saved Wi-Fi channel leaves the inspector selection and search
 alone. Unchanged rows survive refreshes. Changes to values, access or
 number formatting invalidate the rendered data. The [browser checks](../tests/sidebar_browser.py)
@@ -2710,7 +2719,7 @@ self-contained synthetic exercises and tests navigation in hosted Chrome.
 to the reported bands or failed entry where relevant. The hosted check
 also exercises Tab and Enter in each file. [Multi-adapter navigation](evidence/ux-1/README.md#multiple-wi-fi-adapters)
 keeps the Wi-Fi chart and its shortcut on the same reporting interface.
-**Compare sources** on Overview splits the total into saved Wi-Fi results
+The interface comparison on Overview splits the total into saved Wi-Fi results
 per interface. Two adapters can see the same access point. A single access
 point can also [advertise several network names](https://documentation.meraki.com/Wireless/Design_and_Configure/Architecture_and_Best_Practices/Calculating_Cisco_Meraki_BSSID_MAC_Addresses).
 Each row opens that interface's channels. If the channel counts disagree

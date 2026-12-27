@@ -4550,6 +4550,8 @@ test('Wi-Fi results reconcile by adapter and open the exact source even after re
   assert.equal(get('overview-wifi').textContent, '3 saved Wi-Fi results');
   assert.equal(details.hidden, false);
   assert.equal(details.open, false);
+  assert.equal(get('wifi-count-title').textContent, 'Compare 2 interfaces');
+  assert.match(details.querySelector('p').textContent, /two interfaces see the same access point/);
   details.open = true;
   const button = list.lastElementChild;
   assert.match(button.getAttribute('aria-label'), /wifi1, 1 saved Wi-Fi result\./);
@@ -4613,7 +4615,7 @@ for (const kind of ['count', 'survey']) {
     assert.equal(all.getAttribute('aria-controls'), list.id);
     assert.equal(all.getAttribute('aria-expanded'), 'false');
     assert.equal(all.textContent, 'Show all 36');
-    assert.equal(all.getAttribute('aria-label'), kind === 'count' ? 'Show all 36 Wi-Fi sources' : 'Show all 36 Wi-Fi readings');
+    assert.equal(all.getAttribute('aria-label'), kind === 'count' ? 'Show all 36 Wi-Fi interfaces' : 'Show all 36 Wi-Fi readings');
     assert.equal(next.getAttribute('aria-controls'), list.id);
     assert.deepEqual([...range.htmlFor], [back.id, next.id]);
     assert.equal(range.textContent, 'Rows 1–3 of 36');
@@ -4792,6 +4794,8 @@ test('Wi-Fi coverage pages keep all four interfaces together and follow a return
   }
   assert.equal(visited.size, 36);
   assert.equal(next.getAttribute('aria-disabled'), 'true');
+  assert.equal(get('wifi-count-title').textContent, 'Compare 36 interfaces');
+  assert.equal(get('overview-count-next').getAttribute('aria-label'), 'Next Wi-Fi interfaces');
   assert.equal(get('overview-count-range').textContent, 'Rows 1–3 of 36');
   const last = list.lastElementChild;
   last.firstElementChild.click();

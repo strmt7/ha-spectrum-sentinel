@@ -790,6 +790,7 @@ const get = id => root.getElementById(id);
   get('wifi-count-title').click();
   const buttons = [...get('wifi-count-rows').children];
   if (!get('wifi-counts').open || buttons.length !== 2 ||
+      get('wifi-count-title').innerText !== 'Compare 2 interfaces' ||
       !get('signal-detail').textContent.includes('same access point') ||
       get('wifi-count-host').textContent !== 'Home Assistant' ||
       buttons.some((button, i) => button.firstElementChild.textContent !== 'Radio ' + (i + 1)) ||
@@ -5046,6 +5047,17 @@ async function measure() {
           list.children.length !== 4 || controls.length !== 6 ||
           [...list.children].some((button, i) => button.dataset.observer !== 'studio-upstairs:radio-' + (i + 1)))
         issue('wrong page of partial Wi-Fi reports');
+      if (get('wifi-count-title').innerText !== 'Compare 36 interfaces' ||
+          !get('trend-readout').innerText.includes('New Wi-Fi series'))
+        issue('interface count or source change is unclear');
+      for (const summary of [title, get('wifi-count-title')]) {
+        const words = document.createRange();
+        words.selectNodeContents(summary);
+        if (width === 320 && words.getClientRects().length !== 1)
+          issue('split Wi-Fi heading ' + summary.id);
+        if (bounds(summary).height < 44 || size(summary) < size(get('wifi-summary')))
+          issue('small Wi-Fi heading ' + summary.id);
+      }
       if ([title, ...controls].some(el => {
         const b = bounds(el), box = bounds(limits);
         return b.height < 44 || b.width < 44 || b.left < box.left - 1 || b.right > box.right + 1 ||

@@ -237,7 +237,10 @@
           survey:[{frequency_mhz:row.frequency_mhz, busy_pct:host * 4 + i, noise_dbm:-90 - i}],
         })),
       }));
-      data.trends = [...trends.slice(0, -1), {at:now, wifi:hosts.length * count, wifi_omitted:45, ble:14}];
+      // The earlier single-source checks cannot explain the nine-source total.
+      data.trends = [...trends.slice(0, -1), {
+        at:now, wifi:hosts.length * count, wifi_changed:true, wifi_omitted:45, ble:14,
+      }];
     }
     if (mode === 'wifi-counts') {
       const [source] = overview.wifi_sources;

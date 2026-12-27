@@ -11,9 +11,10 @@ Assistant. It can’t tell you how many adapters are plugged in.
 In **Sources**, counts with a chevron open more detail.
 
 - **Wi-Fi** opens the channels for the interface that accounts for
-  the total. If several interfaces contribute, use **Compare sources**
-  to choose one. When the channel counts don’t add up, the total stays
-  plain text.
+  the total. If several interfaces contribute, choose **Compare**
+  followed by the interface count. When the channel counts don’t add
+  up, the total stays plain text. Expand **interfaces not shown** to
+  see which four interfaces each affected source included.
 - **Bluetooth** opens recent activity and scanner details.
 - **Signal sensors** and **Mesh networks** open all reports in that
   group. Missing readings and setup problems appear alongside current
