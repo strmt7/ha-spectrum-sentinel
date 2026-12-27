@@ -861,6 +861,15 @@ Following the [WAI slider example](https://www.w3.org/WAI/ARIA/apg/patterns/slid
 the visible note travels with the slider's spoken value. Screen reader
 and first-use observation remain open.
 
+At 320 CSS pixels and 125% text, the `666d684` capture
+(`activity-interfaces-phone`) ran the two notes together over five lines.
+They now [reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html)
+as separate paragraphs, each marked with its line color and named in
+text. In line with the [Home Assistant writing guide](https://contributors.home-assistant.io/writing/reference/style/),
+zero signal readings now read as “No signal readings” in the note. The
+Bluetooth chart keeps its measured zero. Browser checks cover both
+paragraphs, their order in the slider value and switching back to Wi-Fi.
+
 **18 December 2026 scanner follow-up.** The [hardware compatibility review](evidence/device-compatibility/README.md)
 documents the 512-case synthetic scanner matrix, partial roster recovery
 and independent physical qualification requirements. No extra radio access

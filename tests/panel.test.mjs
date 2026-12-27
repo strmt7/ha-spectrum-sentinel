@@ -3869,6 +3869,29 @@ test('activity line choices rescale uneven counts and keep the selected check, g
   assert.equal(requests.length, 2);
 });
 
+test('activity separates Wi-Fi and Bluetooth notes and explains zero signal readings', async t => {
+  const trends = [1, 2, 7].map((ble, i) => ({
+    at: empty.at - 10 * (2 - i), wifi: 9, wifi_omitted: i + 1, ble, ble_signals: i === 1 ? 1 : 0,
+  }));
+  const { root } = mount(t, () => ({ ...empty, trends }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const slider = get('trend-cursor'), container = get('trend-coverage');
+  for (const [i, expected] of [
+    [2, 'No signal readings for 7 Bluetooth addresses.'],
+    [1, '1 of 2 Bluetooth addresses had a signal reading.'],
+    [0, 'No signal reading for this Bluetooth address.'],
+  ]) {
+    slider.value = String(i);
+    slider.dispatchEvent(new dom.window.Event('input'));
+    assert.equal(container.querySelectorAll('p').length, 2);
+    const wifi = get('trend-wifi-note').textContent, ble = get('trend-ble-note').textContent;
+    assert.equal(wifi, (i + 1) + ' Wi-Fi ' + (i ? 'interfaces' : 'interface') + ' left out.');
+    assert.equal(ble, expected + ' Choose Bluetooth to compare.');
+    assert.ok(slider.getAttribute('aria-valuetext').endsWith(wifi + ' ' + ble));
+  }
+});
+
 test('activity keeps Wi-Fi omissions with the selected check through refresh and line changes', async t => {
   const { advance } = controlTimers(t);
   const trends = [
@@ -3883,23 +3906,23 @@ test('activity keeps Wi-Fi omissions with the selected check through refresh and
   const slider = get('trend-cursor'), note = get('trend-coverage');
   const select = name => get('trend-lines').querySelector('[value="' + name + '"]').click();
   const speech = () => slider.getAttribute('aria-valuetext');
-  assert.equal(note.textContent, 'The Wi-Fi reports left out 2 interfaces.');
+  assert.equal(note.textContent, '2 Wi-Fi interfaces left out.');
   assert.ok(!note.hidden && speech().includes(note.textContent));
   get('trend-previous').click();
   assert.equal(slider.value, '1');
-  assert.match(speech(), /Wi-Fi: 12 \(new series\).*left out 1 interface\..*1 of 3 Bluetooth addresses/);
+  assert.match(speech(), /Wi-Fi: 12 \(new series\).*1 Wi-Fi interface left out\. 1 of 3 Bluetooth addresses/);
   select('ble');
   assert.ok(note.hidden && !note.textContent);
   assert.doesNotMatch(speech(), /Wi-Fi|interface/);
   select('wifi');
-  assert.equal(note.textContent, 'The Wi-Fi reports left out 1 interface.');
+  assert.equal(note.textContent, '1 Wi-Fi interface left out.');
   assert.doesNotMatch(speech(), /Bluetooth/);
   assert.equal(requests.length, 1);
   trends.shift();
   trends.push({ at: empty.at + 10, wifi: 14, ble: null });
   await advance(1);
   assert.equal(slider.value, '0');
-  assert.match(speech(), /left out 1 interface\./);
+  assert.match(speech(), /1 Wi-Fi interface left out\./);
   slider.value = '1';
   slider.dispatchEvent(new dom.window.Event('input'));
   assert.match(speech(), /no reading/);
@@ -3909,7 +3932,7 @@ test('activity keeps Wi-Fi omissions with the selected check through refresh and
   assert.doesNotMatch(speech(), /interface/);
   trends[3] = { ...trends[3], wifi_omitted: 3 };
   await advance(1);
-  assert.match(speech(), /left out 3 interfaces/);
+  assert.match(speech(), /3 Wi-Fi interfaces left out/);
   setViewer({ id: 'guest', is_admin: false });
   assert.equal(note.textContent, '');
   assert.equal(speech(), null);

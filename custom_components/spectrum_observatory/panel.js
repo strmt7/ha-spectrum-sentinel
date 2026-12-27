@@ -1468,6 +1468,10 @@
       #rf-unit, #context-review .chart-module figcaption > :last-child { margin-inline-start: auto; }
       .chart-legend { justify-content: flex-start; padding: 0 3px 5px; }
       #trend-body { container: activity / inline-size; margin-top: 12px; padding: 0; border: 0; background: transparent; }
+      #trend-coverage { display: grid; gap: 6px 20px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); align-items: start; }
+      #trend-coverage p { padding-inline-start: 10px; border-inline-start: 2px solid var(--wave); }
+      #trend-coverage p:empty { display: none; }
+      #trend-coverage #trend-ble-note { border-color: var(--ble); }
       #trend-body figcaption { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px; align-items: start; padding: 12px 0; border-top: 1px solid var(--line); }
       .trend-series { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
       .trend-series strong { font-size: max(1.75rem, var(--heading)); line-height: 1.2; letter-spacing: -.025em; color: var(--wave); }
@@ -2741,7 +2745,7 @@
                 <button id="trend-previous" class="previous-change" type="button" aria-label="Previous change in Wi-Fi sources" hidden disabled>Previous change</button>
                 <button id="trend-latest" type="button" disabled>Show latest</button>
               </div>
-              <p id="trend-coverage" class="muted section-note" hidden></p>
+              <div id="trend-coverage" class="muted section-note" hidden><p id="trend-wifi-note"></p><p id="trend-ble-note"></p></div>
             </figure>
             <figure id="sensor-preview" class="channel-plot" aria-labelledby="sensor-title" hidden>
               <figcaption>
@@ -6950,16 +6954,23 @@
   // One local report and up to eight relays, each listing four interfaces.
   const maxWifiOmissions = 9 * (0x7fffffff - 4);
 
-  function activityContext(row, series, canChoose, count) {
+  function wifiActivityNote(row, series, count) {
+    if (!series.includes(wifiActivity) || !Number.isSafeInteger(row.wifi) || row.wifi < 1 ||
+        !boundedInt(row.wifi_omitted, 1, maxWifiOmissions)) return '';
+    return `${count(row.wifi_omitted)} Wi-Fi ${row.wifi_omitted === 1 ? 'interface' : 'interfaces'} left out.`;
+  }
+
+  function bluetoothActivityNote(row, series, canChoose, count) {
+    if (!series.includes(bleActivity)) return '';
     const notes = [];
-    if (series.includes(wifiActivity) && Number.isSafeInteger(row?.wifi) && row.wifi > 0 &&
-        boundedInt(row.wifi_omitted, 1, maxWifiOmissions)) {
-      notes.push(`The Wi-Fi reports left out ${count(row.wifi_omitted)} ${row.wifi_omitted === 1 ? 'interface' : 'interfaces'}.`);
-    }
-    if (!series.includes(bleActivity)) return notes.join(' ');
     if (partialCoverage(row) && !series.includes(signalActivity)) {
-      notes.push(row.ble === 1 ? 'The Bluetooth address had no signal reading.' :
-        `Signal strength was available for ${count(row.ble_signals)} of ${count(row.ble)} Bluetooth addresses.`);
+      if (row.ble_signals === 0) {
+        notes.push(row.ble === 1 ? 'No signal reading for this Bluetooth address.' :
+          `No signal readings for ${count(row.ble)} Bluetooth addresses.`);
+      } else {
+        const readings = row.ble_signals === 1 ? 'a signal reading' : 'signal readings';
+        notes.push(`${count(row.ble_signals)} of ${count(row.ble)} Bluetooth addresses had ${readings}.`);
+      }
       if (canChoose) notes.push('Choose Bluetooth to compare.');
     } else if (series.length === 1 && validCoverage(row) && row.ble > 0) {
       notes.push('Every address had a signal reading.');
@@ -7950,10 +7961,12 @@
             value.textContent = visible ? count(row[key]) : '';
             value.toggleAttribute('data-missing', !Number.isFinite(row?.[key]));
           }
-          const context = activityContext(row, series, !this.$('trend-lines').hidden, count);
-          this.#text('trend-coverage', context);
-          this.$('trend-coverage').hidden = !context;
-          return context;
+          const wifi = wifiActivityNote(row, series, count);
+          const bluetooth = bluetoothActivityNote(row, series, !this.$('trend-lines').hidden, count);
+          this.#text('trend-wifi-note', wifi);
+          this.#text('trend-ble-note', bluetooth);
+          this.$('trend-coverage').hidden = !wifi && !bluetooth;
+          return [wifi, bluetooth].filter(Boolean).join(' ');
         },
       });
       this.#signals = new HistoryPlot({

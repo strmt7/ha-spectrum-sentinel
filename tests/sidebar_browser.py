@@ -824,12 +824,12 @@ const root = loadFixture('partial-cache', false).shadowRoot;
   const context = root.querySelector('#trend-coverage');
   previous.click();
   if (root.activeElement !== root.querySelector('#trend-cursor') || root.activeElement.value !== '70' ||
-      context.hidden || !context.textContent.includes('left out 1 interface.') ||
+      context.hidden || !context.textContent.includes('1 Wi-Fi interface left out.') ||
       !root.activeElement.getAttribute('aria-valuetext').includes(context.textContent) ||
       !root.querySelector('#trend-readout').textContent.includes('New Wi-Fi series'))
     return next('Wrong Wi-Fi change selected');
   root.querySelector('#trend-latest').click();
-  if (context.hidden || !context.textContent.includes('left out 2 interfaces.'))
+  if (context.hidden || !context.textContent.includes('2 Wi-Fi interfaces left out.'))
     return next('Previous omissions followed the slider back to the latest report');
   const legible = row => {
     const label = row.querySelector('span').firstChild;
@@ -1603,13 +1603,19 @@ const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
 const get = id => root.getElementById(id);
 const slider = get('trend-cursor'), note = get('trend-coverage');
 const mode = arguments[0];
+const wifi = get('trend-wifi-note'), ble = get('trend-ble-note');
+const w = wifi.getBoundingClientRect(), b = ble.getBoundingClientRect();
+const spoken = [wifi.textContent, ble.textContent].filter(Boolean).join(' ');
+const columns = note.clientWidth >= 36 * parseFloat(getComputedStyle(document.documentElement).fontSize) + 20;
 get('trend-title').scrollIntoView({block:'start', behavior:'instant'});
 window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
 return root.activeElement.value === mode && slider.value === '0' && !note.hidden &&
-  note.textContent.includes('left out 2 interfaces.') &&
-  note.textContent.includes('Bluetooth') === (mode === 'both') &&
-  slider.getAttribute('aria-valuetext').includes(note.textContent) &&
-  note.clientWidth && note.scrollWidth <= note.clientWidth + 1 &&
+  wifi.textContent === '2 Wi-Fi interfaces left out.' && w.height > 0 &&
+  (mode === 'both' ? ble.textContent.includes('No signal readings for 7 Bluetooth addresses.') &&
+    b.height > 0 && (columns ? w.right < b.left && Math.abs(w.top - b.top) < 1 :
+      w.bottom < b.top && Math.abs(w.left - b.left) < 1) : !ble.textContent && !b.height) &&
+  slider.getAttribute('aria-valuetext').endsWith(spoken) &&
+  [note, wifi, ble].every(el => el.scrollWidth <= el.clientWidth + 1) &&
   document.documentElement.scrollWidth <= innerWidth + 1;
 """,
                         "args": [mode],
@@ -6137,7 +6143,15 @@ def exercise(root, session, output):
             check_wifi_focus(post, width)
             check_activity_cursor(post, width)
             check_activity_lines(post, width)
-            check_activity_lines(post, width, coverage=True)
+            check_activity_lines(
+                post,
+                width,
+                lambda label: save_capture(
+                    output / f"{label}-desktop.png",
+                    screenshot(root, session, 1360, 1050),
+                ),
+                coverage=True,
+            )
         result = post(
             "/execute/async",
             {"script": CHECK, "args": [mode, dark, page, width, height, width < 700]},
