@@ -66,6 +66,38 @@ class ReceiverPathTests(unittest.TestCase):
         self.assertNotIn("signal_dbm", stale)
         self.assertNotIn("private-fixture", json.dumps(paths))
 
+    def test_signal_issue_codes_are_only_projected_for_known_outages(self):
+        paths = result(
+            ha_signals=[
+                {
+                    "source": f"HA signal {i}",
+                    "state": state,
+                    "reported_at": NOW,
+                    "reading_issue": code,
+                    "signal_dbm": -42,
+                }
+                for i, (state, code) in enumerate(
+                    [
+                        ("reported", "invalid"),
+                        ("stale", "unknown"),
+                        ("unavailable", "private-fixture"),
+                        ("unavailable", ["invalid"]),
+                        ("unavailable", "unknown"),
+                        ("unavailable", "unavailable"),
+                        ("unavailable", "invalid"),
+                    ],
+                    1,
+                )
+            ]
+        )
+        rows = [r for r in paths["rows"] if r["kind"] == "ha_signal"]
+        self.assertEqual(
+            [r.get("reading_issue") for r in rows],
+            [None] * 4 + ["unknown", "unavailable", "invalid"],
+        )
+        self.assertNotIn("private-fixture", json.dumps(paths))
+        self.assertFalse(any("signal_dbm" in r for r in rows[1:]))
+
     def test_mesh_routes_are_cache_checks_outside_rf_and_private_by_projection(self):
         diagnostic = {
             "family": "matter_thread",

@@ -229,6 +229,9 @@
     ['rf_survey', 'Open Surveys to see gaps in the recording or sweep.'],
   ]);
   function pathGuide(fmt, row, controller) {
+    if (row.kind === 'ha_signal' && row.scope === 'ha_entity' && row.state === 'disabled') {
+      return 'Check “Signal strength from Home Assistant sensors” in the integration options.';
+    }
     if (row.state === 'disabled') return 'Open the integration options to review this setting.';
     if (row.state === 'missing') return 'Check that the receiver and its collector are running.';
     if (row.kind === 'mesh_cache' && row.state === 'stale' && row.at == null) return 'Checks paused. Wait for the next local cache check.';
@@ -1972,7 +1975,7 @@
       #coverage-rows .radio-facts { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin-top: .3rem;
         font-weight: 400; font-variant-numeric: tabular-nums; }
       #coverage-rows .radio-facts span { max-width: 100%; }
-      #ble-tx-link, #ble-group-link, #ble-reported-link, #ble-slots-link, #ble-count-link, #ble-activity-link, #wifi-cache-link, #wifi-tx-link, #wifi-airtime-link, #wifi-radio-link, #wifi-queue-link, #wifi-detail-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
+      #sensor-gap-link, #ble-tx-link, #ble-group-link, #ble-reported-link, #ble-slots-link, #ble-count-link, #ble-activity-link, #wifi-cache-link, #wifi-tx-link, #wifi-airtime-link, #wifi-radio-link, #wifi-queue-link, #wifi-detail-link, #wifi-stale-link, #mesh-limit-link, #mesh-unavailable-link, #mesh-entry-link, #mesh-history-link { display: block; max-width: 100%; text-align: start; color: var(--wave); border: 0; padding: 0; text-decoration: underline; text-underline-offset: 3px; }
       #ble-reporting { margin: 14px 0 4px; font-size: var(--body); font-weight: 600; }
       #ble-reported-link[data-coverage], #ble-slots-link[data-coverage] {
         display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
@@ -2233,6 +2236,20 @@
         #coverage-rows :is(td:first-child, td.mesh-evidence)::before { position: static; display: inline-block; min-width: var(--label-width); }
         #coverage-rows td .muted { font-weight: 400; }
         #coverage-rows .path-guide { margin-top: .2rem; }
+        #coverage-rows [data-signal-gap] {
+          display: grid; grid-template-columns: minmax(0, 1fr) fit-content(52%);
+          align-items: baseline; gap: .25rem .4rem; padding-inline: .3rem;
+        }
+        #coverage-rows [data-signal-gap] td { min-height: 0; padding: 0; }
+        #coverage-rows [data-signal-gap] td::before { content: none; }
+        #coverage-rows [data-signal-gap] td:first-child .muted {
+          position: absolute; inset: 0 auto auto 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+        }
+        #coverage-rows [data-signal-gap] td[headers="path-evidence"] {
+          color: var(--muted); font-size: var(--note); text-align: end;
+        }
+        #coverage-rows [data-signal-gap] :is(td[headers="path-state"],td[headers="path-time"]) { grid-column: 1 / -1; }
+        #coverage-rows [data-signal-gap] td[headers="path-time"] { color: var(--muted); font-size: var(--note); }
         #coverage-rows [data-current-signal] .sensor-at,
         #coverage-rows [data-current-signal] .sensor-back { margin-inline-start: calc(-1 * var(--label-width)); }
         #coverage-rows [data-current-signal] .sensor-at { font-size: var(--note); }
@@ -2485,7 +2502,12 @@
             <h2 id="roster-title">Sources</h2>
             <dl class="roster">
               <div id="overview-radio-row" hidden><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>External radios</dt><dd id="overview-radio"></dd></div>
-              <div id="overview-sensor-row" hidden><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20v-3m5 3v-8m5 8V8m5 12V3"/></svg>Signal sensors</dt><dd id="overview-sensors"></dd></div>
+              <div id="overview-sensor-row" hidden><dt id="overview-sensor-label"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20v-3m5 3v-8m5 8V8m5 12V3"/></svg>Signal sensors</dt>
+                <dd><span id="overview-sensors" role="status" aria-labelledby="overview-sensor-label" aria-atomic="true"></span>
+                  <div id="sensor-limit" hidden></div>
+                  <button type="button" id="sensor-gap-link" hidden>Check missing readings</button>
+                </dd>
+              </div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1"/></svg>Wi-Fi</dt><dd><span id="overview-wifi">Waiting for an update</span>
                 <div id="overview-wifi-limit" hidden></div>
                 <a class="wifi-settings" id="overview-wifi-settings" href="/config/integrations/integration/spectrum_observatory" hidden>Open Spectrum Observatory settings</a>
@@ -3151,10 +3173,24 @@
     return item;
   }
   const signalAlias = value => typeof value === 'string' && /^HA signal [1-9][0-9]*$/.test(value);
+  const MAX_SIGNAL_SENSORS = 8;
   const signalLevel = value => Number.isFinite(value) && value >= -200 && value <= 100;
-  const currentSignal = row => row?.kind === 'ha_signal' && row.scope === 'ha_entity' &&
-    row.state === 'reported' && row.basis === 'ha_report' && Number.isFinite(row.at) &&
-    signalAlias(row.source) && signalLevel(row.signal_dbm);
+  const trackedSensor = row => row?.kind === 'ha_signal' && row.scope === 'ha_entity' && signalAlias(row.source);
+  const sensorReport = row => trackedSensor(row) && row.basis === 'ha_report' && Number.isFinite(row.at) && row.at > 0;
+  const currentSignal = row => sensorReport(row) && row.state === 'reported' && signalLevel(row.signal_dbm);
+  const signalGap = row => sensorReport(row) && (row.state === 'stale' || row.state === 'unavailable');
+  const sensorIssues = new Map([
+    ['unknown', { status: 'Value unknown', guide: 'Home Assistant has no value for this sensor. Check its next update.' }],
+    ['unavailable', { status: 'Sensor unavailable', guide: 'Home Assistant marked this sensor unavailable. Check its integration.' }],
+    ['invalid', { status: 'Invalid reading', guide: 'Expected a number from −200 to 100 dBm.' }],
+  ]);
+  function sensorGapDetail(row) {
+    if (!signalGap(row)) return;
+    if (row.state === 'stale') return { status: 'Stale', guide: 'No recent update. Some sensors report only when the value changes.' };
+    return sensorIssues.get(row.reading_issue) ?? {
+      status: 'Reading unavailable', guide: 'Check the sensor’s latest state in Home Assistant.',
+    };
+  }
   const sensorValue = (fmt, value) => fmt.metricNumber(value === 0 ? 0 : value) + ' dBm';
   const noComparison = 'No comparison';
 
@@ -5489,9 +5525,9 @@
     // An ambiguous alias cannot identify a bar or its report, even across a refresh.
     const counts = new Map();
     for (const row of rows) {
-      if (currentSignal(row)) counts.set(row.source, (counts.get(row.source) ?? 0) + 1);
+      if (trackedSensor(row)) counts.set(row.source, (counts.get(row.source) ?? 0) + 1);
     }
-    return rows.map(row => currentSignal(row) && counts.get(row.source) > 1 ? { ...row, signal_dbm: null } : row);
+    return rows.map(row => trackedSensor(row) && counts.get(row.source) > 1 ? { ...row, source: null, signal_dbm: null } : row);
   }
 
   // A measurement can come from a different adapter than the channel chart.
@@ -5534,11 +5570,16 @@
     const receivers = data.receivers ?? data.power_sources;
     const power = preferredPower(receivers);
     const hasPower = Boolean(power);
-    const signals = (paths ?? []).filter(currentSignal);
-    const sensors = signals.slice(0, 8);
+    const sensors = [];
+    let signalGaps = 0;
     // Both views use the exact same pairs from this snapshot, including after a locale change.
     const comparisons = new Map();
-    for (const row of signals) {
+    for (const row of paths ?? []) {
+      if (!currentSignal(row)) {
+        if (signalGap(row)) signalGaps++;
+        continue;
+      }
+      if (sensors.length < MAX_SIGNAL_SENSORS) sensors.push(row);
       const pair = sensorComparison(fmt, row, data.at);
       if (pair) comparisons.set(row, pair);
     }
@@ -5560,7 +5601,7 @@
     const queueOnly = !hasBands && !radioDetails && !antennaOnly && inventory.queues.length > 0;
     const hasInventory = hasBands || radioDetails || antennaOnly || queueOnly;
     const scanners = scannerSummary(fmt, data.ble, paths);
-    return { wifi, paths, localWifi: localWifiState(paths), reports, radio, mesh, setup, wifiCount, contributions, bleCount, scanners, hasPower, receivers, sensors, comparisons, measurements, observers, surveySource, linkSignal, station, inventory, hasInventory, radioDetails, antennaOnly, queueOnly };
+    return { wifi, paths, localWifi: localWifiState(paths), reports, radio, mesh, setup, wifiCount, contributions, bleCount, scanners, hasPower, receivers, sensors, signalGaps, comparisons, measurements, observers, surveySource, linkSignal, station, inventory, hasInventory, radioDetails, antennaOnly, queueOnly };
   }
 
   function activityMessage(online, model, ble, cache) {
@@ -7106,6 +7147,7 @@
         ['ble-active', 'scanner-active'], ['ble-passive', 'scanner-passive'], ['ble-activity-link', 'scanner-stopped'],
         ['mesh-history-link', 'mesh-cursor'], ['mesh-entry-link', 'mesh-entry'],
         ['mesh-unavailable-link', 'mesh-unavailable'], ['mesh-limit-link', 'mesh-limit'],
+        ['sensor-gap-link', 'sensor-gap'],
         ['wifi-detail-link', 'wifi-link-detail'],
       ]) {
         this.$(id).addEventListener('click', ({ currentTarget }) => {
@@ -8467,13 +8509,14 @@
       if (id === 'radio-table') this.#rememberRadioOrigin(origin.id);
       const mesh = ['mesh-report', 'mesh-setup', 'mesh-limit', 'mesh-unavailable', 'mesh-entry'].includes(id);
       const scanner = ['scanner-signal', 'scanner-stopped', 'scanner-active', 'scanner-passive', 'scanner-activity', 'scanner-slots', 'scanner-group', 'scanner-tx'].includes(id);
-      const target = this.$(id === 'wifi-link-detail' ? 'wifi-link-table' : mesh || scanner ? 'paths-table' : id);
+      const target = this.$(id === 'wifi-link-detail' ? 'wifi-link-table' : mesh || scanner || id === 'sensor-gap' ? 'paths-table' : id);
       if (target.id === 'paths-table') {
         this.#closeScannerReview();
         this.#clearSignalRow();
       }
       if (!signalRow && id !== 'radio-table') this.#sourceNav.remember(target, origin);
       const row = signalRow ?? (id === 'radio-table' ? target.querySelector('[data-current-radio]')
+        : id === 'sensor-gap' ? preferredReport(target, '[data-signal-gap]')
         : id === 'scanner-signal' ? target.querySelector('[data-scanner-signal]')
         : id === 'scanner-active' ? preferredReport(target, '[data-scan-mode="active"]')
         : id === 'scanner-passive' ? preferredReport(target, '[data-scan-mode="passive"]')
@@ -8661,6 +8704,7 @@
         : mesh.length ? ['View diagnostics', 'mesh-report']
         : setup.length ? ['Check setup', 'mesh-setup']
         : model.scanners.noneScanning ? ['View Bluetooth', 'ble-title']
+        : model.signalGaps ? ['Check signal sensors', 'sensor-gap']
         : model.queueOnly ? ['View adapter queues', 'wifi-adapter-queue-title']
         : model.radioDetails ? ['View Wi-Fi radios', 'wifi-hardware-title']
         : model.antennaOnly ? ['View antennas', 'wifi-hardware-title']
@@ -8684,11 +8728,11 @@
         : model.observers.queueSource ? 'Transmit queue available'
         : model.linkSignal ? (model.linkSignal.relay ? 'Relayed link signal' : 'Local link signal')
         : model.station.detail ? (model.station.detail.relay ? 'Link reported by a relay' : 'Local link reported')
-        : mesh.some(row => row.family === 'matter_wifi') ? 'No saved Wi-Fi results'
         : cache === 'no_recent' ? 'No recent saved results'
         : cache === 'waiting' ? 'Waiting for first check'
         : cache === 'disabled' ? 'Local monitoring is off'
-        : stateNames[cache] && !data.wifi_sources.length ? stateName(cache) : 'Not reporting';
+        : Object.hasOwn(stateNames, cache) ? stateName(cache)
+        : !cache && mesh.some(row => row.family === 'matter_wifi') ? 'No saved Wi-Fi results' : 'Not reporting';
       const rebuilding = rebuildingBluetooth(data.ble);
       const bleMessage = Number.isFinite(bleCount)
         ? addressCount(this.#fmt, bleCount) + (rebuilding ? ' seen since reset' : ' seen in the last minute')
@@ -8759,8 +8803,16 @@
         if (scanners.connections.note) connections.append(element('dd', scanners.connections.note));
       }
       const status = meshStatus(this.#fmt, online && paths ? paths : [], mesh.length);
+      const tracked = sensors.length + model.signalGaps;
+      this.#text('overview-sensors', model.signalGaps
+        ? this.#fmt.num(sensors.length) + ' of ' + this.#fmt.num(tracked) + ' reporting'
+        : tracked ? this.#fmt.num(tracked) + (tracked === 1 ? ' recent report' : ' recent reports') : '');
+      this.$('sensor-limit').hidden = tracked !== MAX_SIGNAL_SENSORS;
+      this.#text('sensor-limit', tracked === MAX_SIGNAL_SENSORS
+        ? 'Up to ' + this.#fmt.num(MAX_SIGNAL_SENSORS) + ' sensors are tracked at a time.' : '');
       this.#text('mesh-entry-link', status.failed ? 'Check integration errors' : 'Check inactive integrations');
       for (const [id, visible] of [
+        ['sensor-gap-link', model.signalGaps && target !== 'sensor-gap'],
         ['overview-wifi-settings', online && cache === 'disabled'],
         ['ble-count-link', showCount],
         ['ble-activity-link', Boolean(scanners.stopped)],
@@ -8781,6 +8833,7 @@
         if (!visible && this.shadowRoot.activeElement === link) this.$('go-sources').focus({ preventScroll: true });
         link.hidden = !visible;
       }
+      this.$('overview-sensor-row').hidden = !tracked;
       this.#text('overview-mesh', this.#hass?.user && !this.#evidenceViewer ? 'Administrator access required' :
         !online || !paths ? 'Unavailable' : status.message);
       const [activityTitle, activityDetail, offerSettings] = activityMessage(online, model, data.ble, cache);
@@ -8823,8 +8876,6 @@
       const active = this.shadowRoot.activeElement;
       const focused = active?.dataset.sensor;
       const wasVisible = focused && reportInView(active);
-      this.$('overview-sensor-row').hidden = !rows.length;
-      this.#text('overview-sensors', rows.length ? this.#fmt.num(rows.length) + (rows.length === 1 ? ' recent report' : ' recent reports') : '');
       // Hidden sensors and prior readings share the same scale when the list opens.
       const levels = rows.map(row => row.signal_dbm);
       for (const row of rows) if (comparisons.has(row)) levels.push(comparisons.get(row).level);
@@ -10883,6 +10934,8 @@
         tr.dataset.pathKind = row.kind;
         const controller = row.kind === 'mesh_cache' && row.family === 'zwave' ? controllerGroups(this.#fmt, row) : undefined;
         const validSignal = currentSignal(row);
+        const gap = sensorGapDetail(row);
+        if (gap) tr.dataset.signalGap = '';
         const label = row.kind === 'ha_signal' && !signalAlias(row.source) ? null : row.source;
         if (row.kind === 'ha_signal' && label) tr.dataset.signalAlias = label;
         const source = element('td', label ?? pathScope.get(row.scope));
@@ -10901,7 +10954,7 @@
             facts.append(element('span', text), ' ');
           }
           source.append(facts);
-        } else if (!validSignal) {
+        } else if (!validSignal && !gap) {
           const guide = element('div', pathGuide(this.#fmt, row, controller));
           guide.className = 'muted path-guide';
           if (row.kind === 'mesh_cache') this.#appendMeshAction(guide, row);
@@ -10999,11 +11052,12 @@
           evidence.append(previous);
         }
         const invalidSignal = row.kind === 'ha_signal' && row.state === 'reported' && !validSignal;
-        const basis = invalidSignal ? null : pathTime.get(row.basis);
+        const basis = invalidSignal ? null : gap ? 'Last valid reading received' : pathTime.get(row.basis);
         const checked = ['ble_scanner', 'mesh_cache'].includes(row.kind) && row.check_age_s !== undefined;
         const when = checked ? age(0, row.check_age_s >= 0 ? row.check_age_s : null, basis ?? 'Checked')
           : basis && Number.isFinite(row.at) ? age(row.at, now, basis) : '—';
-        const status = element('td', invalidSignal ? 'Reading unavailable' : pathState.get(row.state) ?? 'Unknown');
+        const status = element('td', invalidSignal ? 'Reading unavailable' : gap?.status ?? pathState.get(row.state) ?? 'Unknown');
+        if (gap) status.append(Object.assign(element('div', gap.guide), { className: 'muted path-guide' }));
         if (group && !group.partial && row.kind === 'ble_scanner' && row.scope === 'ha' && row.source === null) {
           status.textContent = group.label;
         }

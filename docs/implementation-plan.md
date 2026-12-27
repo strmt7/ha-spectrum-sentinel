@@ -1361,6 +1361,19 @@ also checks minutes and seconds at 125% text. Measure the sensor name on
 one line, clear of the arrow and focus outline. In a follow-up to exercise F,
 ask a participant to find when both reports arrived from Radio sources.
 
+**Missing signal readings.** In a mixed set, Overview counts each
+tracked sensor once. Follow **Check missing readings** to the first
+matching gap. The [status and next step](ha-signal-strength.md#why-did-a-reading-disappear)
+distinguish expired reports, [unknown and unavailable states](https://developers.home-assistant.io/docs/core/integration-quality-scale/rules/entity-unavailable/)
+and unusable values. Keep the [status update](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)
+separate from the action. The [browser exercise](../tests/sidebar_browser.py)
+follows a filtered gap by keyboard at 320 and 1360 CSS pixels.
+The [Core exercise](../tests/ha_smoke.py) checks both snapshot views
+for private text and retained report times. In the usability follow-up,
+ask which sensor stopped reporting and whether the time shows when
+it stopped. Also check that a cached Matter signal leaves the local
+Wi-Fi setting clear. The participant study remains open.
+
 The [cache tests](../tests/test_managed_signals.py) cover repeated values,
 retirement and owner changes. A [snapshot test](../tests/test_snapshot_views.py)
 checks that a clock correction can shorten either deadline, even between

@@ -2134,6 +2134,76 @@ def check_sensor_report(post, width, capture=None):
     )
 
 
+def check_sensor_gaps(post, width, capture=None):
+    """Keep the matching gap visible when a keyboard user follows the shortcut."""
+    ready = post(
+        "/execute/async",
+        {
+            "script": """
+              const done = arguments[0];
+              const root = loadFixture('sensor-gaps', true).shadowRoot;
+              const get = id => root.getElementById(id);
+              requestAnimationFrame(() => {
+                get('tab-sources').click();
+                const field = get('path-filter');
+                field.value = 'HA signal 3';
+                field.dispatchEvent(new Event('input'));
+                get('tab-overview').click();
+                const link = get('sensor-gap-link');
+                link.focus();
+                done(root.activeElement === link && link.offsetHeight >= 44 &&
+                  get('overview-sensors').textContent === '1 of 5 reporting' &&
+                  get('overview-wifi').textContent === 'Local monitoring is off' &&
+                  get('sensor-readings').querySelectorAll('meter').length === 1);
+              });
+            """,
+            "args": [],
+        },
+    )
+    if not ready:
+        raise AssertionError(f"Missing mixed sensor shortcut at {width}px")
+    press_key(post, "\ue007")
+    result = post(
+        "/execute/sync",
+        {
+            "script": """
+              const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+              const get = id => root.getElementById(id);
+              const table = get('paths-table'), field = get('path-filter');
+              const matches = table.querySelectorAll('tbody tr:not([hidden])');
+              const row = matches[0];
+              if (matches.length !== 1 || field.value !== 'HA signal 3' ||
+                  root.activeElement !== table || row.dataset.signalAlias !== field.value ||
+                  row.cells[2].firstChild.textContent !== 'Value unknown' ||
+                  row.cells[3].textContent !== 'Last valid reading received 43 s ago')
+                return 'Filter, status, focus or last valid time changed';
+              const box = table.getBoundingClientRect(), bounds = row.getBoundingClientRect();
+              const top = Math.max(box.top + table.querySelector('thead').offsetHeight,
+                document.querySelector('.fixture').getBoundingClientRect().bottom);
+              if (bounds.top < top - 1 || bounds.bottom > Math.min(innerHeight, box.bottom) + 1)
+                return 'Gap outside scroll area ' + JSON.stringify({bounds, box, top});
+              field.value = '';
+              field.dispatchEvent(new Event('input'));
+              row.scrollIntoView({block:'center'});
+              const gaps = [...table.querySelectorAll('[data-signal-gap]')];
+              if (gaps.length !== 4 || gaps.some(item => item.querySelector('button,.signal-comparison') ||
+                  item.cells[1].textContent !== 'Signal strength' ||
+                  !item.querySelector('.path-guide')?.offsetHeight || !item.cells[3].offsetHeight ||
+                  [...item.cells].some(cell => cell.scrollWidth > cell.clientWidth + 1)) ||
+                  table.scrollWidth > table.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1)
+                return 'Mixed sensor rows clipped or carrying old values';
+              return 'ok';
+            """,
+            "args": [],
+        },
+    )
+    if result != "ok":
+        raise AssertionError(f"Sensor gap at {width}px. {result}")
+    if capture:
+        capture()
+    print(f"PASS: sensor gap shortcut kept the selected report visible at {width}px")
+
+
 def check_sensor_times(post, width, capture=None, *, sensor=4):
     """Open receipt times from a filtered list using the real keyboard and pointer."""
     post(
@@ -4641,6 +4711,7 @@ def exercise(root, session, output):
             check_sensor_list(post, width)
             check_sensor_report(post, width)
             check_sensor_times(post, width)
+            check_sensor_gaps(post, width)
             check_reconnect(post, width)
             check_path_filter(post, width)
             check_account_change(post, width)
@@ -6438,6 +6509,13 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
             output / "sensor-minutes-phone.png", screenshot(root, session, 320, 1080)
         ),
         sensor=8,
+    )
+    check_sensor_gaps(
+        post,
+        320,
+        lambda: save_capture(
+            output / "sensor-gaps-phone.png", screenshot(root, session, 320, 1080)
+        ),
     )
     try:
         phone_height(720)

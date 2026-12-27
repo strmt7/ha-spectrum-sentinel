@@ -459,14 +459,29 @@ async def check_managed_signals(hass, admin, ids, runtime, initial, entity_id):
     ]
     assert added not in json.dumps(comparison) and comparison["alarm"] is None
     print("PASS: sensor comparisons kept repeated and changed writes separate by owner")
-    hass.states.async_set(added, "unavailable", HA_SIGNAL_ATTRS)
-    runtime.managed_signals.async_tick()
-    unavailable = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
-    [unavailable_path] = [r for r in managed_paths(unavailable) if r["source"] != alias]
-    assert (
-        unavailable_path["state"] == "unavailable"
-        and "signal_dbm" not in unavailable_path
-        and "previous_report" not in unavailable_path
+    last_good = managed_paths(comparison)[1]["at"]
+    for value, code in (
+        ("unknown", "unknown"),
+        ("private-fixture-bad", "invalid"),
+        ("unavailable", "unavailable"),
+    ):
+        hass.states.async_set(added, value, HA_SIGNAL_ATTRS)
+        runtime.managed_signals.async_tick()
+        unavailable_path = {
+            **other,
+            "state": "unavailable",
+            "at": last_good,
+            "reading_issue": code,
+        }
+        del unavailable_path["signal_dbm"]
+        for options in ({}, {"view": "summary"}):
+            result = await ws_call(admin, next(ids), DOMAIN + "/snapshot", **options)
+            assert managed_paths(result) == [pair, unavailable_path]
+            assert result["alarm"] is None
+            payload = json.dumps(result)
+            assert added not in payload and "private-fixture-bad" not in payload
+    print(
+        "PASS: sensor gaps kept the last valid time and exposed only fixed issue codes"
     )
     # Move only the observer's prior epoch behind Core's current clock.
     # Exercise each possible first contact after wake without sleeping the host.

@@ -256,7 +256,13 @@ class SignalReportTests(unittest.TestCase):
         self.write(report_at=NOW + 8, now=NOW + 12)
         [row] = self.book.summary(STEADY)
         self.assertEqual(
-            row, {"source": "HA signal 1", "state": "unavailable", "reported_at": NOW}
+            row,
+            {
+                "source": "HA signal 1",
+                "state": "unavailable",
+                "reported_at": NOW,
+                "reading_issue": "unavailable",
+            },
         )
         self.write(report_at=NOW + 11, now=NOW + 12, value="0")
         self.assertEqual(self.book.summary(STEADY)[0]["signal_dbm"], 0)
@@ -303,6 +309,7 @@ class SignalReportTests(unittest.TestCase):
             "source": "HA signal 1",
             "state": "unavailable",
             "reported_at": NOW - 5,
+            "reading_issue": "unavailable",
         }
         for at in (NOW - 5, NOW - 2, NOW - 1):
             self.write(report_at=at)
@@ -313,6 +320,41 @@ class SignalReportTests(unittest.TestCase):
         self.assertEqual(row["signal_dbm"], 0)
         self.write(value="nan")
         self.assertEqual(self.book.summary(STEADY)[0]["state"], "unavailable")
+
+    def test_only_a_tracked_sensor_can_explain_a_gap_without_redating_its_value(self):
+        self.write(value="unknown", report_at=NOW - 20)
+        self.assertEqual(self.book.summary(STEADY), [])
+        self.write(report_at=NOW - 10)
+        self.write(report_at=NOW - 9)
+        gap = {"source": "HA signal 1", "state": "unavailable", "reported_at": NOW - 9}
+        cases = [
+            ("unknown", "unknown"),
+            ("private-fixture", "invalid"),
+            (["private-fixture"], "invalid"),
+            ("101", "invalid"),
+            ("unavailable", "unavailable"),
+        ]
+        for offset, (value, code) in enumerate(cases, 1):
+            at = NOW - 9 + offset
+            self.write(value=value, report_at=at)
+            self.write(value="older", report_at=at - 1)
+            self.assertEqual(
+                self.book.summary(STEADY), [{**gap, "reading_issue": code}]
+            )
+        self.write(value="unknown", report_at=NOW + 1)
+        self.assertEqual(self.book.summary(STEADY), [gap])
+        self.write(value="0")
+        self.assertEqual(
+            self.book.summary(STEADY),
+            [
+                {
+                    "source": "HA signal 1",
+                    "state": "reported",
+                    "reported_at": NOW,
+                    "signal_dbm": 0,
+                }
+            ],
+        )
 
     def test_old_outage_and_reassigned_write_cannot_replace_newer_state(self):
         self.write()

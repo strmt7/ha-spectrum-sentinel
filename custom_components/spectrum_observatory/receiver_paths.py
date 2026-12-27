@@ -559,5 +559,11 @@ def describe_paths(
                     "at": previous["at"],
                     "signal_dbm": previous["signal_dbm"],
                 }
+        elif row["state"] == "unavailable" and row.get("reading_issue") in (
+            "unknown",
+            "unavailable",
+            "invalid",
+        ):
+            path["reading_issue"] = row["reading_issue"]
         rows.append(path)
     return {"version": 1, "rows": rows}

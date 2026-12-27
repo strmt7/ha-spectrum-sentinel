@@ -1008,6 +1008,32 @@ test('Matter help follows visible fields and restores focus when readings expire
   assert.deepEqual(terms(), []);
 });
 
+test('a saved Matter signal cannot mask the local Wi-Fi monitor state', async t => {
+  const timers = controlTimers(t);
+  const matter = { kind: 'mesh_cache', scope: 'ha_mesh', source: 'Matter server 1', family: 'matter_wifi',
+    basis: 'cache_check', state: 'reported', channels: [6], rssi_dbm: [-64, -64], check_age_s: 6 };
+  const cache = { kind: 'wifi_cache', scope: 'core', source: null, state: 'disabled' };
+  let wifi = [];
+  const { root } = mount(t, () => ({ ...empty, wifi_sources: wifi, receiver_paths: pathView(matter, cache) }));
+  await tick();
+  const get = id => root.getElementById(id);
+  assert.equal(get('overview-wifi').textContent, 'Local monitoring is off');
+  assert.equal(get('overview-wifi-settings').hidden, false);
+  assert.equal(get('go-sources').textContent, 'View diagnostics');
+  assert.match(get('mesh-preview').textContent, /Matter · Wi-Fi.*-64 dBm/);
+  for (const [state, expected] of [['waiting', 'Waiting for first check'], ['no_recent', 'No recent saved results'],
+    ['no_interface', 'No Wi-Fi interface'], ['unavailable', 'Not accessible']]) {
+    cache.state = state;
+    wifi = state === 'unavailable' ? [{ id: 'radio-1', state, count: null }] : [];
+    await timers.advance(1);
+    assert.equal(get('overview-wifi').textContent, expected);
+    assert.equal(get('overview-wifi-settings').hidden, true);
+  }
+  wifi = [{ id: 'radio-1', state: 'fresh', count: 0, channels: [] }];
+  await timers.advance(1);
+  assert.equal(get('overview-wifi').textContent, '0 saved Wi-Fi results');
+});
+
 test('mesh-only overview identifies cached diagnostics and leads to their first usable row', async t => {
   const thread = { kind: 'mesh_cache', scope: 'ha_mesh', source: 'Matter server 1', family: 'matter_thread',
     basis: 'cache_check', state: 'reported', channels: [18], check_age_s: 6 };
@@ -1248,6 +1274,93 @@ function signalPair(index, latest, previous, seconds = 27) {
     source: 'HA signal ' + index, signal_dbm: latest, at: empty.at - 7,
     previous_report: { at: empty.at - seconds, signal_dbm: previous } };
 }
+
+function sensorGap(index, issue) {
+  return { kind: 'ha_signal', scope: 'ha_entity', state: issue === 'stale' ? 'stale' : 'unavailable',
+    basis: 'ha_report', source: 'HA signal ' + index, at: empty.at - (issue === 'stale' ? 126 : 36),
+    ...(issue && issue !== 'stale' ? { reading_issue: issue } : {}) };
+}
+
+test('sensor gaps show why a reading is missing and preserve a matching search through recovery', async t => {
+  const timers = controlTimers(t);
+  const current = signalPair(1, -60, -65);
+  let paths = pathView(current, sensorGap(2, 'stale'), sensorGap(3, 'unknown'), sensorGap(4, 'unavailable'),
+    sensorGap(5, 'invalid'), sensorGap(6), sensorGap(7, 'private-fixture'), signalPair(8, 0, -49));
+  const { root, requests } = mount(t, () => ({ ...empty, receiver_paths: paths }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const link = get('sensor-gap-link'), filter = get('path-filter'), rows = get('coverage-rows');
+  assert.equal(get('overview-sensors').textContent, '2 of 8 reporting');
+  assert.equal(get('sensor-limit').hidden, false);
+  assert.equal(link.hidden, false);
+  assert.equal(get('go-sources').textContent, 'View signal sensors');
+  assert.equal(get('sensor-readings').querySelectorAll('meter').length, 2);
+  const gaps = [...rows.querySelectorAll('[data-signal-gap]')];
+  assert.deepEqual(gaps.map(row => row.cells[2].firstChild.textContent), ['Stale', 'Value unknown',
+    'Sensor unavailable', 'Invalid reading', 'Reading unavailable', 'Reading unavailable']);
+  assert.equal(gaps[1].cells[3].textContent, 'Last valid reading received 36 s ago');
+  assert.match(gaps[0].textContent, /only when the value changes/);
+  assert.match(gaps[3].textContent, /−200 to 100 dBm/);
+  assert.doesNotMatch(rows.textContent, /private-fixture/);
+  for (const row of gaps) assert.equal(row.querySelector('button,.signal-comparison'), null);
+  const search = query => {
+    filter.value = query;
+    filter.dispatchEvent(new filter.ownerDocument.defaultView.Event('input'));
+  };
+  let destination;
+  for (const row of rows.children) row.scrollIntoView = () => { destination = row; };
+  search('HA signal 3 unknown');
+  link.click();
+  assert.equal(root.activeElement, get('paths-table'));
+  assert.equal(destination, gaps[1]);
+  assert.equal(filter.value, 'HA signal 3 unknown');
+  assert.equal(requests.length, 1);
+  search('HA signal 1');
+  get('tab-overview').click();
+  link.click();
+  assert.equal(destination, gaps[0]);
+  assert.equal(filter.value, '');
+  get('path-restore').click();
+  assert.equal(filter.value, 'HA signal 1');
+  get('tab-overview').click();
+  link.focus();
+  paths = pathView(signalPair(3, -45, -49), current);
+  await timers.advance(1);
+  assert.equal(root.activeElement, get('go-sources'));
+  assert.equal(link.hidden, true);
+  assert.equal(get('sensor-limit').hidden, true);
+  assert.equal(get('overview-sensors').textContent, '2 recent reports');
+  assert.equal(rows.querySelector('[data-signal-gap]'), null);
+});
+
+test('sensor gaps remain reachable when all reports lapse and clear on loss of access', async t => {
+  const timers = controlTimers(t);
+  const gap = sensorGap(1, 'stale');
+  let paths = pathView(gap);
+  const { root, setViewer } = mount(t, () => ({ ...empty, receiver_paths: paths }));
+  await tick();
+  const get = id => root.getElementById(id);
+  assert.equal(get('sensor-preview').hidden, true);
+  assert.equal(get('overview-sensors').textContent, '0 of 1 reporting');
+  assert.equal(get('sensor-gap-link').hidden, true);
+  assert.equal(get('go-sources').textContent, 'Check signal sensors');
+  get('go-sources').click();
+  assert.equal(root.activeElement, get('paths-table'));
+  get('tab-overview').click();
+  paths = pathView(gap, signalPair(1, -54, -65), { ...gap, source: 'sensor.private-room' },
+    { ...gap, source: 'HA signal 2', at: null }, { ...gap, source: 'HA signal 3', scope: 'relay' });
+  await timers.advance(1);
+  assert.equal(get('overview-sensor-row').hidden, true);
+  assert.equal(root.querySelector('[data-signal-gap], [data-current-signal]'), null);
+  assert.doesNotMatch(get('coverage-rows').textContent, /private-room|-54|-65/);
+  paths = pathView(gap, signalPair(2, -54, -65));
+  await timers.advance(1);
+  assert.equal(get('sensor-gap-link').hidden, false);
+  setViewer({ id: 'guest', is_admin: false });
+  assert.equal(get('overview-sensors').textContent, '');
+  assert.equal(get('overview-sensor-row').hidden, true);
+  assert.equal(root.querySelector('[data-signal-gap]'), null);
+});
 
 test('sensor comparisons distinguish higher, lower and equal reports and share a scale', async t => {
   const timers = controlTimers(t);

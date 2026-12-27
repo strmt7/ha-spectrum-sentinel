@@ -35,11 +35,37 @@ the panel clears the filter to show the row. Choose **Restore previous
 filter** to return to the search. **View signal sensors** opens the
 first current match when your search already includes a sensor.
 
+## Why did a reading disappear?
+
+**Sources → Signal sensors** shows how many tracked sensors have a
+recent reading. For example, **2 of 3 reporting** means two sensors
+have a bar in Overview. The third still has a row in **Receiver
+reports**. Select **Check missing
+readings** or, when it’s the main action, **Check signal sensors**.
+The panel keeps your search if it matches a missing reading.
+
+| Status | What to check |
+| --- | --- |
+| Stale | The report expired or the host resumed from sleep. Some sensors only update when the value changes. |
+| Value unknown | Home Assistant has no value for this sensor. Check its next update. |
+| Sensor unavailable | Home Assistant marked the sensor unavailable. Check the integration that provides it. |
+| Invalid reading | The sensor reported a value the observer could not use. Check for a number between −200 and 100 dBm. |
+| Reading unavailable | The panel has no further details. Check the sensor’s state in Home Assistant. |
+
+**Last valid reading received** refers to the last usable report.
+The gap may have started later. The bar returns with a new valid
+report. A comparison needs two recent reports after the gap.
+
+The count covers up to eight tracked sensors. A sensor only joins
+after a valid report. A new sensor can take the place of one without
+a recent reading, so the count can change even if the missing sensor
+hasn’t recovered.
+
 ## Which sensors can appear?
 
 **Signal strength** in Receiver reports shows values already reported to
-Home Assistant. It is enabled by default and can be turned off with **Read
-existing Home Assistant signal-strength sensors** in the integration options.
+Home Assistant. It is enabled by default. To turn it off, clear **Signal
+strength from Home Assistant sensors** in the integration options.
 It makes no service calls or device, network, driver, or radio requests.
 
 If the row says **Waiting**, check **Settings → Devices & services →
@@ -126,6 +152,13 @@ dBm. A current row can also include `previous_report` with only `at` and
 `signal_dbm`. The comparison stays in memory. A panel cannot reconstruct a
 pair by matching aliases across snapshots. Home Assistant can reuse the
 numbers after a reload.
+
+For an unavailable row, the optional `reading_issue` field distinguishes
+[Home Assistant’s two missing states](https://developers.home-assistant.io/docs/core/integration-quality-scale/rules/entity-unavailable/)
+(`unknown` and `unavailable`) from an unusable reading (`invalid`).
+The row keeps `state: unavailable` for older clients and omits the
+value, the previous report and the original state text. A write without
+a valid time cannot supply a reason.
 
 The observer does not expose entity names, registry IDs, source locations or raw
 attributes. It does not infer a Wi-Fi or Bluetooth channel, RF spectrum,

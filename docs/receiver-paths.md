@@ -119,7 +119,9 @@ transport rows. Stale rows drop counts and measurements.
   A reported metric does not establish RF coverage or a diagnosis.
 - **HA signal strength:** An anonymous report from an existing HA sensor in
   dBm. Its age is based on the HA report, not a physical sample time. It has
-  no inferred frequency or medium. See [HA reports](ha-signal-strength.md).
+  no inferred frequency or medium. For a [missing reading](ha-signal-strength.md#why-did-a-reading-disappear),
+  the age refers to the last valid report. Search for a status such as
+  `Value unknown` or combine it with a label such as `HA signal 3 unknown`.
 
 **Time** distinguishes a local cache/driver check, a reported relay check,
 measurement time, and the end of a survey. These times are not interchangeable.

@@ -41,6 +41,16 @@ def _valid_report_time(report_at, now):
     )
 
 
+def _reading_issue(value):
+    """Keep only fixed codes, never an entity's unexpected state text."""
+    if isinstance(value, str):
+        if value == "unknown":
+            return "unknown"
+        if value == "unavailable":
+            return "unavailable"
+    return "invalid"
+
+
 @dataclass(frozen=True, slots=True, repr=False)
 class _Previous:
     """Only scalars. Never retain a link to a previous report or registry owner."""
@@ -59,6 +69,7 @@ class _Report:
     deadline: float
     signal_dbm: float | None
     previous: _Previous | None = None
+    reading_issue: str | None = None
 
     def observe_clock(self, now, steady):
         """Apply forward jumps even between writes. Never extend either deadline."""
@@ -162,6 +173,7 @@ class SignalReports:
                     return
                 old.signal_dbm = None
                 old.previous = None
+                old.reading_issue = _reading_issue(value) if valid_time else None
                 # Block replays without dating the last good value to an outage.
                 if valid_time:
                     old.seen_at = max(old.seen_at, report_at)
@@ -224,6 +236,8 @@ class SignalReports:
             }
             if state == "reported":
                 row["signal_dbm"] = report.signal_dbm
+            elif state == "unavailable" and report.reading_issue:
+                row["reading_issue"] = report.reading_issue
             previous = report.previous
             if (
                 previous is not None
