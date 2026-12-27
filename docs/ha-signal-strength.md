@@ -6,6 +6,10 @@ the same scale. The numbers in labels such as **HA signal 1** match those
 in **Radio sources** while the observer is running. They are temporary
 labels that keep your entity names private.
 
+Times show when Home Assistant received each report. A sensor can repeat
+an older reading. Open **About these readings** below the sensors for
+help with the labels and units. Select a sensor to see its report times.
+
 A bar shows the latest value in dBm. A tick marks the preceding report
 the integration saw from that sensor. For example, a change from −68 dBm
 to −62 dBm reads **6 dB higher**. **No change** means two different

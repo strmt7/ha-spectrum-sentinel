@@ -2134,7 +2134,7 @@ def check_sensor_report(post, width, capture=None):
     )
 
 
-def check_sensor_units(post, width, capture=None):
+def check_sensor_units(post, width, capture=None, capture_guide=None):
     """Keep ratio readings separate from bars and follow one report by keyboard."""
     ready = post(
         "/execute/async",
@@ -2145,8 +2145,16 @@ def check_sensor_units(post, width, capture=None):
               requestAnimationFrame(() => {
                 const list = get('sensor-readings'), meter = list.querySelector('meter');
                 const ratios = [...list.querySelectorAll('li[data-relative]')];
+                const guide = get('sensor-guide'), summary = guide.querySelector('summary');
+                const caption = get('sensor-preview').querySelector('figcaption');
+                if (!caption.innerText.includes('when reports arrived') ||
+                    caption.scrollWidth > caption.clientWidth + 1 ||
+                    caption.offsetHeight > 5 * parseFloat(getComputedStyle(caption).lineHeight) + 1)
+                  return done('Missing or crowded signal caption');
                 if (list.querySelectorAll('meter').length !== 1 || meter.min !== -100 ||
-                    meter.max !== 0 || !get('sensor-relative').offsetHeight || ratios.length !== 2 ||
+                    meter.max !== 0 || guide.open || summary.offsetHeight < 44 ||
+                    !get('sensor-key').offsetHeight || !get('sensor-scale').offsetHeight ||
+                    ratios.length !== 2 ||
                     list.scrollWidth > list.clientWidth + 1) return done('Unexpected scale or layout');
                 for (const [i, row] of ratios.entries()) {
                   const ref = row.querySelector('.sensor-reference'), detail = row.querySelector('.bar-detail');
@@ -2161,7 +2169,7 @@ def check_sensor_units(post, width, capture=None):
                           Math.min(a.bottom, b.bottom) > Math.max(a.top, b.top) + 1)))
                     return done('Mixed or overlapping ratio readings ' + JSON.stringify(bounds));
                 }
-                ratios[0].querySelector('button').focus();
+                ratios[1].querySelector('button').focus();
                 get('sensor-preview').scrollIntoView({block:'center'});
                 done('ok');
               });
@@ -2171,6 +2179,45 @@ def check_sensor_units(post, width, capture=None):
     )
     if ready != "ok":
         raise AssertionError(f"Signal units at {width}px. {ready}")
+    press_key(post, "\ue004")  # Tab from the last reading.
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+              const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+              const guide = root.getElementById('sensor-guide');
+              guide.scrollIntoView({block:'center'});
+              return guide.open && root.activeElement === guide.querySelector('summary') &&
+                root.getElementById('sensor-relative').offsetHeight > 0 &&
+                guide.innerText.includes('gain, loss or signal quality') &&
+                guide.innerText.includes('reading itself may be older') &&
+                guide.scrollWidth <= guide.clientWidth + 1;
+            """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(f"Signal guide did not open or fit at {width}px")
+    if capture_guide:
+        capture_guide()
+    press_key(post, "\ue00d")  # Space closes the guide.
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+              const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+              const button = root.querySelector('#sensor-readings li[data-relative] button');
+              button.focus();
+              root.getElementById('sensor-preview').scrollIntoView({block:'center'});
+              const ring = getComputedStyle(button, '::after');
+              return !root.getElementById('sensor-guide').open && button.matches(':focus-visible') &&
+                parseFloat(ring.outlineWidth) >= 2 && parseFloat(ring.height) >= 44 &&
+                parseFloat(ring.width) >= button.closest('li').clientWidth - 1;
+            """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(f"Signal guide or row focus failed at {width}px")
     if capture:
         capture()
     press_key(post, "\ue007")
@@ -6614,6 +6661,9 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         320,
         lambda: save_capture(
             output / "sensor-units-phone.png", screenshot(root, session, 320, 1080)
+        ),
+        lambda: save_capture(
+            output / "sensor-guide-phone.png", screenshot(root, session, 320, 1080)
         ),
     )
     check_sensor_gaps(

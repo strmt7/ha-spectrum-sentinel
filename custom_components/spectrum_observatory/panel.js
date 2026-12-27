@@ -1141,11 +1141,16 @@
         font-size: var(--note); line-height: 1.4; font-variant-numeric: tabular-nums;
       }
       .controller-report small { display: block; color: var(--muted); font-size: var(--note); margin-block: .35rem; }
-      .mesh-guide { scroll-margin-block-start: 3rem; }
+      .reading-guide { scroll-margin-block-start: 3rem; }
       .mesh-readings { display: grid; grid-template-columns: minmax(0, 1fr); gap: .35rem; margin: .5rem 0 0; padding: 0; list-style: none; font-variant-numeric: tabular-nums; }
       #mesh-preview span + small { margin-top: .35rem; }
       #mesh-preview small { color: var(--muted); font-size: var(--note); }
       #sensor-preview { overflow-wrap: anywhere; container: signals / inline-size; }
+      #sensor-note { display: flex; flex-wrap: wrap; gap: 0 16px; }
+      #sensor-key:empty { display: none; }
+      #sensor-key::before { content: ""; height: .9rem; border-inline-start: 2px solid var(--ink); }
+      #sensor-guide { border-top: 1px solid var(--line); }
+      #sensor-guide p + p { margin-top: .5rem; }
       .activity-sheet .channel-plot[data-primary="true"] { border: 0; background: none; padding: 0; margin-bottom: 0; }
       #sensor-preview .bar-list { grid-template-columns: minmax(7.5rem, .7fr) minmax(2rem, 1.3fr) fit-content(36%); }
       #sensor-readings li { position: relative; min-height: 44px; padding-block: 9px; }
@@ -1181,6 +1186,10 @@
       #sensor-readings button { min-height: 0; display: block; }
       #sensor-readings button:active { translate: none; }
       #sensor-readings button::after { content: ""; position: absolute; inset: 0; z-index: 1; }
+      #sensor-readings button:focus-visible { outline: none; }
+      #sensor-readings button:focus-visible::after {
+        outline: 2px solid var(--wave); outline-offset: 2px; border-radius: 4px;
+      }
       #sensor-readings li:hover, #sensor-readings li:focus-within { background: var(--wash); }
       .sensor-back { display: block; }
       .signal-time-toggle {
@@ -1991,18 +2000,18 @@
       :is(#ble-reported-link, #ble-slots-link) > span:first-child { text-decoration: underline; text-underline-offset: 3px; }
       :is(#ble-reported-link, #ble-slots-link) > span:last-child { color: var(--ink); font-variant-numeric: tabular-nums; }
       #overview-radio button { border: 0; padding: 0; color: var(--wave); text-decoration: underline; text-underline-offset: 3px; }
-      :is(#wifi-adapter-queues,#wifi-queue-more,#wifi-counts,#wifi-band-help,#radio-help,#wifi-link-guide,#wifi-tids,.mesh-guide) > summary {
+      :is(#wifi-adapter-queues,#wifi-queue-more,#wifi-counts,#wifi-band-help,#radio-help,#wifi-link-guide,#wifi-tids,.reading-guide) > summary {
         display: flex; align-items: center; gap: 10px; min-height: 44px; padding-block: 10px;
         color: var(--wave); font-size: var(--body); font-weight: 550; list-style: none;
       }
-      :is(#wifi-adapter-queues,#wifi-queue-more,#wifi-counts,#wifi-band-help,#radio-help,#wifi-link-guide,#wifi-tids,.mesh-guide) > summary::before {
+      :is(#wifi-adapter-queues,#wifi-queue-more,#wifi-counts,#wifi-band-help,#radio-help,#wifi-link-guide,#wifi-tids,.reading-guide) > summary::before {
         content: ''; width: 8px; height: 8px; flex: none; border: solid currentColor;
         border-width: 0 2px 2px 0; transform: rotate(-45deg);
       }
-      :is(#wifi-adapter-queues,#wifi-queue-more,#wifi-counts,#wifi-band-help,#radio-help,#wifi-link-guide,#wifi-tids,.mesh-guide)[open] > summary::before {
+      :is(#wifi-adapter-queues,#wifi-queue-more,#wifi-counts,#wifi-band-help,#radio-help,#wifi-link-guide,#wifi-tids,.reading-guide)[open] > summary::before {
         transform: rotate(45deg);
       }
-      :is(.mesh-guide,#wifi-link-guide,#radio-help,#wifi-band-help,.link-terms) { font-size: var(--note); }
+      :is(.reading-guide,#wifi-link-guide,#radio-help,#wifi-band-help,.link-terms) { font-size: var(--note); }
       summary:hover { background-color: var(--wash); }
       #radio-back { margin-top: 10px; }
       #radio-back::before { content: '←' / ''; margin-inline-end: .5rem; }
@@ -2124,7 +2133,7 @@
           gap: 0 .5rem; padding: .15rem 0; border: 0; }
         #tid-rows td::before { content: attr(data-label) / ""; color: var(--muted); margin-inline-end: auto; }
       }
-      #wifi-link-guide[open] summary, .mesh-guide[open] summary { margin-bottom: 8px; }
+      #wifi-link-guide[open] summary, .reading-guide[open] summary { margin-bottom: 8px; }
       .link-readings > div + div { border-top: 1px solid var(--line); }
       .scanner-details dd + dd { flex-basis: 100%; color: var(--muted); font-size: var(--body); }
       .scanner-details .report-age { border-top: 1px solid var(--line); margin-top: .25rem; padding-top: .4rem; }
@@ -2457,11 +2466,11 @@
             <ul id="radio-preview" aria-labelledby="trend-title" hidden></ul>
             <div id="overview-mesh-pages" class="overview-pages" role="group" aria-label="Device diagnostics" hidden></div>
             <ul id="mesh-preview" aria-labelledby="trend-title" hidden></ul>
-            <details id="zigbee-guide" class="muted mesh-guide" hidden>
+            <details id="zigbee-guide" class="muted reading-guide" hidden>
               <summary>How to read Zigbee reports</summary>
               <div></div>
             </details>
-            <details id="matter-guide" class="muted mesh-guide" hidden>
+            <details id="matter-guide" class="muted reading-guide" hidden>
               <summary>How to read Matter reports</summary>
               <div></div>
             </details>
@@ -2481,13 +2490,18 @@
             <figure id="sensor-preview" class="channel-plot" aria-labelledby="sensor-title" hidden>
               <figcaption>
                 <div><h3 id="sensor-title">Signal strength from Home Assistant sensors</h3>
-                  <p class="muted">Times show when reports arrived. The reading itself may be older.</p>
-                  <p class="muted" id="sensor-note"><span id="sensor-scale"></span> <span id="sensor-key"></span></p>
-                  <p class="muted" id="sensor-relative" hidden></p>
+                  <p>Times show when reports arrived.</p>
+                  <p id="sensor-note"><span id="sensor-scale"></span> <span id="sensor-key" class="legend"></span></p>
                 </div>
                 <button type="button" id="sensor-toggle" aria-controls="sensor-readings" aria-expanded="false" hidden>Show all sensors</button>
               </figcaption>
               <ul class="bar-list" id="sensor-readings"></ul>
+              <details id="sensor-guide" class="muted reading-guide">
+                <summary>About these readings</summary>
+                <p>Select a sensor to see when Home Assistant received its reports. The reading itself may be older.</p>
+                <p id="sensor-relative" hidden></p>
+                <p>Temporary numbers keep your sensor names private.</p>
+              </details>
             </figure>
             <section id="noise-preview" class="channel-plot" aria-labelledby="noise-title" hidden>
               <h3 id="noise-title">Operating channel noise</h3>
@@ -8114,7 +8128,7 @@
       if (focused === this.$('scanner-review-open') || this.$('scanner-review').contains(focused)) return this.$('coverage-title');
       if (['ble-active', 'ble-passive', 'ble-reported-link', 'ble-slots-link', 'ble-group-link', 'ble-tx-link'].includes(focused?.id)) return this.$('ble-title');
       if (this.$('wifi-queue').contains(focused)) return this.$('wifi-title');
-      if (focused.closest('.mesh-guide') || this.$('overview-ble-setup').contains(focused)) return this.$('go-sources');
+      if (focused.closest('.reading-guide') || this.$('overview-ble-setup').contains(focused)) return this.$('go-sources');
       if (this.$('ble-setup').contains(focused)) return this.$('ble-title');
       if (this.$('radio-telemetry').contains(focused)) return this.$('coverage-title');
       if (focused === this.$('wifi-settings')) return this.$('wifi-title');
@@ -8920,6 +8934,7 @@
       const low = Math.min(-100, Math.floor(Math.min(...levels) / 10) * 10);
       const high = Math.max(0, Math.ceil(Math.max(...levels) / 10) * 10);
       this.$('sensor-preview').hidden = !rows.length;
+      if (!rows.length) this.$('sensor-guide').open = false;
       const scale = 'Bars show ' + this.#fmt.num(low) + ' to ' + this.#fmt.num(high) + ' dBm.';
       this.#text('sensor-scale', levels.length ? scale : '');
       this.#text('sensor-relative', rows.some(isDbSensor) ? relativeGuide : '');
@@ -9006,7 +9021,7 @@
       const previous = this.$('sensor-readings').querySelector('li:not([hidden]) .sensor-prior');
       this.$('sensor-note').hidden = !this.$('sensor-readings').querySelector('li:not([hidden]) meter');
       this.$('sensor-relative').hidden = !this.$('sensor-readings').querySelector('li[data-relative]:not([hidden])');
-      this.#text('sensor-key', previous ? 'Each tick marks a sensor’s previous report.' : '');
+      this.#text('sensor-key', previous ? 'Previous report' : '');
     }
 
     #offerWifiChannels({ adapters, primary }, rowCount) {
@@ -11669,6 +11684,7 @@
       }
       const setupOnly = showPreview && !noiseOnly && !linkOnly && !wifiOnly &&
         this.$('trend-empty').contains(this.$('overview-wifi-settings'));
+      if (sensorOnly) this.$('trend-note').hidden = true;
       this.$('trend-empty').toggleAttribute('data-setup', setupOnly);
       this.$('trend-empty-title').hidden = setupOnly || linkOnly;
       this.#text('trend-title', sensorOnly ? 'Signal strength'
@@ -11676,7 +11692,7 @@
         : linkOnly ? 'Wi-Fi link'
         : wifiOnly ? this.$('overview-wifi-title').textContent
         : setupOnly ? this.$('trend-empty-title').textContent : 'Nearby activity');
-      this.#text('trend-note', sensorOnly ? 'Choose a sensor to see its report. Names stay private.' : 'Up to 20 minutes. Gaps mark missing readings.' +
+      this.#text('trend-note', sensorOnly ? '' : 'Up to 20 minutes. Gaps mark missing readings.' +
         (rows.some(row => row.wifi_changed === true) ? ' The Wi-Fi line also breaks when a source changes or starts reporting again.' : '') +
         (rows.length > 1 ? ' Select a time on the chart or slider.' : ''));
       this.$('trend-body').hidden = !valid;

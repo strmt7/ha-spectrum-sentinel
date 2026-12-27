@@ -1358,6 +1358,16 @@ checks mixed units, report times and a dB search on desktop and phone.
 In an observed follow-up, ask which reading changed and whether that
 alone tells the participant that reception improved.
 
+**Reading the preview on a phone.** Keep receipt times, bar scale and
+the previous report marker above the readings. Put extra context about
+labels and relative units in [About these readings](ha-signal-strength.md)
+below them, following the [GOV.UK guidance on details](https://design-system.service.gov.uk/components/details/).
+The mixed-unit browser check limits the caption to five lines, opens
+the guide with Enter, closes it with Space and checks the full-row focus
+outline. Compare `sensor-units-phone.png` and `sensor-guide-phone.png` at
+320 CSS pixels and 125% text. Ask whether the reader can tell what the
+time means before opening the guide.
+
 **Looking up report times.** A user who starts in **Receiver reports**
 can now select a sensor's age to check both receipt times in the same row.
 The [disclosure](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/)

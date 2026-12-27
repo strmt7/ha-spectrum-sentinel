@@ -1459,6 +1459,43 @@ test('relative sensor levels have no power scale and never stretch the dBm bars'
   assert.equal(list.querySelector('meter').value, -60);
 });
 
+test('sensor guide follows the visible units and returns focus when reports expire', async t => {
+  const timers = controlTimers(t);
+  const power = [1, 2, 3].map(i => signalPair(i, -61, -70));
+  let paths = pathView(...power, dbReport(4, 12, 9));
+  const { root, requests } = mount(t, () => ({ ...empty, receiver_paths: paths }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const guide = get('sensor-guide'), summary = guide.querySelector('summary');
+  assert.equal(guide.open, false);
+  assert.equal(get('trend-note').hidden, true);
+  assert.match(get('sensor-preview').querySelector('figcaption').textContent, /when reports arrived/);
+  assert.equal(get('sensor-key').textContent, 'Previous report');
+  assert.equal(get('sensor-relative').hidden, true);
+  summary.click();
+  assert.equal(guide.open, true);
+  assert.match(guide.textContent, /keep your sensor names private/);
+  get('sensor-toggle').click();
+  assert.equal(get('sensor-relative').hidden, false);
+  assert.match(get('sensor-relative').textContent, /gain, loss or signal quality/);
+  assert.equal(requests.length, 1);
+  summary.focus();
+  paths = pathView(...power);
+  await timers.advance(1);
+  assert.equal(guide.open, true);
+  assert.equal(root.activeElement, summary);
+  assert.equal(get('sensor-relative').hidden, true);
+  assert.equal(get('sensor-relative').textContent, '');
+  paths = pathView();
+  await timers.advance(1);
+  assert.equal(guide.open, false);
+  assert.equal(root.activeElement, get('go-sources'));
+  paths = pathView(...power);
+  await timers.advance(1);
+  assert.equal(get('sensor-preview').hidden, false);
+  assert.equal(guide.open, false);
+});
+
 test('sensor value searches distinguish dB from dBm and exclude prior values and changes', async t => {
   const rows = [dbReport(1, -60, -30), signalPair(2, -60, -70), dbReport(3, 10, 0)];
   const { root } = mount(t, () => ({ ...empty, receiver_paths: pathView(...rows) }), {}, false, 'sources');
