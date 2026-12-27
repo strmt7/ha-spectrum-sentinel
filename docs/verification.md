@@ -158,6 +158,12 @@ to accommodate browser startup. It runs once. Other requests keep 15 seconds,
 scripts and page loads keep eight seconds each, and the job keeps its
 five-minute deadline. A startup timeout still fails the job.
 
+Before each screenshot, the fixture waits for active panel animations
+to [finish](https://developer.mozilla.org/en-US/docs/Web/API/Animation/finished).
+This includes changes made after the initial layout check, such as opening
+the sample spectrum. After waiting, the test checks the [shadow tree](https://developer.mozilla.org/en-US/docs/Web/API/ShadowRoot/getAnimations)
+again on the next frame and fails if anything is still moving.
+
 The browser hides and restores each series once
 before capturing two further hide-and-restore cycles. This gives both
 masked captures the same preceding redraw. All three cycles must preserve

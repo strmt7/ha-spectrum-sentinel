@@ -45,9 +45,7 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
       root.querySelector('.prepare-evidence').click();
       await new Promise(resolve => requestAnimationFrame(resolve));
     }
-    const transitions = Array.from(root.querySelectorAll('button, select, .action'))
-      .flatMap(node => node.getAnimations().map(animation => animation.finished));
-    await Promise.allSettled(transitions);
+    await Promise.allSettled(root.getAnimations().map(animation => animation.finished));
     if (tab === 'sources' && mode === 'activity' && narrow) {
       root.querySelector('#ble-title').closest('section').scrollIntoView({ block: 'center', behavior: 'instant' });
     } else {
@@ -363,6 +361,27 @@ def save_capture(path: Path, image: bytes) -> None:
 
 
 def screenshot(root, session, width, height):
+    # Individual checks can change tabs or controls after the layout check.
+    # Read the shadow tree again in case a transition was replaced mid-flight.
+    settled = request(
+        root,
+        session + "/execute/async",
+        {
+            "script": """
+              const done = arguments[0];
+              const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+              const pending = () => root.getAnimations().filter(a => a.playState !== 'finished');
+              const active = pending();
+              if (!active.length) return done(true);
+              Promise.allSettled(active.map(a => a.finished)).then(() => {
+                requestAnimationFrame(() => done(!pending().length));
+              });
+            """,
+            "args": [],
+        },
+    )
+    if settled is not True:
+        raise AssertionError("Panel still animating at capture time")
     raw = base64.b64decode(request(root, session + "/screenshot"), validate=True)
     if (
         len(raw) < 5000

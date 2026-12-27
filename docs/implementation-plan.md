@@ -2560,6 +2560,12 @@ separators. The embedded tests check each group inside its own output,
 including [320 px reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html).
 Compare `sample-phone.png` with `sample-desktop.png` from the same run.
 
+The [desktop sample](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52082802263)
+could capture both tab underlines during a transition. The
+[capture check](verification.md) now waits for panel animations before
+requesting pixels. Keep the existing paint comparisons and script timeout.
+Inspect the sample after the change for one selected tab.
+
 - Test no receiver, reporting, delayed reports, wrong configuration,
   rotation, quiet receiver, revoked access, restart and removal. Preserve
   opt-outs across upgrades and unchanged form submissions. Make it clear
