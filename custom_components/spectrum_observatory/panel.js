@@ -2231,16 +2231,21 @@
       #wifi-band-help:not([open]) > :not(summary) { display: none; }
       #wifi-counts p, #wifi-band-help p, #radio-help p { margin: 0 0 8px; }
       #wifi-count-rows { container: wifi-counts / inline-size; }
-      #wifi-count-rows button {
+      :is(#wifi-count-rows, #wifi-limit-rows) button {
         display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center;
         width: 100%; padding: 6px 0; border: 0; border-top: 1px solid var(--line); border-radius: 0;
         color: var(--wave); text-align: start; font-size: inherit; overflow-wrap: anywhere;
       }
-      #wifi-count-rows bdi {
+      :is(#wifi-count-rows, #wifi-limit-rows) bdi {
         display: inline-block; max-inline-size: 100%; vertical-align: top;
         text-decoration: underline; text-underline-offset: 3px;
       }
       #wifi-count-rows strong { color: var(--ink); font-size: var(--body); font-variant-numeric: tabular-nums; }
+      #wifi-limit-source { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 8px; margin-block: 8px; }
+      #wifi-limit-host { color: var(--ink); font-weight: 650; overflow-wrap: anywhere; }
+      #wifi-limit-rows button { display: flex; flex-wrap: wrap; justify-content: space-between; row-gap: 2px; }
+      #wifi-limit-rows span { color: var(--muted); font-weight: 450; font-variant-numeric: tabular-nums; }
+      #wifi-limits .overview-pages { margin-top: 0; }
       @container wifi-counts (max-width: 20rem) {
         #wifi-count-rows .wifi-divider { display: none; }
         #wifi-count-rows .wifi-divider + bdi {
@@ -2248,7 +2253,7 @@
         }
       }
       /* Keep the lower edge of the focus outline above the following row. */
-      :is(#wifi-count-rows, #wifi-survey-rows) button:focus-visible { position: relative; z-index: 1; }
+      :is(#wifi-count-rows, #wifi-survey-rows, #wifi-limit-rows) button:focus-visible { position: relative; z-index: 1; }
       .ble-setup a, .wifi-settings, #rf-setup a, .mesh-action {
         display: flex; align-items: center; min-height: 44px; width: fit-content; max-width: 100%;
         color: var(--wave); font-size: var(--body); font-weight: 620; text-underline-offset: 3px; overflow-wrap: anywhere;
@@ -2796,7 +2801,13 @@
                 </dd>
               </div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1"/></svg>Wi-Fi</dt><dd><span id="overview-wifi"><button class="source-count" id="wifi-count-link" type="button" aria-controls="page-sources" hidden></button><span id="wifi-summary">Waiting for an update</span></span>
-                <div id="overview-wifi-limit" hidden></div>
+                <details id="wifi-limits" class="reading-guide" hidden>
+                  <summary id="overview-wifi-limit" hidden></summary>
+                  <div class="overview-pages" id="overview-limit-pages" role="group" aria-label="Sources with omitted interfaces" hidden></div>
+                  <div id="wifi-limit-source"><bdi id="wifi-limit-host"></bdi><span id="wifi-limit-count"></span></div>
+                  <div id="wifi-limit-rows" role="group" aria-labelledby="wifi-limit-host wifi-limit-count"></div>
+                  <p>The four interfaces shown can change between checks.</p>
+                </details>
                 <a class="wifi-settings" id="overview-wifi-settings" href="/config/integrations/integration/spectrum_observatory" hidden>Open Spectrum Observatory settings</a>
                 <details id="wifi-counts" hidden>
                   <summary id="wifi-count-title"></summary>
@@ -5440,14 +5451,30 @@
 
   const rankedChannelLimit = 12;
 
-  // Pure snapshot projection shared by the overview and adapter inspector.
-  function wifiObservers(fmt, sources) {
+  function limitedWifiSources(sources) {
     const limited = new Map();
+    if (!sources.some(node => node.interface_total != null)) return limited;
+    const seen = new Set();
     for (const node of sources) {
-      if (node.state !== 'stale' && node.interfaces?.length === 4 && boundedInt(node.interface_total, 5, 0x7fffffff)) {
+      // An interface shortcut must identify exactly one row in the source picker.
+      if (seen.has(node.id)) {
+        limited.delete(node.id);
+        continue;
+      }
+      seen.add(node.id);
+      if (!['fresh', 'waiting', 'unavailable'].includes(node.state) || node.interfaces?.length !== 4 ||
+          !boundedInt(node.interface_total, 5, 0x7fffffff) || typeof node.id !== 'string' || !node.id.trim() || node.id.includes(':')) continue;
+      const names = node.interfaces.map(row => row.name);
+      if (names.every(name => typeof name === 'string' && name.trim()) && new Set(names).size === names.length) {
         limited.set(node.id, node.interface_total);
       }
     }
+    return limited;
+  }
+
+  // Pure snapshot projection shared by the overview and adapter inspector.
+  function wifiObservers(fmt, sources) {
+    const limited = limitedWifiSources(sources);
     const omitted = [...limited.values()].reduce((sum, total) => sum + total - 4, 0);
     const observers = sources.flatMap(node => node.interfaces?.length ? node.interfaces.map(iface => ({
       key: `${node.id}:${iface.name}`, label: `${node.id} / ${iface.name}`, option: `${iface.name} · ${node.id}`,
@@ -5529,6 +5556,22 @@
       rows.push({ key, sourceId, label, name, count, identity: wifiInterfaceKey(adapter) });
     }
     return [...remaining.values()].every(value => value === 0) ? rows : [];
+  }
+
+  function wifiLimitGroups({ observers, contributions }) {
+    const groups = new Map();
+    for (const [id, total] of observers.limited) groups.set(id, { id, total, rows: [] });
+    const counts = new Map(contributions.map(row => [row.key, row.count]));
+    for (const row of observers.adapters) {
+      const group = groups.get(row.sourceId);
+      if (!group) continue;
+      group.rows.push({
+        identity: wifiInterfaceKey(row), key: row.key, name: row.name,
+        count: counts.get(row.key), status: row.state === 'unavailable' ? 'Unavailable'
+          : row.channels.length ? 'Saved results' : 'No recent results',
+      });
+    }
+    return [...groups.values()];
   }
 
   function wifiSourceMessage(source, localState, data) {
@@ -7707,6 +7750,7 @@
     #wifiBand = '';
     #previewPage = {};
     #compareCounts;
+    #showWifiLimits;
     #compareSurveys;
     #bandChoice;
     #localWifiInterfaces;
@@ -7814,6 +7858,7 @@
       });
       this.#compareCounts = this.#bindWifiComparison('count', 'Wi-Fi sources', (button, item) =>
         this.#countButton(button, item));
+      this.#showWifiLimits = this.#bindWifiLimits();
       this.#compareSurveys = this.#bindWifiComparison('survey', 'Wi-Fi readings', (button, item) =>
         this.#surveyButton(button, item.row));
       for (const [id, target] of [
@@ -8989,6 +9034,56 @@
       this.#text(kind + '-summary', action ? note : text);
     }
 
+    #bindWifiRows(list, details) {
+      list.addEventListener('click', event => {
+        const button = event.target.closest('button');
+        if (!button || !details.open || details.hidden) return;
+        if (!this.#lastSnapshot || overdue(this.#lastSnapshot)) return this.#holdReadings();
+        this.#inspectWifi(button.dataset.observer, button);
+      });
+    }
+
+    // Keep each host's reported interfaces together, even across a reorder.
+    #bindWifiLimits() {
+      const title = this.$('overview-wifi-limit');
+      const details = title.parentElement;
+      const list = this.$('wifi-limit-rows');
+      const pages = this.$('overview-limit-pages');
+      let groups = [];
+      let selected;
+      const draw = (index = -1) => {
+        const [group] = this.#previewRows('limit', groups, index);
+        selected = group?.id;
+        this.#text('wifi-limit-host', selected ?? '');
+        this.#text('wifi-limit-count', group ? '4 of ' + this.#fmt.num(group.total) + ' shown' : '');
+        sourceButtons(list, group?.rows ?? [], title, (button, row) => {
+          const { count } = row;
+          const status = count == null ? row.status : this.#fmt.num(count) + (count === 1 ? ' result' : ' results');
+          const label = row.name + ' ' + status + ', ' + group.id + '. View Wi-Fi interface';
+          if (button.getAttribute('aria-label') === label) return;
+          button.dataset.observer = row.key;
+          button.setAttribute('aria-label', label);
+          button.replaceChildren(element('bdi', row.name), element('span', status));
+        });
+      };
+      this.#bindPreviewPages('limit', list.id, 'Wi-Fi source', draw);
+      this.#bindWifiRows(list, details);
+      return model => {
+        const omitted = model?.observers.omitted ?? 0;
+        if (!omitted && details.hidden) return;
+        const active = this.shadowRoot.activeElement;
+        groups = omitted ? wifiLimitGroups(model) : [];
+        if (!omitted) {
+          if (details.contains(active)) this.$('go-sources').focus({ preventScroll: true });
+          details.open = false;
+        } else if (groups.length === 1 && pages.contains(active)) title.focus({ preventScroll: true });
+        details.hidden = title.hidden = !omitted;
+        this.#text(title.id, omitted ? this.#fmt.num(omitted) +
+          (omitted === 1 ? ' interface not shown' : ' interfaces not shown') : '');
+        draw(groups.findIndex(group => group.id === selected));
+      };
+    }
+
     // Page the already validated rows. A poll can move a focused source
     // or the return destination of the open inspector to a different page.
     #bindWifiComparison(kind, label, render) {
@@ -9026,12 +9121,7 @@
         all.setAttribute('aria-expanded', String(all.getAttribute('aria-expanded') !== 'true'));
         draw();
       });
-      list.addEventListener('click', event => {
-        const button = event.target.closest('button');
-        if (!button || !details.open) return;
-        if (!this.#lastSnapshot || overdue(this.#lastSnapshot)) return this.#holdReadings();
-        this.#inspectWifi(button.dataset.observer, button);
-      });
+      this.#bindWifiRows(list, details);
       return items => {
         if (items.length < 2 && details.hidden) return;
         rows = items.length > 1 ? items : [];
@@ -9634,9 +9724,7 @@
       const channelSource = this.#wifiTarget('wifi-count-link', single ? model.contributions : []);
       this.#sourceCount('wifi', online ? wifiMessage : 'Unavailable',
         channelSource && 'View channels for ' + channelSource.label);
-      this.$('overview-wifi-limit').hidden = !omitted;
-      this.#text('overview-wifi-limit', omitted ? this.#fmt.num(omitted) +
-        (omitted === 1 ? ' interface not shown' : ' interfaces not shown') : '');
+      this.#showWifiLimits(omitted ? model : null);
       this.#text('overview-wifi-settings', data.ble.state === 'disabled'
         ? 'Open Spectrum Observatory settings' : 'Review Nearby Wi-Fi settings');
       this.#wifiCounts(online ? model.contributions : []);
@@ -10505,17 +10593,18 @@
 
     #previewRows(kind, rows, focusedIndex = -1, showAll = false) {
       const id = 'overview-' + kind + '-';
-      const page = focusedIndex >= 0 ? Math.floor(focusedIndex / PREVIEW_SIZE) : this.#previewPage[kind] ?? 0;
-      this.#previewPage[kind] = Math.max(0, Math.min(page, Math.ceil(rows.length / PREVIEW_SIZE) - 1));
-      const start = this.#previewPage[kind] * PREVIEW_SIZE;
-      const end = Math.min(start + PREVIEW_SIZE, rows.length);
+      const size = kind === 'limit' ? 1 : PREVIEW_SIZE;
+      const page = focusedIndex >= 0 ? Math.floor(focusedIndex / size) : this.#previewPage[kind] ?? 0;
+      this.#previewPage[kind] = Math.max(0, Math.min(page, Math.ceil(rows.length / size) - 1));
+      const start = this.#previewPage[kind] * size;
+      const end = Math.min(start + size, rows.length);
       const num = this.#fmt.num;
-      const noun = kind === 'mesh' ? 'Report' : kind === 'noise' ? 'Radio' : 'Row';
+      const noun = kind === 'mesh' ? 'Report' : kind === 'noise' ? 'Radio' : kind === 'limit' ? 'Source' : 'Row';
       const range = end === start + 1 ? noun + ' ' + num(end) : noun + 's ' + num(start + 1) + '–' + num(end);
-      this.#text(id + 'range', rows.length > PREVIEW_SIZE ? range + ' of ' + num(rows.length) : '');
+      this.#text(id + 'range', rows.length > size ? range + ' of ' + num(rows.length) : '');
       this.$(id + 'back').setAttribute('aria-disabled', String(start === 0));
       this.$(id + 'next').setAttribute('aria-disabled', String(end === rows.length));
-      this.$(id + 'pages').hidden = showAll || rows.length <= PREVIEW_SIZE;
+      this.$(id + 'pages').hidden = showAll || rows.length <= size;
       return showAll ? rows : rows.slice(start, end);
     }
 

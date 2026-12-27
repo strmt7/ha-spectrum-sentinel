@@ -1644,6 +1644,27 @@ Stack them in narrow columns. Keep the [focus outline](https://www.w3.org/WAI/WC
 above the next row in both lists. The browser checks measure each name
 and check the outline on a middle row.
 
+**Which host left out interfaces?** At `966f358` the total in Sources
+was plain text. The new duplicate-name test also found nine omissions
+where only four could be attributed unambiguously. Keep the aggregate
+visible and [expand the details](https://design-system.service.gov.uk/components/details/)
+in place. Page by affected host, keeping its four reported interfaces
+together. As with [Grafana data links](https://grafana.com/docs/grafana/latest/visualizations/panels-visualizations/configure-data-links/),
+open the report for the selected row. Keep its
+[visible words in the accessible name](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html).
+No change to the collector, history or polling interval.
+
+Of 2,834 TypeScript and CSS files in the [pinned Home Assistant frontend](https://github.com/home-assistant/frontend/tree/fdda759a62a4231de9ece48ba06c7b2d26546ecc/src),
+63 contain `<ha-expansion-panel`. Examples include
+[Wi-Fi settings](https://github.com/home-assistant/frontend/blob/fdda759a62a4231de9ece48ba06c7b2d26546ecc/src/panels/config/network/supervisor-network.ts#L135)
+and [Matter device details](https://github.com/home-assistant/frontend/blob/fdda759a62a4231de9ece48ba06c7b2d26546ecc/src/panels/config/devices/device-detail/integration-elements/matter/ha-device-info-matter.ts#L53).
+The sidebar uses its existing native disclosure and page buttons. The
+[panel tests](../tests/panel.test.mjs) traverse all nine sources, reorder
+them during inspection, replace an interface and expire readings.
+See `wifi-limit-pages-phone.png` and `wifi-limit-pages-desktop.png` in
+the hosted captures. In UX-1 ask someone to find which host reported
+four of six interfaces and return from its first interface.
+
 Expanding a saved Wi-Fi channel leaves the inspector selection and search
 alone. Unchanged rows survive refreshes. Changes to values, access or
 number formatting invalidate the rendered data. The [browser checks](../tests/sidebar_browser.py)

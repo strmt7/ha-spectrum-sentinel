@@ -859,6 +859,14 @@ Expiry clears the total. Older reports without it give no evidence of omitted
 interfaces. The overview adds the known omissions across current sources.
 The Wi-Fi view gives the selected source's figures.
 
+Expand the total under **Sources** to check each affected host. The
+four rows name only interfaces in the current report. An unavailable
+row is still one of those four. A host that reports no recent results
+can still show which interfaces it checked. The list excludes ambiguous
+host or interface names within a report. Two different hosts can use
+the same interface name. The panel shows result counts only when the
+channel totals agree with the source reports.
+
 **Nearby activity** uses only the reports that supplied saved results at
 the selected time. The optional `wifi_omitted` number sums each of those
 reports' known omissions (`interface_total` minus four). A waiting host,

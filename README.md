@@ -67,6 +67,12 @@ interfaces from different pages. Each list remembers its own page.
 Select a row to open its report. Press Escape at the report heading
 to return to that row while it’s still available.
 
+If **Sources** says **2 interfaces not shown**, expand that line to see
+which host left them out. Each page shows the four interfaces that host
+included. Select one to check its results or find out why a reading is
+missing. Use the arrows to switch hosts. The group can change between
+checks.
+
 See the [comparison and hardware guide](docs/evidence/competitive-review/README.md).
 
 When Home Assistant reports signal strength, Overview shows up to three

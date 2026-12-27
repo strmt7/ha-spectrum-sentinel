@@ -114,6 +114,12 @@ row or the row that opened the inspector across page boundaries. If the
 list shrinks to one page, move focus from a retired control to the
 comparison heading.
 
+When a Wi-Fi report leaves out interfaces, keep the total visible even
+when the details are closed. Show one affected host per page so its four
+reported interfaces stay together. The host name, fraction shown and
+interface status must fit in the Sources column at enlarged text sizes.
+Keep that page independent of the two measurement comparisons.
+
 When the driver inventory is the only Wi-Fi evidence and no reading or
 setup action takes priority, the overview leads to the band list. It keeps
 configuration separate from channel activity. An unloaded mesh entry has

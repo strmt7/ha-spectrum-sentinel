@@ -4755,6 +4755,148 @@ test('Wi-Fi comparisons distinguish matching interface names on different hosts'
   assert.equal(get('wifi-count-host').textContent, 'Home Assistant');
 });
 
+test('Wi-Fi coverage pages keep all four interfaces together and follow a returning reader', async t => {
+  const timers = controlTimers(t);
+  const sources = fullWifiRoster().map((source, i) => ({...source, interface_total:5 + i}));
+  const {root, requests, setViewer} = mount(t, () => ({...empty, wifi_sources:sources}));
+  await tick();
+  const get = id => root.getElementById(id);
+  const title = get('overview-wifi-limit'), details = title.parentElement;
+  assert.equal(title.localName, 'summary');
+  assert.equal(title.textContent, '45 interfaces not shown');
+  assert.equal(details.localName, 'details');
+  assert.equal(details.open, false);
+  const list = get('wifi-limit-rows'), host = get('wifi-limit-host');
+  const pages = get('overview-limit-pages'), next = get('overview-limit-next');
+  const range = get('overview-limit-range'), back = get('overview-limit-back');
+  assert.equal(next.getAttribute('aria-controls'), list.id);
+  assert.equal(back.getAttribute('aria-disabled'), 'true');
+  next.click();
+  list.firstElementChild.click();
+  assert.ok(get('page-sources').hidden);
+  assert.equal(host.textContent, 'Home Assistant');
+  title.click();
+  const visited = new Set();
+  for (let i = 0; i < 9; i++) {
+    assert.equal(range.textContent, 'Source ' + (i + 1) + ' of 9');
+    assert.equal(host.textContent, sources[i].id);
+    assert.equal(get('wifi-limit-count').textContent, '4 of ' + (5 + i) + ' shown');
+    assert.equal(list.childElementCount, 4);
+    for (const button of list.children) {
+      assert.ok(button.dataset.observer.startsWith(sources[i].id + ':'));
+      assert.equal(button.getAttribute('aria-label'),
+        button.firstElementChild.textContent + ' 2 results, ' + sources[i].id + '. View Wi-Fi interface');
+      visited.add(button.dataset.observer);
+    }
+    next.click();
+  }
+  assert.equal(visited.size, 36);
+  assert.equal(next.getAttribute('aria-disabled'), 'true');
+  assert.equal(get('overview-count-range').textContent, 'Rows 1–3 of 36');
+  const last = list.lastElementChild;
+  last.firstElementChild.click();
+  assert.equal(root.activeElement, get('wifi-title'));
+  assert.equal(get('wifi-select').value, 'relay-8:radio-4');
+  assert.match(get('wifi-method').textContent, /4 of 13 interfaces for relay-8/);
+  assert.equal(requests.length, 1);
+  sources.reverse();
+  sources[0].interfaces.reverse();
+  sources[0].interface_total = 17;
+  await timers.advance(1);
+  root.activeElement.dispatchEvent(new dom.window.KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
+  assert.equal(root.activeElement, last);
+  assert.equal(list.firstElementChild, last);
+  assert.equal(range.textContent, 'Source 1 of 9');
+  assert.equal(get('wifi-limit-count').textContent, '4 of 17 shown');
+  sources[0].interfaces[0].interface_revision++;
+  await timers.advance(1);
+  assert.equal(root.activeElement, title);
+  assert.ok(!last.isConnected);
+  last.click();
+  assert.ok(get('page-sources').hidden);
+  next.focus();
+  sources.splice(1);
+  await timers.advance(1);
+  assert.equal(root.activeElement, title);
+  assert.ok(pages.hidden && !range.textContent && details.open);
+  list.firstElementChild.focus();
+  sources[0].state = 'stale';
+  await timers.advance(1);
+  assert.equal(root.activeElement, get('go-sources'));
+  assert.ok(details.hidden && !details.open && !host.textContent && !list.childElementCount);
+  sources[0].state = 'fresh';
+  await timers.advance(1);
+  assert.ok(!details.hidden && !details.open);
+  title.click();
+  setViewer({id:'guest', is_admin:false});
+  assert.ok(details.hidden && !details.open && !host.textContent && !list.childElementCount);
+});
+
+test('Wi-Fi coverage names only unambiguous reported interfaces and never borrows station totals', async t => {
+  const timers = controlTimers(t);
+  const [a, b, c, d] = fullWifiRoster();
+  a.station = {state:'checked', interface_total:8, links:[]};
+  b.interface_total = 6;
+  b.interfaces[0].name = b.interfaces[1].name;
+  c.interface_total = 7;
+  d.interface_total = 8;
+  const sources = [a, b, c, {...c}, d];
+  const {root} = mount(t, () => ({...empty, wifi_sources:sources}));
+  await tick();
+  const get = id => root.getElementById(id);
+  const title = get('overview-wifi-limit');
+  assert.equal(title.textContent, '4 interfaces not shown');
+  title.click();
+  assert.equal(get('wifi-limit-host').textContent, d.id);
+  assert.ok(get('overview-limit-pages').hidden);
+  const list = get('wifi-limit-rows');
+  assert.doesNotMatch(list.textContent, /2 results/);
+  sources.splice(0, 4);
+  d.count = 4;
+  Object.assign(d.interfaces[0], {state:'unavailable', channels:[]});
+  Object.assign(d.interfaces[1], {state:'waiting', channels:[]});
+  await timers.advance(1);
+  assert.deepEqual([...list.children].map(button => button.lastElementChild.textContent),
+    ['Unavailable', 'No recent results', '2 results', '2 results']);
+  list.firstElementChild.click();
+  assert.equal(get('wifi-select').value, 'relay-3:radio-1');
+  assert.match(get('wifi-empty').textContent, /couldn’t read/);
+});
+
+test('Wi-Fi coverage rejects old actions and drops names on disconnect', async t => {
+  const timers = controlTimers(t);
+  let wall = 100000;
+  t.mock.method(Date, 'now', () => wall);
+  const sources = fullWifiRoster().slice(1, 3).map(row => ({...row, interface_total:6}));
+  const {root, requests, setViewer} = mount(t, () => ({...empty, wifi_sources:sources}));
+  await tick();
+  const get = id => root.getElementById(id);
+  const details = get('wifi-limits'), list = get('wifi-limit-rows');
+  for (const action of [() => get('overview-limit-next'), () => list.firstElementChild]) {
+    details.open = true;
+    const before = requests.length;
+    const button = action();
+    wall += 8000;
+    button.focus();
+    button.click();
+    assert.ok(get('readings').hidden && get('page-sources').hidden);
+    assert.equal(root.activeElement, get('tab-overview'));
+    assert.equal(requests.length, before);
+    await timers.advance(1);
+    assert.equal(get('wifi-limit-host').textContent, 'relay-1');
+  }
+  const saved = list.firstElementChild;
+  setViewer(adminViewer, false);
+  await tick();
+  assert.ok(details.hidden && !details.open);
+  assert.equal(get('overview-limit-range').textContent, '');
+  assert.equal(get('wifi-limit-count').textContent, '');
+  assert.equal(list.childElementCount, 0);
+  assert.doesNotMatch(details.textContent, /relay-/);
+  saved.click();
+  assert.ok(get('page-sources').hidden);
+});
+
 test('Wi-Fi coverage separates omitted interfaces from failed reads and expires per source', async t => {
   const make = (id, total) => ({ id, backend: 'iw', state: 'waiting', interface_total: total,
     interfaces: [1, 2, 3, 4].map(i => ({ name: 'wifi' + i, state: 'waiting', channels: [], survey: [] })) });

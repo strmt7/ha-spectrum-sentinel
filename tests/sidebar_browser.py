@@ -4929,7 +4929,7 @@ async function measure() {
   }
   if (mode === 'measurements') get('wifi-surveys').open = true;
   if (mode === 'wifi-pages') {
-    for (const kind of ['count', 'survey']) {
+    for (const kind of ['limit', 'count', 'survey']) {
       get('wifi-' + kind + 's').open = true;
       get('overview-' + kind + '-next').click();
     }
@@ -5038,6 +5038,20 @@ async function measure() {
         issue('columns failed to reflow');
     }
     if (mode === 'wifi-pages') {
+      const limits = get('wifi-limits'), title = get('overview-wifi-limit');
+      const list = get('wifi-limit-rows'), controls = [...limits.querySelectorAll('button')];
+      const host = bounds(get('wifi-limit-host')), count = bounds(get('wifi-limit-count'));
+      if (title.innerText !== '45 interfaces not shown' || get('overview-limit-range').innerText !== 'Source 2 of 9' ||
+          get('wifi-limit-host').innerText !== 'studio-upstairs' || get('wifi-limit-count').innerText !== '4 of 6 shown' ||
+          list.children.length !== 4 || controls.length !== 6 ||
+          [...list.children].some((button, i) => button.dataset.observer !== 'studio-upstairs:radio-' + (i + 1)))
+        issue('wrong page of partial Wi-Fi reports');
+      if ([title, ...controls].some(el => {
+        const b = bounds(el), box = bounds(limits);
+        return b.height < 44 || b.width < 44 || b.left < box.left - 1 || b.right > box.right + 1 ||
+          el.scrollWidth > el.clientWidth + 1;
+      }) || (host.right > count.left && host.bottom > count.top) || count.bottom > bounds(list).top)
+        issue('clipped partial Wi-Fi report');
       for (const kind of ['count', 'survey']) {
         const group = get('wifi-' + kind + 's'), box = bounds(group);
         const range = get('overview-' + kind + '-range');
@@ -5427,7 +5441,7 @@ return root.activeElement === get('wifi-title') && get('wifi-observer').innerTex
 
 
 def check_comparison_pages(root, session, post, output, name, width):
-    """Open the second page, compare all rows, then return to the same interface."""
+    """Check a partial report, compare all rows and return to the same interface."""
     post(
         "/execute/async",
         {
@@ -5440,7 +5454,7 @@ document.fonts.ready.then(() => requestAnimationFrame(() => done(null)));
         },
     )
     tab, enter, escape = "\ue004", "\ue007", "\ue00c"
-    for kind in ("count", "survey"):
+    for kind in ("limit", "count", "survey"):
 
         def verify(expression, kind=kind):
             if not post(
@@ -5449,7 +5463,10 @@ document.fonts.ready.then(() => requestAnimationFrame(() => done(null)));
                     "script": """
 const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
 const get = id => root.getElementById(id);
-const prefix = 'wifi-' + arguments[0], list = get(prefix + '-rows'), title = get(prefix + '-title');
+const prefix = 'wifi-' + arguments[0], list = get(prefix + '-rows');
+const title = list.closest('details').querySelector('summary');
+const limited = arguments[0] === 'limit';
+const target = list.children[limited ? 0 : 1];
 const all = get(prefix + '-all'), details = title.parentElement;
 const next = get('overview-' + arguments[0] + '-next');
 """
@@ -5465,21 +5482,22 @@ const next = get('overview-' + arguments[0] + '-next');
         for key in (enter, tab, tab, enter):
             press_key(post, key)
         verify(
-            "return root.activeElement === next && list.children[1].dataset.observer === 'studio-upstairs:radio-1';"
+            "return root.activeElement === next && target.dataset.observer === 'studio-upstairs:radio-1';"
         )
         press_key(post, tab)
-        press_key(post, enter)
-        verify(
-            "return root.activeElement === all && list.childElementCount === 36 && all.getAttribute('aria-expanded') === 'true';"
-        )
-        for key in (enter, tab, tab):
-            press_key(post, key)
+        if kind != "limit":
+            press_key(post, enter)
+            verify(
+                "return root.activeElement === all && list.childElementCount === 36 && all.getAttribute('aria-expanded') === 'true';"
+            )
+            for key in (enter, tab, tab):
+                press_key(post, key)
         verify("""
 details.scrollIntoView({block:'center', behavior:'instant'});
 const box = details.getBoundingClientRect();
-const ring = getComputedStyle(list.children[1]);
+const ring = getComputedStyle(target);
 return parseFloat(ring.outlineWidth) >= 2 && Number(ring.zIndex) > 0 &&
-  list.childElementCount === 3 && root.activeElement === list.children[1] &&
+  list.childElementCount === (limited ? 4 : 3) && root.activeElement === target &&
   root.activeElement.dataset.observer === 'studio-upstairs:radio-1' &&
   box.top >= document.querySelector('.fixture').getBoundingClientRect().bottom && box.bottom <= innerHeight;
 """)
@@ -5491,8 +5509,15 @@ return parseFloat(ring.outlineWidth) >= 2 && Number(ring.zIndex) > 0 &&
         verify(
             "return root.activeElement === get('wifi-title') && get('wifi-select').value === 'studio-upstairs:radio-1';"
         )
+        if kind == "limit":
+            verify(
+                "return get('wifi-method').textContent.includes('4 of 6 interfaces for studio-upstairs');"
+            )
         press_key(post, escape)
-        verify("return details.open && root.activeElement === list.children[1];")
+        verify("return details.open && root.activeElement === target;")
+        if kind == "limit":
+            print(f"PASS: Wi-Fi interface coverage by source at {width} CSS pixels")
+            verify("title.click(); return !details.open;")
     print(f"PASS: both Wi-Fi comparisons with 36 interfaces at {width} CSS pixels")
 
 
