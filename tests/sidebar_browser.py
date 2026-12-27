@@ -6769,7 +6769,8 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
     ):
         raise AssertionError("Unmatched Bluetooth reports obscured the selected minute")
     save_capture(
-        output / "bluetooth-unmatched-phone.png", screenshot(root, session, 320, 1080)
+        output / "bluetooth-unmatched-minute-phone.png",
+        screenshot(root, session, 320, 1080),
     )
     print("PASS: unmatched Bluetooth reports from Overview at 320px")
     if not post(

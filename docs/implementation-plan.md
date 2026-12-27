@@ -2524,9 +2524,13 @@ from the same read. Check all registrations, including other groups.
 The [Core exercise](../tests/ha_smoke.py) distinguishes earlier reports
 from the two new signals. The [expiry test](../tests/test_ble_signal_history.py)
 checks 640 instants over 2,048 reports and preserves the advertiser sensor
-deadline. In `bluetooth-unmatched-phone.png`, follow the address count
+deadline. In `bluetooth-unmatched-minute-phone.png`, follow the address count
 from Overview to see how many reports lack a match. Ask a new user
 whether that number can tell them how many scanners disconnected.
+Keep `bluetooth-unmatched-phone.png` for the chart interval. At `e3bc568`
+the two captures shared a filename. [Local checks](../tests/test_sidebar_capture.py)
+now catch repeated literal names before the hosted run. Exclusive writes
+still protect images with generated names.
 
 Both lines show unmatched intervals as isolated diamonds with
 [explanatory text](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html).
