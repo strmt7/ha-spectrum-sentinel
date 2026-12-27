@@ -2115,6 +2115,14 @@ if (root.activeElement !== title || title.nextElementSibling.hidden ||
     title.getBoundingClientRect().top < document.querySelector('.fixture').offsetHeight ||
     document.documentElement.scrollWidth > innerWidth + 1) return false;
 if (!group) return get('wifi-observer').textContent.includes('Radio 1');
+if (group === 'Sensors' && innerWidth === 320) {
+  const count = get('path-count').getBoundingClientRect();
+  const clear = get('path-clear').getBoundingClientRect();
+  const restore = get('path-restore').getBoundingClientRect();
+  if (Math.abs(count.top + count.height/2 - clear.top - clear.height/2) > 1 ||
+      clear.left < count.right + 6 || restore.top < clear.bottom + 6 ||
+      clear.height < 44 || restore.height < 44) return false;
+}
 return get('path-groups').querySelector(':checked').value === group &&
   !get('path-filter').value && !get('path-restore').hidden &&
   root.querySelectorAll('#coverage-rows tr:not([hidden])').length === expected;
@@ -2122,7 +2130,9 @@ return get('path-groups').querySelector(':checked').value === group &&
                 "args": [heading, group, expected],
             },
         ):
-            raise AssertionError(f"Wrong destination from {source} count at {width}")
+            raise AssertionError(
+                f"Wrong report or misaligned actions from {source} count at {width}"
+            )
         if capture and source == "sensor":
             capture("sensor-group")
         press_key(post, "\ue00c")

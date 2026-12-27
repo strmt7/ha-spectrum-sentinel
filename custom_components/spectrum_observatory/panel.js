@@ -3436,8 +3436,8 @@
               <div id="path-buttons">
                 <button type="button" id="scanner-review-open" aria-controls="scanner-review" aria-describedby="scanner-search-change" hidden>Review scanners</button>
                 <button type="button" id="path-clear" aria-label="Clear filter" hidden><span>Clear<span class="filter-word"> filter</span></span></button>
-                <button type="button" id="path-restore" aria-controls="path-filter path-groups paths-table" hidden>Restore previous filter</button>
               </div>
+              <button type="button" id="path-restore" aria-controls="path-filter path-groups paths-table" hidden>Restore previous filter</button>
             </div>
           </div>
           <div id="scanner-search-notice">

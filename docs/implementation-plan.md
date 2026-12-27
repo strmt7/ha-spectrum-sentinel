@@ -2255,6 +2255,10 @@ show **Clear** beside the review button and keep [the full accessible
 name](https://www.w3.org/WAI/WCAG22/Understanding/label-in-name.html).
 The embedded layout test checks alignment and 44 px targets for one, two
 and three matches at 14 widths with standard and enlarged text.
+On `3bd0535`, the **Sensors** phone capture showed three rows of controls
+where two had fit before. **Restore previous filter** now wraps independently.
+The 320 px shortcut check keeps the count and **Clear filter** together
+above it.
 
 If a shortcut clears the filter, **Restore previous filter** brings back
 the search and source type. The panel applies them to the latest reports.
