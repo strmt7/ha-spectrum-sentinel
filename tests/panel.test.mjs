@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 
 // Register the real custom element once, without reading or evaluating source text.
@@ -8210,6 +8211,36 @@ test('allowed radios require current local reports and never borrow a missing bi
   assert.ok(note.hidden);
   assert.equal(note.textContent,'');
   assert.equal(get('wifi-interface-list').children.length,0);
+});
+
+test('Wi-Fi roles in the adapter and band previews reach different sections', async t => {
+  // Only run the checked-in fixture's inline script. External resource loading stays disabled.
+  const preview = await JSDOM.fromFile(fileURLToPath(import.meta.resolve('./sidebar_preview.html')), {
+    runScripts: 'dangerously',
+  });
+  try {
+    for (const [mode, adapter] of [['wifi-adapter-roles', true], ['wifi-roles', false]]) {
+      const fixture = preview.window.loadFixture(mode, true);
+      const {root, node} = mount(t, request => fixture.hass.callWS(request));
+      await tick();
+      root.getElementById('go-sources').click();
+      await tick();
+      const roles = root.getElementById('wifi-roles');
+      assert.equal(roles.hidden, !adapter, mode);
+      assert.equal(roles.querySelectorAll('section').length, adapter ? 2 : 0);
+      assert.equal(Boolean(root.querySelector('#wifi-hardware-rows .wifi-modes')), !adapter);
+      if (adapter) {
+        const title = root.getElementById('wifi-role-title');
+        title.focus();
+        assert.equal(root.activeElement, title);
+        assert.deepEqual([...roles.querySelectorAll('small')].map(tag => tag.previousElementSibling.textContent),
+          ['Monitor','Access point VLAN']);
+      }
+      node.remove();
+    }
+  } finally {
+    preview.window.close();
+  }
 });
 
 test('Wi-Fi roles work without bands and follow the adapter selection until expiry', async t => {

@@ -5821,7 +5821,7 @@ def check_adapter_roles(root, session, post, output, name, width):
         "/execute/async",
         {
             "script": """
-const done = arguments[0], root = loadFixture('wifi-roles', true).shadowRoot;
+const done = arguments[0], root = loadFixture('wifi-adapter-roles', true).shadowRoot;
 requestAnimationFrame(() => {
   root.getElementById('go-sources').click();
   requestAnimationFrame(() => {
@@ -5863,9 +5863,11 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
         raise AssertionError(
             f"Wi-Fi role labels or software markers misplaced at {width}px"
         )
-    save_capture(
-        output / f"wifi-roles-{name}.png", screenshot(root, session, width, 1080)
-    )
+    filename = {
+        "phone": "wifi-adapter-roles-phone.png",
+        "desktop": "wifi-adapter-roles-desktop.png",
+    }[name]
+    save_capture(output / filename, screenshot(root, session, width, 1080))
     print(f"PASS: Wi-Fi roles by adapter at {width} CSS pixels")
 
 
