@@ -1580,11 +1580,11 @@
       #noise-list .noise-pair span { font-variant-numeric: tabular-nums; color: var(--ink); }
       #noise-list .noise-action { color: var(--wave); font-weight: 600; margin-top: .35rem; }
       @container noise-preview (max-width: 24rem) {
-        #noise-source[hidden] + #noise-list button:has(strong) {
+        #noise-list button:has(.noise-path) {
           display: flex; flex-wrap: wrap; justify-content: space-between; row-gap: 3px;
         }
-        #noise-source[hidden] + #noise-list button:has(strong) > span { flex-basis: 100%; font-size: var(--note); }
-        #noise-source[hidden] + #noise-list strong { margin-inline-start: auto; font-size: var(--body); }
+        #noise-list .noise-path { flex-basis: 100%; font-size: var(--note); }
+        #noise-list .noise-path ~ strong { margin-inline-start: auto; font-size: var(--body); }
       }
       #overview-wifi-plot { margin-bottom: 0; overflow-wrap: anywhere; }
       #overview-wifi-plot h3 { color: var(--ink); }
@@ -5652,6 +5652,10 @@
     return { candidates, grouped, linked, rows, unmatched, total: limited.get('Home Assistant') };
   }
 
+  function localAdapterName(local, row) {
+    return local.grouped.has(row) ? 'Adapter ' + row.local_phy : '';
+  }
+
   function wifiSourceChoices(observers, local, observed, missing) {
     const grouped = !observed || observers.some(row => row.sourceId !== observed.sourceId);
     const multiple = observers.length > 1 || missing;
@@ -5659,8 +5663,8 @@
     let label = observed?.label ?? '';
     for (const row of observers) {
       const choice = wifiChoice(row, grouped, multiple);
-      if (local.grouped.has(row)) {
-        const adapter = 'Adapter ' + row.local_phy;
+      const adapter = localAdapterName(local, row);
+      if (adapter) {
         if (row === observed) label = row.sourceId + ' / ' + adapter + ' / ' + row.name;
         if (multiple) choice[2] = grouped ? row.sourceId + ' · ' + adapter : adapter;
       }
@@ -7779,7 +7783,7 @@
     #showWifiLimits;
     #compareSurveys;
     #bandChoice;
-    #localWifiInterfaces;
+    #wifiReport;
     #wifiRows = new Map();
     #risesKey;
     #evidenceViewer;
@@ -8147,8 +8151,7 @@
       });
       this.#bindPreviewPages('band', 'overview-wifi-bars', 'Wi-Fi bands', () =>
         this.#wifiPreview(null, inventoryRows(this.#data.wifi_hardware)));
-      this.#bindPreviewPages('noise', 'noise-list', 'noise readings', () =>
-        this.#noisePreview(wifiObservers(this.#fmt, this.#data.wifi_sources)));
+      this.#bindPreviewPages('noise', 'noise-list', 'noise readings', () => this.#noisePreview());
       this.#bindWifiRows(this.$('noise-list'));
       this.#bindPreviewPages('mesh', 'mesh-preview', 'diagnostic reports', () => {
         if (this.#evidenceViewer) this.#meshPreview(meshReports(this.#fmt, receiverRows(this.#data.receiver_paths)));
@@ -8708,6 +8711,10 @@
       if (received) this.#lastSnapshot = online ? startedNow() : undefined;
       this.$('readings').hidden = false;
       this.#data = data;
+      // The local adapter groups refer to these exact rows. Keep both views
+      // on one projection until a refresh, locale change or invalidation.
+      const { observers, inventory, localWifi } = model;
+      this.#wifiReport = { observers, inventory, localWifi, local: localWifiInterfaces(observers, inventory.ids) };
       this.#text('as-of', Number.isFinite(data.at) ? `Updated ${this.#fmt.time(data.at)}` : '');
       const sources = model.receivers;
       this.#meshHistory.update(online && this.#evidenceViewer ? data.mesh_history : null, data.at);
@@ -8763,8 +8770,7 @@
         this.#offerSample(available && recovery.preview, available && recovery.setup);
       }
       this.#sweep(data, online);
-      const { inventory } = model;
-      this.#wifi(model.observers, model.localWifi, inventory);
+      this.#wifi();
       const localOff = online && model.localWifi === 'disabled';
       this.$('wifi-settings').hidden = !localOff;
       this.$('wifi-local-off').hidden = !localOff || !model.observers.adapters.length;
@@ -9708,7 +9714,7 @@
     #overview(data, online, model) {
       const { primary, adapters } = model.observers;
       this.#wifiPreview(primary, model.inventory.all);
-      this.#noisePreview(model.observers);
+      this.#noisePreview();
       const { wifi, paths, mesh, setup, wifiCount, bleCount, hasPower, sensors } = model;
       // Check focused warnings before the setup preview replaces its links.
       const status = meshStatus(this.#fmt, online && paths ? paths : [], online ? mesh.length : 0);
@@ -10121,7 +10127,7 @@
     }
 
     #wifiLimits(observed, bands) {
-      if (!this.#localWifiInterfaces.linked.has(observed)) return {};
+      if (!this.#wifiReport.local.linked.has(observed)) return {};
       const { wifi_hardware, at } = this.#data;
       const survey = observed.surveyReading ? [observed.surveyReading.frequency_mhz] : observed.surveyFrequencies;
       if (survey) return { survey: channelPowerLimits(wifi_hardware, observed, at, bands, survey) };
@@ -10253,7 +10259,7 @@
     }
 
     #wifiRadioShortcut(observed, {ids, units}) {
-      const {candidates, linked: matches} = this.#localWifiInterfaces;
+      const {candidates, linked: matches} = this.#wifiReport.local;
       const button = this.$('wifi-view-phy');
       const phy = observed?.local_phy;
       const linked = matches.has(observed);
@@ -10287,7 +10293,7 @@
       const list = this.$('wifi-interface-list');
       const previous = [...list.children];
       const buttons = [];
-      const {rows, linked, unmatched, total} = this.#localWifiInterfaces;
+      const {rows, linked, unmatched, total} = this.#wifiReport.local;
       const showAdapter = !this.#wifiPhy && (ids.size > 1 || rows.length !== linked.size);
       for (const row of rows) {
         const phy = String(row.local_phy);
@@ -10341,16 +10347,16 @@
       return filtered ? rows : model.adapters;
     }
 
-    #wifi(model = wifiObservers(this.#fmt, this.#data?.wifi_sources ?? []), localState,
-        inventory = adapterInventory(this.#fmt, this.#data?.wifi_hardware)) {
+    #wifi() {
+      if (!this.#wifiReport) return;
+      const { observers: model, local, inventory, localWifi } = this.#wifiReport;
       const observers = model.adapters;
       const { observed, chooseInterface, pin, partial, absent } = wifiInspection(model, this.#wifiSelection);
       if (pin) this.#wifiSelection = pin;
       const missing = observers.length > 0 && !observed;
       this.$('wifi-control').hidden = observers.length < 2 && !missing;
-      this.#localWifiInterfaces = localWifiInterfaces(model, inventory.ids);
       const choices = this.#wifiChoices(model, observed);
-      const {label, options} = wifiSourceChoices(choices, this.#localWifiInterfaces, observed, missing);
+      const {label, options} = wifiSourceChoices(choices, local, observed, missing);
       this.$('wifi-observer').hidden = !observers.length;
       const stale = observed?.state === 'stale';
       this.#text('wifi-observer', chooseInterface ? 'Select an interface for ' + this.#wifiSelection
@@ -10387,7 +10393,7 @@
         : observed?.state === 'fresh' ? 'This source didn’t include signal readings for nearby access points.'
         : observed?.name && observed.state === 'unavailable'
           ? 'This interface couldn’t read the saved Wi-Fi results.'
-        : wifiSourceMessage(observed, localState, this.#data);
+        : wifiSourceMessage(observed, localWifi, this.#data);
       this.#text('wifi-empty', cacheMessage);
       this.#offerWifiChannels(model, rows.length);
       this.$('wifi-empty').classList.toggle('empty', this.$('wifi-survey').hidden);
@@ -10520,7 +10526,8 @@
       this.#channelLists.set(list, { source, signature });
     }
 
-    #noisePreview({ noisePreview: readings }) {
+    #noisePreview() {
+      const { observers: { noisePreview: readings }, local } = this.#wifiReport;
       const section = this.$('noise-preview');
       if (!readings.length && section.hidden) return;
       const list = this.$('noise-list');
@@ -10531,21 +10538,25 @@
       source.hidden = !sharedSource;
       this.#text('noise-source', sharedSource ? 'Source · ' + shown[0].row.sourceId : '');
       sourceButtons(list, shown, this.$('go-sources'), (button, { row: adapter }) => {
+        const group = localAdapterName(local, adapter);
+        const path = group ? [adapter.sourceId, group, adapter.name].join(' / ') : adapter.label;
         const channels = adapter.noiseChannels;
         const preview = channels?.slice(0, PREVIEW_SIZE);
         const action = preview && (channels.length > preview.length ? 'View all ' : 'View ') +
           this.#fmt.num(channels.length) + ' channels';
         const frequency = !preview && this.#fmt.fine(adapter.surveyReading.frequency_mhz) + ' MHz';
-        const label = preview ? [action, adapter.label, ...preview.map(pair => pair.join(' '))].join(', ')
-          : ['View Wi-Fi noise', adapter.label, frequency, adapter.noiseLabel].join(', ');
+        const label = preview ? [action, path, ...preview.map(pair => pair.join(' '))].join(', ')
+          : ['View Wi-Fi noise', path, frequency, adapter.noiseLabel].join(', ');
         // The spoken label always includes the host, even when it moves to the heading.
         if (!regrouped && button.getAttribute('aria-label') === label) return;
         button.dataset.observer = adapter.key;
         button.setAttribute('aria-label', label);
         const name = element('span', '');
         if (!sharedSource && adapter.name) name.append(adapter.sourceId + ' / ');
+        if (group) name.append(group + ' / ');
         name.append(element('bdi', adapter.name || adapter.label));
         if (!preview) {
+          if (group || !sharedSource) name.className = 'noise-path';
           button.replaceChildren(name, element('small', frequency), element('strong', adapter.noiseLabel));
           return;
         }
@@ -10561,7 +10572,7 @@
         button.replaceChildren(name, ...rows, more);
       });
       section.hidden = !shown.length;
-      this.#text('noise-note', shown.length ? 'Choose a radio for details. Noise alone doesn’t prove interference.' : '');
+      this.#text('noise-note', shown.length ? 'Choose an interface for details. Noise alone doesn’t prove interference.' : '');
     }
 
     #linkPreview(row) {
@@ -10649,7 +10660,7 @@
       const start = this.#previewPage[kind] * size;
       const end = Math.min(start + size, rows.length);
       const num = this.#fmt.num;
-      const noun = kind === 'mesh' ? 'Report' : kind === 'noise' ? 'Radio' : kind === 'limit' ? 'Source' : 'Row';
+      const noun = kind === 'mesh' ? 'Report' : kind === 'noise' ? 'Interface' : kind === 'limit' ? 'Source' : 'Row';
       const range = end === start + 1 ? noun + ' ' + num(end) : noun + 's ' + num(start + 1) + '–' + num(end);
       this.#text(id + 'range', rows.length > size ? range + ' of ' + num(rows.length) : '');
       this.$(id + 'back').setAttribute('aria-disabled', String(start === 0));
@@ -11125,7 +11136,7 @@
       };
       this.$('wifi-hardware').hidden = !hardware;
       const details = inventory.antennaData.length || inventory.units.length || inventory.queues.length;
-      const {rows, linked} = this.#localWifiInterfaces;
+      const {rows, linked} = this.#wifiReport.local;
       const multiple = inventory.ids.size > 1 || rows.length > linked.size;
       this.#text('wifi-hardware-title', details || multiple ? 'Local Wi-Fi adapters' : 'Local Wi-Fi bands');
       const checked = multiple ? 'Home Assistant checked local adapters' : 'Home Assistant checked the adapter';

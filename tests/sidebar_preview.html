@@ -158,7 +158,7 @@
           ] },
       ];
     }
-    if (['noise', 'noise-pages', 'noise-channels', 'busy-channels', 'airtime-channels'].includes(mode)) {
+    if (['noise', 'noise-pages', 'noise-adapters', 'noise-channels', 'busy-channels', 'airtime-channels'].includes(mode)) {
       const radio = (name, frequency_mhz, noise_dbm) => ({
         name, state: 'waiting', channels: [], survey: [{ frequency_mhz, noise_dbm }],
       });
@@ -198,10 +198,17 @@
           { frequency_mhz: 5955, active_ms: 500, busy_ms: 350 },
         ];
       }
-      if (mode === 'noise-pages') {
+      if (mode === 'noise-pages' || mode === 'noise-adapters') {
         data.wifi_sources[0].interfaces.push(radio('radio-4', 2412, -96));
         data.wifi_sources.push({ id: 'kitchen', backend: 'nl80211', state: 'waiting', count: null,
           interfaces: [radio('radio-1', 2412, -89)] });
+        if (mode === 'noise-adapters') {
+          const local = data.wifi_sources[0];
+          local.id = 'Home Assistant';
+          local.interfaces = [0, 0, 8, 8].map((local_phy, i) => ({
+            ...radio('wifi' + i, i < 2 ? 2412 : 5180, -90 - i), local_phy,
+          }));
+        }
       }
     }
     if (mode === 'radio-timing' || mode === 'radio-secondary') {

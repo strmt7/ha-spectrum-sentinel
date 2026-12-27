@@ -5041,6 +5041,9 @@ async function measure() {
     }
     if (mode === 'noise-pages') {
       const buttons = [...get('noise-list').children];
+      const [back, range, next] = [...get('overview-noise-pages').children].map(bounds);
+      if (range.left < back.right || range.right > next.left || range.height > back.height + 1)
+        issue('clipped interface range');
       if (buttons.length !== 2 || buttons[1].dataset.observer !== 'kitchen:radio-1')
         issue('missing noise report from the second source');
       for (const button of buttons) {
@@ -7441,7 +7444,7 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
             const next = root.getElementById('overview-noise-next');
             next.focus();
             done(root.activeElement === next &&
-              root.getElementById('overview-noise-range').textContent === 'Radios 1–3 of 5');
+              root.getElementById('overview-noise-range').textContent === 'Interfaces 1–3 of 5');
           });
         """,
             "args": [],
@@ -7459,7 +7462,7 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
           const readings = [...get('noise-list').children];
           const fits = el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1;
           if (root.activeElement !== get('overview-noise-next') || !get('noise-source').hidden ||
-              get('overview-noise-range').textContent !== 'Radios 4–5 of 5' || readings.length !== 2 ||
+              get('overview-noise-range').textContent !== 'Interfaces 4–5 of 5' || readings.length !== 2 ||
               !readings[0].textContent.includes('studio-upstairs / radio-4') ||
               !readings[1].textContent.includes('kitchen / radio-1') ||
               ![document.documentElement, preview, ...readings].every(fits)) return false;
@@ -7489,7 +7492,7 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
           window.noiseScenario.reorder = true;
           root.getElementById('refresh').click();
           requestAnimationFrame(() => done(selected() &&
-            root.getElementById('overview-noise-range').textContent === 'Radios 1–3 of 5'));
+            root.getElementById('overview-noise-range').textContent === 'Interfaces 1–3 of 5'));
         """,
             "args": [],
         },
@@ -7520,6 +7523,50 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
     print(
         "PASS: Wi-Fi noise page two opens the correct source with a repeated radio name"
     )
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+          const done = arguments[0], root = loadFixture('noise-adapters', true).shadowRoot;
+          const get = id => root.getElementById(id);
+          requestAnimationFrame(() => {
+            const list = [...get('noise-list').children];
+            const expected = ['Adapter 0 / wifi0', 'Adapter 0 / wifi1', 'Adapter 8 / wifi2'];
+            if (list.length !== 3 || get('noise-source').innerText !== 'Source · Home Assistant' ||
+                get('overview-noise-range').innerText !== 'Interfaces 1–3 of 5') return done(false);
+            list[1].focus();
+            get('noise-preview').scrollIntoView({block:'center', behavior:'instant'});
+            done(root.activeElement === list[1] && list.every((button, i) => {
+              const label = button.firstElementChild, style = getComputedStyle(label);
+              return label.textContent === expected[i] && button.scrollWidth <= button.clientWidth + 1 &&
+                label.clientHeight <= parseFloat(style.lineHeight) + 1 &&
+                button.getAttribute('aria-label').includes('Home Assistant / ' + expected[i]);
+            }));
+          });
+        """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Interface labels lost their adapter groups in Overview")
+    save_capture(
+        output / "wifi-noise-adapters-phone.png", screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+          const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+          const select = root.getElementById('wifi-select');
+          return root.activeElement === root.getElementById('wifi-title') &&
+            select.value === 'Home Assistant:wifi1' && select.selectedOptions[0].parentElement.label === 'Home Assistant · Adapter 0' &&
+            root.getElementById('wifi-observer').innerText === 'Home Assistant / Adapter 0 / wifi1';
+        """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("The inspector disagreed with the adapter in Overview")
+    print("PASS: Wi-Fi noise groups local interfaces consistently in both views")
     if not post(
         "/execute/async",
         {

@@ -5362,7 +5362,7 @@ test('Wi-Fi continuity keeps a noise return on the right page and retires replac
   await refresh();
   const before = requests.length;
   back.click();
-  assert.equal(get('overview-noise-range').textContent, 'Radios 34–36 of 36');
+  assert.equal(get('overview-noise-range').textContent, 'Interfaces 34–36 of 36');
   assert.equal(root.activeElement, origin);
   assert.equal(list.lastElementChild, origin);
   assert.match(origin.textContent, /-91 dBm/);
@@ -5463,6 +5463,56 @@ test('Wi-Fi continuity moves focus off shortcuts when the same names report a di
   assert.equal(get('wifi-select').value, 'Home Assistant:wifi0');
 });
 
+test('Wi-Fi noise counts interfaces and shares the inspector’s local adapter grouping without rebuilding on clicks', async t => {
+  const {poll} = controlTimers(t);
+  const interfaces = [0, 0, 8, 8].map((local_phy, i) => ({
+    name:'wifi' + i, local_phy, state:'waiting', channels:[], interface_revision:1,
+    survey:[{frequency_mhz:2412, noise_dbm:-90 - i}],
+  }));
+  let reads = 0;
+  const source = {id:'Home Assistant', backend:'nl80211', state:'waiting', get interfaces() { reads++; return interfaces; }};
+  const relay = {id:'studio', backend:'nl80211', state:'waiting', interfaces:[{...interfaces[3], inventory_matched:true}]};
+  const data = {...empty, wifi_sources:[source, relay]};
+  const {root, requests, setViewer} = mount(t, () => data);
+  await tick();
+  const get = id => root.getElementById(id);
+  const list = get('noise-list'), range = get('overview-noise-range');
+  const before = reads;
+  assert.equal(range.textContent, 'Interfaces 1–3 of 5');
+  assert.equal(get('noise-source').textContent, 'Source · Home Assistant');
+  assert.deepEqual([...list.children].map(node => node.firstElementChild.textContent),
+    ['Adapter 0 / wifi0', 'Adapter 0 / wifi1', 'Adapter 8 / wifi2']);
+  const label = 'Home Assistant / Adapter 0 / wifi1';
+  const button = list.children[1];
+  assert.ok(button.getAttribute('aria-label').includes(label));
+  button.click();
+  assert.equal(get('wifi-observer').textContent, label);
+  get('wifi-title').nextElementSibling.click();
+  get('overview-noise-next').click();
+  assert.equal(range.textContent, 'Interfaces 4–5 of 5');
+  assert.equal(list.firstElementChild.firstElementChild.textContent, 'Home Assistant / Adapter 8 / wifi3');
+  assert.equal(list.lastElementChild.firstElementChild.textContent, 'studio / wifi3');
+  assert.doesNotMatch(list.lastElementChild.getAttribute('aria-label'), /Adapter/);
+  get('overview-noise-back').click();
+  assert.equal(requests.length, 1);
+  assert.equal(reads, before, 'paging and inspection share the same interface projection');
+  data.wifi_hardware = {state:'reported', bands:[
+    {band:'2.4 GHz', phy:0, low_khz:2412000, high_khz:2484000, reported:14, disabled:0},
+  ]};
+  interfaces[0].inventory_matched = true;
+  interfaces[1].inventory_matched = false;
+  poll();
+  await tick();
+  assert.match(list.firstElementChild.textContent, /Adapter 0/);
+  assert.doesNotMatch(list.children[1].textContent + list.children[1].getAttribute('aria-label'), /Adapter/);
+  list.children[1].click();
+  assert.equal(get('wifi-observer').textContent, 'Home Assistant / wifi1');
+  setViewer(adminViewer, false);
+  await tick();
+  assert.equal(list.childElementCount, 0);
+  assert.equal(range.textContent + get('noise-source').textContent + get('wifi-observer').textContent, '');
+});
+
 test('noise pages keep duplicate radio names with the right source across page boundaries', async t => {
   const radio = (name, noise_dbm) => ({ name, state:'waiting', channels:[],
     survey:[{frequency_mhz:5180, noise_dbm}] });
@@ -5484,12 +5534,12 @@ test('noise pages keep duplicate radio names with the right source across page b
   assert.deepEqual([...range.htmlFor], [back.id, next.id]);
   assert.equal(next.getAttribute('aria-controls'), list.id);
   assert.equal(next.getAttribute('aria-label'), 'Next noise readings');
-  assert.equal(range.textContent, 'Radios 1–3 of 5');
+  assert.equal(range.textContent, 'Interfaces 1–3 of 5');
   assert.equal(label.textContent, 'Source · office');
   list.firstElementChild.focus();
   next.click();
   assert.equal(root.activeElement, next);
-  assert.equal(range.textContent, 'Radios 4–5 of 5');
+  assert.equal(range.textContent, 'Interfaces 4–5 of 5');
   assert.equal(next.getAttribute('aria-disabled'), 'true');
   assert.ok(label.hidden);
   assert.match(list.textContent, /office \/ radio-4.*-93 dBm.*kitchen \/ radio-1.*-88 dBm/);
@@ -5503,7 +5553,7 @@ test('noise pages keep duplicate radio names with the right source across page b
   await refresh();
   assert.equal(root.activeElement, list.firstElementChild);
   assert.equal(root.activeElement.dataset.observer, 'kitchen:radio-1');
-  assert.equal(range.textContent, 'Radios 1–3 of 5');
+  assert.equal(range.textContent, 'Interfaces 1–3 of 5');
   next.click();
   assert.equal(label.textContent, 'Source · office');
   back.focus();
@@ -5516,7 +5566,7 @@ test('noise pages keep duplicate radio names with the right source across page b
   a.interfaces.push(radio('radio-2', -90), radio('radio-3', -87));
   await refresh();
   next.click();
-  assert.equal(range.textContent, 'Radio 4 of 4');
+  assert.equal(range.textContent, 'Interface 4 of 4');
   assert.match(list.textContent, /office \/ radio-3.*-87 dBm/);
   setViewer({id:'guest', is_admin:false});
   await tick();
@@ -5544,7 +5594,7 @@ test('noise-only preview keeps measured values, adapter identity and focus throu
   assert.equal(preview.hidden, false);
   assert.equal(buttons().length, 3);
   assert.equal(preview.querySelector('meter, b'), null);
-  assert.equal(get('overview-noise-range').textContent, 'Radios 1–3 of 4');
+  assert.equal(get('overview-noise-range').textContent, 'Interfaces 1–3 of 4');
   assert.equal(get('noise-source').textContent, 'Source · relay');
   assert.equal(get('noise-source').hidden, false);
   assert.doesNotMatch(buttons()[0].textContent, /relay/);

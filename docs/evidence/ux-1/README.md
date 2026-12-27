@@ -285,6 +285,14 @@ sources follow the reading across pages. Changes in noise level keep
 the selection. If the reported frequencies or interface markers change,
 focus returns to the main source shortcut.
 
+The pager counts interfaces because a [wireless device](https://docs.kernel.org/driver-api/80211/cfg80211.html)
+can have several. The list shares its adapter numbers with **Source**
+under **Wi-Fi channels**. A local interface can show its reported adapter
+number without a separate inventory. If inventory is present, the panel
+requires a confirmed match to group the interface. A relay never inherits
+a local adapter number. The phone fixture selects the second of two
+interfaces on Adapter 0 and checks the same grouping in both views.
+
 Linux reports [channel noise](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.survey_info)
 independently of optional timing counters. A single value cannot establish
 a [channel interference score](https://wireless.docs.kernel.org/en/latest/en/users/documentation/acs.html#survey-based-algorithm).

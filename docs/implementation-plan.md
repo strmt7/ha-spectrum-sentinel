@@ -1927,7 +1927,7 @@ above the explanation. The activity chart takes its place once readings arrive.
 When the visible noise readings share one source, its name appears once
 above the radios. Each button keeps its full source and radio name for
 screen readers. The noise preview now pages through every valid reading
-in the snapshot, three radios at a time. Linux reports [channel noise in
+in the snapshot, three interfaces at a time. Linux reports [channel noise in
 dBm only when supplied](https://docs.kernel.org/driver-api/80211/cfg80211.html#c.survey_info).
 Keep it with the reported frequency and skip missing values. The
 [phone check](../tests/sidebar_browser.py) opens the second source’s
@@ -1947,6 +1947,15 @@ the [noise preview](evidence/ux-1/README.md#operating-channel-noise)
 reuses the same button through reordering. The key includes every reported
 frequency. The [shortcut checks](observation-continuity.md#when-an-interface-name-is-reused)
 cover a name reused after a change of interface or channel list revision.
+
+At `0346f26`, the noise pager called five interfaces five radios even
+when two pairs shared adapters. [Linux wireless interfaces](https://wireless.docs.kernel.org/en/latest/en/users/documentation/iw/vif.html)
+can share one physical device. Both views now use the same
+[local grouping](evidence/ux-1/README.md#operating-channel-noise)
+and count interfaces. The panel prepares the Wi-Fi report once per
+snapshot or locale change. A test counts interface list reads while
+paging and opening details. A new snapshot replaces the report, including
+when a disconnect clears the readings.
 
 The Wi-Fi table explains shared frequencies and power limits only when
 the visible rows include them. Each limit keeps its own coverage count.

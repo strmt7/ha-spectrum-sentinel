@@ -61,8 +61,10 @@ interface. Select it to see the report. Two interfaces can share a radio,
 and their readings may cover different times.
 
 If **Overview** shows **Operating channel noise**, use the arrows to
-browse the radios. Select a reading for details. Press Escape at the
-report heading to return to the same radio and frequency, even if a
+browse the interfaces. Two interfaces can use the same adapter. When
+Home Assistant can group them, both show the same adapter number.
+Select a reading for details. Press Escape at the report heading to
+return to the same interface and frequency, even if a
 refresh moved it to another page. If the reading is gone, focus moves
 to the main source shortcut.
 
