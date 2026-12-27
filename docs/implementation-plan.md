@@ -2259,6 +2259,9 @@ On `3bd0535`, the **Sensors** phone capture showed three rows of controls
 where two had fit before. **Restore previous filter** now wraps independently.
 The 320 px shortcut check keeps the count and **Clear filter** together
 above it.
+The desktop filter capture on `69ec0f0` stopped before the phone check.
+The [capture check](verification.md) now waits for two still frames and
+tests both consecutive animations and a stalled one.
 
 If a shortcut clears the filter, **Restore previous filter** brings back
 the search and source type. The panel applies them to the latest reports.

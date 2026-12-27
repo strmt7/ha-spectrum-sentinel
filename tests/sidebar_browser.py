@@ -32,7 +32,24 @@ def request(origin, route, data=None, method=None, *, timeout=15):
     return json.loads(raw)["value"]
 
 
-CHECK = """
+WAIT_FOR_STILL_PANEL = """
+async function waitForStillPanel(root, timeoutMs = 1500) {
+  const deadline = performance.now() + timeoutMs;
+  let quiet = 0;
+  while (quiet < 2) {
+    await new Promise(resolve => requestAnimationFrame(resolve));
+    if (performance.now() >= deadline) return false;
+    // A replacement may start after the previous transition's finished promise settles.
+    const moving = root.getAnimations().some(animation => animation.playState !== 'finished');
+    quiet = moving ? 0 : quiet + 1;
+  }
+  return true;
+}
+"""
+
+CHECK = (
+    WAIT_FOR_STILL_PANEL
+    + """
 const [mode, dark, tab, width, height, narrow] = arguments;
 const next = arguments[arguments.length - 1];
 const panel = loadFixture(mode, dark);
@@ -45,7 +62,7 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
       root.querySelector('.prepare-evidence').click();
       await new Promise(resolve => requestAnimationFrame(resolve));
     }
-    await Promise.allSettled(root.getAnimations().map(animation => animation.finished));
+    if (!await waitForStillPanel(root)) return next({error: 'Panel still animating at layout check'});
     if (tab === 'sources' && mode === 'activity' && narrow) {
       root.querySelector('#ble-title').closest('section').scrollIntoView({ block: 'center', behavior: 'instant' });
     } else {
@@ -281,6 +298,7 @@ function verify() {
   next({ view: tab, width, mode });
 }
 """
+)
 
 # Mask only the marks in this fixture. A mask must survive a scheduled redraw.
 TOGGLE_MARKS = """
@@ -367,15 +385,11 @@ def screenshot(root, session, width, height):
         root,
         session + "/execute/async",
         {
-            "script": """
+            "script": WAIT_FOR_STILL_PANEL
+            + """
               const done = arguments[0];
               const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
-              const pending = () => root.getAnimations().filter(a => a.playState !== 'finished');
-              const active = pending();
-              if (!active.length) return done(true);
-              Promise.allSettled(active.map(a => a.finished)).then(() => {
-                requestAnimationFrame(() => done(!pending().length));
-              });
+              waitForStillPanel(root).then(done);
             """,
             "args": [],
         },
@@ -6357,6 +6371,40 @@ def check_source_navigation(root, session, post, output):
     print("PASS: Radio sources shortcuts, Escape and focus at 320px with enlarged text")
 
 
+def check_capture_motion(post):
+    """Wait through a replacement transition but reject a paused one."""
+    result = post(
+        "/execute/async",
+        {
+            "script": WAIT_FOR_STILL_PANEL
+            + """
+const done = arguments[0];
+const host = document.body.appendChild(document.createElement('div'));
+const root = host.attachShadow({mode:'open'});
+const target = root.appendChild(document.createElement('button'));
+const fade = () => target.animate({opacity:[0,1]}, 80);
+(async () => {
+  const first = fade();
+  let replacement;
+  first.finished.then(() => { replacement = fade(); });
+  if (!await waitForStillPanel(root) || replacement?.playState !== 'finished') return false;
+  const paused = fade();
+  paused.pause();
+  return !await waitForStillPanel(root, 150) && paused.playState === 'paused';
+})().finally(() => host.remove()).then(done);
+""",
+            "args": [],
+        },
+    )
+    if result is not True:
+        raise AssertionError(
+            "Capture did not distinguish replacement and paused animations"
+        )
+    print(
+        "PASS: capture waited through a replacement animation and rejected a paused one"
+    )
+
+
 def exercise(root, session, output):
     def post(route, data):
         return request(root, session + route, data)
@@ -6372,6 +6420,7 @@ def exercise(root, session, output):
         != "function"
     ):
         raise AssertionError("The shipped panel fixture did not load")
+    check_capture_motion(post)
     check_panel_widths(post)
     check_measurements(root, session, post, output)
     check_traffic_ids(root, session, post, output)

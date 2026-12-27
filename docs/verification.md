@@ -158,11 +158,15 @@ to accommodate browser startup. It runs once. Other requests keep 15 seconds,
 scripts and page loads keep eight seconds each, and the job keeps its
 five-minute deadline. A startup timeout still fails the job.
 
-Before each screenshot, the fixture waits for active panel animations
-to [finish](https://developer.mozilla.org/en-US/docs/Web/API/Animation/finished).
-This includes changes made after the initial layout check, such as opening
-the sample spectrum. After waiting, the test checks the [shadow tree](https://developer.mozilla.org/en-US/docs/Web/API/ShadowRoot/getAnimations)
-again on the next frame and fails if anything is still moving.
+The [desktop scanner filter capture on `69ec0f0`](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52168215883/job/161316883477)
+found motion on the frame after the initial animations settled. A
+[finished promise](https://developer.mozilla.org/en-US/docs/Web/API/Animation/finished)
+only describes one animation. Before checking layout and again before
+requesting pixels, the fixture reads the [shadow tree](https://developer.mozilla.org/en-US/docs/Web/API/ShadowRoot/getAnimations)
+on each [frame](https://developer.mozilla.org/en-US/docs/Web/API/Window/requestAnimationFrame).
+It requires two consecutive frames with no unfinished animation within
+1.5 seconds. The browser check starts a second animation when the first
+finishes and verifies that a paused animation still prevents capture.
 
 The browser hides and restores each series once
 before capturing two further hide-and-restore cycles. This gives both
