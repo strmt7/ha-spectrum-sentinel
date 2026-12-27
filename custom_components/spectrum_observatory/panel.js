@@ -1175,7 +1175,7 @@
       #sensor-readings li:hover, #sensor-readings li:focus-within { background: var(--wash); }
       .sensor-back { display: block; }
       .signal-time-toggle {
-        gap: .45em; background: transparent; padding: 0 .3rem; border: 0; font: inherit;
+        gap: .35em; background: transparent; padding: 0 .3rem; border: 0; font: inherit;
         color: var(--wave); font-variant-numeric: tabular-nums; text-align: end;
       }
       .signal-time-toggle::before {
@@ -2239,9 +2239,10 @@
         /* Shared sensor metadata stays in the accessible table. Mixed rows keep every visible label. */
         #paths-table[data-signals-only] #coverage-rows tr {
           position: relative; display: grid; grid-template-columns: minmax(0, 1fr) fit-content(55%);
-          gap: .15rem .35rem; padding: .6rem .3rem;
+          gap: .15rem .25rem; padding: .6rem .3rem;
         }
         #paths-table[data-signals-only] #coverage-rows td { padding: 0; min-height: 0; }
+        #paths-table[data-signals-only] td:first-child { text-wrap: balance; }
         #paths-table[data-signals-only] #coverage-rows td::before { content: none; }
         #paths-table[data-signals-only] #coverage-rows :is(td:first-child .muted, td[headers="path-state"], .signal-shared,
             .signal-received) {

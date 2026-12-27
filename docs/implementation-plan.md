@@ -1357,8 +1357,8 @@ a repeated hour, date preferences and refreshes that change the matching
 rows. The [browser exercise](../tests/sidebar_browser.py) types a search,
 opens the fourth sensor's times by keyboard and pointer and closes them
 with Escape at 320 and 1360 CSS pixels. At 320 pixels the eighth sensor
-also checks minutes and seconds at 125% text, with space for the arrow
-and focus outline. In a follow-up to exercise F,
+also checks minutes and seconds at 125% text. Measure the sensor name on
+one line, clear of the arrow and focus outline. In a follow-up to exercise F,
 ask a participant to find when both reports arrived from Radio sources.
 
 The [cache tests](../tests/test_managed_signals.py) cover repeated values,

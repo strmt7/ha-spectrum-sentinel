@@ -2176,6 +2176,12 @@ def check_sensor_times(post, width, capture=None, *, sensor=4):
                     root.activeElement !== toggle || toggle.getAttribute('aria-expanded') !== String(opened))
                   return 'Selection, filter or focus lost';
                 const target = toggle.getBoundingClientRect(), box = table.getBoundingClientRect();
+                const name = document.createRange();
+                name.selectNodeContents(row.cells[0].firstChild);
+                const bounds = name.getBoundingClientRect();
+                if (name.toString() !== 'HA ' + query || name.getClientRects().length !== 1 ||
+                    bounds.right + 2 > target.left || bounds.left < box.left)
+                  return 'Split or obscured sensor name ' + JSON.stringify({bounds,target});
                 const elapsed = toggle.querySelector('.signal-current-age');
                 const label = elapsed.getBoundingClientRect();
                 const style = getComputedStyle(toggle);
