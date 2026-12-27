@@ -2414,6 +2414,10 @@ the advertiser differs. Keep the value out of current signal searches.
 Check the one-minute boundary, tied timestamps, a returning proxy and
 the frozen comparison. For UX-1, ask which report supplied the dBm value
 and whether the two reports identify the same device.
+The [first phone run](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52171927918/job/161328817284)
+stopped at the comparison because the test declared `table` twice.
+Bluetooth checks now use the panel helper. Only Wi-Fi link checks add the
+Wi-Fi table and selector. Check the combined scripts before submitting.
 
 In the 320px capture at `4855295`, the total dropped below its label
 on the left while the number with a reading stayed on the right.

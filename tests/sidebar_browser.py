@@ -6905,9 +6905,15 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
             "Wi-Fi shortcut missed a relay with a matching local alias"
         )
     print("PASS: Wi-Fi overview opened the matching relay by keyboard without RSSI")
-    link_script = """
+    panel_script = """
       const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
       const get = id => root.getElementById(id);
+    """
+
+    def check_panel(script):
+        return post("/execute/sync", {"script": panel_script + script, "args": []})
+
+    link_script = """
       const select = get('wifi-link-select');
       const table = get('wifi-link-table');
       const back = get('wifi-link-return');
@@ -6915,7 +6921,7 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
     """
 
     def check_link(script):
-        return post("/execute/sync", {"script": link_script + script, "args": []})
+        return check_panel(link_script + script)
 
     if not check_link("""
       select.focus();
@@ -9940,7 +9946,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         },
     ):
         raise AssertionError("Active and passive scan modes were missing or clipped")
-    if not check_link("""
+    if not check_panel("""
       const stats = get('ble-stats');
       const readings = [...stats.querySelectorAll('dd')];
       const edge = stats.getBoundingClientRect().right;
@@ -9959,7 +9965,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
             "Bluetooth readings lost alignment or split a number from its unit"
         )
     press_key(post, "\ue004")  # Tab
-    if not check_link("""
+    if not check_panel("""
       const active = get('ble-active').getBoundingClientRect();
       const passive = get('ble-passive').getBoundingClientRect();
       return root.activeElement === get('ble-passive') && active.top >= 40 &&
@@ -9970,7 +9976,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         output / "scanner-modes-phone.png", screenshot(root, session, 320, 1080)
     )
     press_key(post, "\ue007")  # Enter
-    if not check_link("""
+    if not check_panel("""
       const reports = get('paths-table');
       const scanner = reports.querySelector('[data-scan-mode="passive"]');
       const box = scanner.querySelector('.scanner-details').getBoundingClientRect();
@@ -9981,7 +9987,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     """):
         raise AssertionError("Passive scan shortcut missed the USB adapter")
     print("PASS: active and passive scan counts and keyboard navigation at 320px")
-    if not check_link("""
+    if not check_panel("""
       const open = get('scanner-review-open');
       open.focus();
       return root.activeElement === open && open.textContent === 'Compare scanners' &&
@@ -10053,7 +10059,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     ):
         raise AssertionError("Bluetooth signal coverage shortcut missing or clipped")
     press_key(post, "\ue007")
-    if not check_link("""
+    if not check_panel("""
       const reports = get('paths-table');
       const first = reports.querySelector('[data-scanner-gap]');
       const details = first.querySelector('.scanner-details');
@@ -10112,7 +10118,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         screenshot(root, session, 320, 1080),
     )
     press_key(post, "\ue007")
-    if not check_link("""
+    if not check_panel("""
       const review = get('scanner-review-rows');
       const table = review.querySelector('table');
       const readings = Object.fromEntries([...table.tBodies[0].rows].map(row =>
@@ -10154,7 +10160,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         raise AssertionError("Scanner ordering was unavailable")
     press_key(post, "\ue00d")  # Space
     press_key(post, "\ue004")  # Tab
-    if not check_link("""
+    if not check_panel("""
       const list = get('scanner-review-rows');
       const labels = [...list.querySelectorAll('summary')];
       const facts = [...list.querySelectorAll('summary > span + span > *')];
@@ -10185,7 +10191,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         output / "scanner-order-phone.png", screenshot(root, session, 320, 1080)
     )
     press_key(post, "\ue007")  # Enter
-    if not check_link("""
+    if not check_panel("""
       const card = get('scanner-review-rows').querySelector('details');
       return card.open && root.activeElement === card.querySelector('summary') &&
         card.innerText.includes('Free slots at last check') && card.innerText.includes('2 of 3') &&
@@ -10193,20 +10199,20 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     """):
         raise AssertionError("Keyboard could not expand the selected scanner")
     press_key(post, "\ue00c")  # Escape
-    if not check_link("""
+    if not check_panel("""
       return root.activeElement === get('scanner-review-open') && !get('scanner-free-first').checked &&
         !get('scanner-review-rows').childElementCount;
     """):
         raise AssertionError("Closing the scanner review kept the captured order")
     print("PASS: scanner slot ordering, disclosure and keyboard return at 320px")
-    if not check_link("""
+    if not check_panel("""
       get('path-filter').focus();
       return root.activeElement === get('path-filter') && !get('path-filter').value;
     """):
         raise AssertionError("Could not search the live scanner list")
     for key in "active":
         press_key(post, key)
-    if not check_link("""
+    if not check_panel("""
       const note = get('paths-note');
       return get('path-count').textContent === '3 of 4 reports' &&
         note.innerText.includes('“active scan”') && note.scrollWidth <= note.clientWidth + 1;
@@ -10214,7 +10220,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         raise AssertionError("A mode search did not explain how to check activity")
     for key in " scan":
         press_key(post, key)
-    if not check_link("""
+    if not check_panel("""
       const found = [...get('coverage-rows').querySelectorAll('tr:not([hidden])')];
       const input = get('path-filter');
       return root.activeElement === input && input.value === 'active scan' &&
