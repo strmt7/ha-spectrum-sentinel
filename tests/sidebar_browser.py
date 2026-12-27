@@ -6910,18 +6910,18 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
       const get = id => root.getElementById(id);
     """
 
-    def check_panel(script):
-        return post("/execute/sync", {"script": panel_script + script, "args": []})
+    def check_panel(script, *, asynchronous=False):
+        route = "/execute/async" if asynchronous else "/execute/sync"
+        return post(route, {"script": panel_script + script, "args": []})
 
-    link_script = """
+    def check_link(script, *, asynchronous=False):
+        link_script = """
       const select = get('wifi-link-select');
       const table = get('wifi-link-table');
       const back = get('wifi-link-return');
       const rows = get('wifi-link-rows');
     """
-
-    def check_link(script):
-        return check_panel(link_script + script)
+        return check_panel(link_script + script, asynchronous=asynchronous)
 
     if not check_link("""
       select.focus();
@@ -7191,11 +7191,8 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
     """):
         raise AssertionError("Tab missed Hold Link A")
     press_key(post, "\ue00d")
-    if not post(
-        "/execute/async",
-        {
-            "script": link_script
-            + """
+    if not check_link(
+        """
       const done = arguments[arguments.length - 1];
       const time = get('wifi-pair-a-time').textContent;
       window.linkGroup.next = true;
@@ -7206,9 +7203,8 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
           time.startsWith('Held') && get('wifi-pair-status').textContent.includes('Link B isn’t in this update') &&
           !get('wifi-pair-result').childElementCount && rows.textContent.includes('radio-8'));
       }));
-            """,
-            "args": [],
-        },
+        """,
+        asynchronous=True,
     ):
         raise AssertionError("A Wi-Fi group change displaced the held reading or focus")
     press_key(post, "\ue004")
@@ -7281,11 +7277,8 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         output / "wifi-link-long-phone.png", screenshot(root, session, 320, 1080)
     )
     print("PASS: Wi-Fi link picker kept the full 32-character name and native hit area")
-    if not post(
-        "/execute/async",
-        {
-            "script": link_script
-            + """
+    if not check_link(
+        """
       const done = arguments[arguments.length - 1];
       window.linkScenario.revision++;
       get('refresh').click();
@@ -7300,9 +7293,8 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
           get('wifi-link-result').textContent.includes('different link') &&
           document.documentElement.scrollWidth <= innerWidth + 1);
       }));
-    """,
-            "args": [],
-        },
+        """,
+        asynchronous=True,
     ):
         raise AssertionError("Wi-Fi link picker followed a replacement interface")
     save_capture(
