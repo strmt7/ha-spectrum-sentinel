@@ -2374,6 +2374,7 @@ def check_selected_sensors(
                 const stacked = list.clientWidth <= 20 * parseFloat(getComputedStyle(list).fontSize);
                 for (const pair of list.children) {
                   const [label, status] = [...pair.children].map(el => el.getBoundingClientRect());
+                  if (pair.offsetHeight < 44 || !pair.querySelector('button')) return done(false);
                   if (stacked ? status.top < label.bottom - 1 : status.left < label.right + 1)
                     return done(false);
                 }
@@ -2383,10 +2384,10 @@ def check_selected_sensors(
                     action.dataset.target !== 'sensor-gap' || list.scrollWidth > list.clientWidth + 1 ||
                     !get('overview-wifi-settings').offsetHeight || get('trend-empty').innerText.includes('Wi-Fi'))
                   return done(false);
-                action.focus();
+                list.querySelector('button').focus();
                 action.closest('.intro').scrollIntoView({block:'start'});
                 window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
-                done(root.activeElement === action);
+                done(root.activeElement === list.querySelector('button'));
               });
             """,
             "args": [],
@@ -2394,8 +2395,46 @@ def check_selected_sensors(
     )
     if not ready:
         raise AssertionError(f"Missing selected sensor status at {width}px")
+    press_key(post, "\ue004")  # Tab to the second sensor, which has no report time.
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+              const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+              const button = root.activeElement;
+              if (button?.dataset.sensor !== 'HA signal 2') return false;
+              const ring = getComputedStyle(button, '::after');
+              const row = button.closest('div').getBoundingClientRect();
+              const text = button.closest('dt').nextElementSibling.getBoundingClientRect();
+              return parseFloat(ring.outlineWidth) >= 2 && parseFloat(ring.height) >= 44 &&
+                row.top > document.querySelector('.fixture').getBoundingClientRect().bottom + 4 &&
+                row.bottom < innerHeight - 4 &&
+                root.elementFromPoint(text.left + 2, text.top + text.height / 2) === button;
+            """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(f"Quiet sensor hit area or focus at {width}px")
     if capture_quiet:
         capture_quiet()
+    press_key(post, "\ue007")
+    press_key(post, "\ue004")
+    check_report_link_focus(
+        post, '[data-signal-alias="HA signal 2"] .sensor-back', width
+    )
+    press_key(post, "\ue00c")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+              const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+              return root.activeElement?.dataset.sensor === 'HA signal 2' &&
+                !root.getElementById('page-overview').hidden && !root.querySelector('.sensor-back');
+            """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(f"Escape did not return to the quiet sensor at {width}px")
     ready = post(
         "/execute/async",
         {

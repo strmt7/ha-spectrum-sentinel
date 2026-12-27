@@ -1201,18 +1201,18 @@
       .signal-comparison {
         font-size: var(--note); color: var(--muted); font-variant-numeric: tabular-nums; margin-top: .25rem;
       }
-      #sensor-readings button, .sensor-back {
+      :is(#sensor-readings, #sensor-outages) button, .sensor-back {
         border: 0; padding: 0; background: transparent; color: var(--wave); text-align: start;
         text-decoration: underline; text-underline-offset: 3px; font-size: inherit;
       }
-      #sensor-readings button { min-height: 0; display: block; }
-      #sensor-readings button:active { translate: none; }
-      #sensor-readings button::after { content: ""; position: absolute; inset: 0; z-index: 1; }
-      #sensor-readings button:focus-visible { outline: none; }
-      #sensor-readings button:focus-visible::after {
+      :is(#sensor-readings, #sensor-outages) button { min-height: 0; display: block; }
+      :is(#sensor-readings, #sensor-outages) button:active { translate: none; }
+      :is(#sensor-readings, #sensor-outages) button::after { content: ""; position: absolute; inset: 0; z-index: 1; }
+      :is(#sensor-readings, #sensor-outages) button:focus-visible { outline: none; }
+      :is(#sensor-readings, #sensor-outages) button:focus-visible::after {
         outline: 2px solid var(--wave); outline-offset: 2px; border-radius: 4px;
       }
-      #sensor-readings li:hover, #sensor-readings li:focus-within { background: var(--wash); }
+      #sensor-readings li:is(:hover, :focus-within), #sensor-outages div:is(:hover, :focus-within) { background: var(--wash); }
       .sensor-back { display: block; }
       .signal-time-toggle {
         gap: .35em; background: transparent; padding: 0 .3rem; border: 0; font: inherit;
@@ -1364,6 +1364,7 @@
       #trend-empty[data-setup] svg { display: none; }
       #sensor-outages { width: 100%; margin: 0; font-size: var(--body); container: sensor-gaps / inline-size; }
       #sensor-outages div {
+        position: relative; min-height: 45px; /* 44px hit area plus the divider */
         display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
         gap: 2px 12px; padding-block: 9px; border-top: 1px solid var(--line);
       }
@@ -7357,12 +7358,14 @@
         event.stopPropagation();
         this.#returnFromRadio();
       });
-      this.$('sensor-readings').addEventListener('click', event => {
-        const button = event.target.closest('button[data-sensor]');
-        if (!button || button.closest('[hidden]')) return;
-        const row = this.#signalRow(button.dataset.sensor);
-        if (row) this.#inspectSource('paths-table', button, row);
-      });
+      for (const id of ['sensor-readings', 'sensor-outages']) {
+        this.$(id).addEventListener('click', event => {
+          const button = event.target.closest('button[data-sensor]');
+          if (!button || button.closest('[hidden]')) return;
+          const row = this.#signalRow(button.dataset.sensor, id === 'sensor-outages');
+          if (row) this.#inspectSource('paths-table', button, row);
+        });
+      }
       this.$('coverage-rows').addEventListener('click', event => {
         const toggle = event.target.closest('.signal-time-toggle');
         if (!toggle || toggle.closest('[hidden]')) return;
@@ -7384,11 +7387,11 @@
           this.#showSignalTimes(toggle.closest('tr'), false);
           return;
         }
-        const row = event.target.closest('tr[data-current-signal][aria-current]');
+        const row = event.target.closest('tr[data-signal-alias][aria-current]');
         if (!row) return;
         event.preventDefault();
         event.stopPropagation();
-        this.#returnToSensor(row.dataset.currentSignal);
+        this.#returnToSensor(row.dataset.signalAlias);
       });
       this.$('sensor-toggle').addEventListener('click', event => {
         this.#showSensors(event.currentTarget.getAttribute('aria-expanded') !== 'true');
@@ -8156,6 +8159,8 @@
       // A browser can drop focus immediately when a parent becomes hidden.
       const focused = this.shadowRoot.activeElement;
       const hadVisibleFocus = focused && !focused.closest('[hidden]') && !focused.disabled;
+      const sensorFocus = hadVisibleFocus && focused.dataset.sensor;
+      const sensorVisible = sensorFocus && reportInView(focused);
       const interfaceFocus = hadVisibleFocus && this.$('wifi-interface-list').contains(focused);
       const streamFocus = hadVisibleFocus && this.$('wifi-hardware-rows').contains(focused);
       const streamVisible = streamFocus && streamControlVisible(focused, this.$('wifi-hardware-table'));
@@ -8249,6 +8254,15 @@
       this.#sourceNav.refresh(online);
       this.#draw({ keepSample });
       const current = this.shadowRoot.activeElement;
+      if (sensorFocus) {
+        // A reading can move between the chart and the missing sensor list.
+        const target = this.#sensorTarget(sensorFocus);
+        if (target !== current) target.focus({ preventScroll: true });
+        if (target !== focused || (sensorVisible && !reportInView(target))) {
+          target.scrollIntoView?.({ block: 'center' });
+        }
+        return;
+      }
       if ((streamFocus || interfaceFocus) && (!current || current === focused) && online) {
         const target = focused.isConnected ? focused
           : this.$(this.$('wifi-hardware').hidden ? 'wifi-title' : 'wifi-hardware-title');
@@ -8603,8 +8617,10 @@
       target.scrollIntoView?.({ block: 'center' });
     }
 
-    #signalRow(alias) {
-      return Array.from(this.$('coverage-rows').children).find(row => row.dataset.currentSignal === alias);
+    #signalRow(alias, gap = false) {
+      return Array.from(this.$('coverage-rows').children).find(row => gap
+        ? row.dataset.signalAlias === alias && row.matches('[data-signal-gap][data-selected-sensor]')
+        : row.dataset.currentSignal === alias);
     }
 
     #enableSignalTimes(row) {
@@ -8660,7 +8676,7 @@
       for (const toggle of this.$('coverage-rows').querySelectorAll('.signal-time-toggle[aria-expanded="true"]')) {
         this.#showSignalTimes(toggle.closest('tr'), false);
       }
-      const row = this.$('coverage-rows').querySelector('[data-current-signal][aria-current]');
+      const row = this.$('coverage-rows').querySelector('[data-signal-alias][aria-current]');
       if (!row) return;
       row.removeAttribute('aria-current');
       row.removeAttribute('tabindex');
@@ -8677,13 +8693,14 @@
       const back = element('button', label);
       back.type = 'button';
       back.className = 'sensor-back';
-      back.addEventListener('click', () => this.#returnToSensor(row.dataset.currentSignal));
+      back.addEventListener('click', () => this.#returnToSensor(row.dataset.signalAlias));
       const toggle = row.querySelector('.signal-time-toggle');
       if (toggle) {
         toggle.replaceWith(toggle.firstElementChild);
         this.#showSignalTimes(row, true);
       }
-      row.cells[3].append(back);
+      // Waiting sensors have no time cell on narrow screens.
+      row.cells[row.hasAttribute('data-signal-gap') ? 2 : 3].append(back);
       return back;
     }
 
@@ -9045,18 +9062,10 @@
       this.$('overview-sensor-row').hidden = !tracked && !disabled;
       this.#text('overview-mesh', this.#hass?.user && !this.#evidenceViewer ? 'Administrator access required' :
         !online || !paths ? 'Unavailable' : status.message);
-      const gaps = this.$('sensor-outages');
       const showGaps = online && !hasChart && target === 'sensor-gap' && model.selectedGaps.length > 0;
-      gaps.hidden = !showGaps;
-      if (showGaps) {
-        gaps.replaceChildren(...model.selectedGaps.map(row => {
-          const pair = element('div', '');
-          pair.append(element('dt', row.source), element('dd', sensorGapDetail(row).status));
-          return pair;
-        }));
-      } else if (gaps.childElementCount) gaps.replaceChildren();
+      this.#sensorOutages(showGaps ? model.selectedGaps : []);
       const [activityTitle, activityDetail, offerSettings] = showGaps
-        ? ['Signal strength', 'See Radio sources for details about each missing reading.']
+        ? ['Signal strength', 'Choose a sensor to see what to check.']
         : activityMessage(online, model, data.ble, cache);
       // Keep one settings link. When a chart or another preview fills the
       // activity area, the same action stays accessible in Sources.
@@ -9086,17 +9095,40 @@
         : 'Try a sample, or connect a separate spectrum receiver for live readings.');
     }
 
+    #sensorOutages(rows) {
+      const list = this.$('sensor-outages');
+      if (!rows.length && list.hidden) return;
+      list.hidden = !rows.length;
+      // Keep the focused button in place while the same positions are shown.
+      while (list.children.length > rows.length) list.lastElementChild.remove();
+      rows.forEach((row, i) => {
+        const pair = list.children[i] ?? list.appendChild(element('div', ''));
+        let button = pair.querySelector('button');
+        if (button?.dataset.sensor !== row.source) {
+          const name = element('dt', '');
+          button = element('button', row.source);
+          button.type = 'button';
+          button.dataset.sensor = row.source;
+          name.append(button);
+          pair.replaceChildren(name, element('dd', ''));
+        }
+        const { status } = sensorGapDetail(row);
+        if (pair.lastElementChild.textContent !== status) {
+          pair.lastElementChild.textContent = status;
+          button.setAttribute('aria-label', row.source + ', ' + status + '. Open report');
+        }
+      });
+    }
+
     #sensorTarget(alias) {
-      const button = Array.from(this.$('sensor-readings').querySelectorAll('button'))
+      const list = this.$(this.$('sensor-outages').hidden ? 'sensor-readings' : 'sensor-outages');
+      const button = Array.from(list.querySelectorAll('button'))
         .find(item => item.dataset.sensor === alias);
-      if (button?.closest('li').hidden) this.#showSensors(true);
+      if (button?.closest('li')?.hidden) this.#showSensors(true);
       return button ?? this.$('go-sources');
     }
 
     #sensorPreview(rows, comparisons, now, missingSelection) {
-      const active = this.shadowRoot.activeElement;
-      const focused = active?.dataset.sensor;
-      const wasVisible = focused && reportInView(active);
       // Only dBm has a common reference. Include hidden bars so expanding
       // the list never changes the scale of the visible bars.
       const levels = [];
@@ -9175,13 +9207,6 @@
         list.replaceChildren(...items);
       }
       this.#showSensors(this.$('sensor-toggle').getAttribute('aria-expanded') === 'true');
-      if (focused) {
-        const target = this.#sensorTarget(focused);
-        if (target !== this.shadowRoot.activeElement) target.focus({ preventScroll: true });
-        if (target !== active || (wasVisible && !reportInView(target))) {
-          target.scrollIntoView?.({ block: 'center' });
-        }
-      }
     }
 
     #showSensors(expanded) {
@@ -11177,8 +11202,8 @@
       const radioKey = table.contains(active) && active.dataset.radioKey;
       const sensorAction = table.contains(active) && active.classList.contains('sensor-action');
       const actionSource = sensorAction && active.closest('tr').dataset.signalAlias;
-      const selected = table.querySelector('[data-current-signal][aria-current]');
-      const restoreSignal = selected?.contains(active);
+      const selected = table.querySelector('[data-signal-alias][aria-current]');
+      const restoreSignal = !sensorAction && selected?.contains(active);
       const timeFocus = table.contains(active) && active.classList.contains('signal-time-toggle')
         ? active.closest('tr').dataset.currentSignal : null;
       const expanded = table.querySelectorAll('tr[data-times-open]:not([aria-current])');
@@ -11377,7 +11402,7 @@
         if (row && !row.hidden && row.querySelector('.signal-time-toggle')) this.#showSignalTimes(row, true);
       }
       if (selected) {
-        const same = this.#signalRow(selected.dataset.currentSignal);
+        const same = this.#signalRow(selected.dataset.signalAlias, selected.hasAttribute('data-signal-gap'));
         const back = same && !same.hidden ? this.#markSignalRow(same) : null;
         if (!back) this.#signalOrigin = undefined;
         if (restoreSignal) {

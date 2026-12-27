@@ -93,9 +93,14 @@ def _resolve_signals(hass, edits, saved, opened):
         if (
             entry is None
             or entry.domain != "sensor"
-            or entry.disabled
             or entry.platform == DOMAIN
             or (key in opened and opened[key] != entry.id)
+        ):
+            return saved, "invalid_signal"
+        # A saved owner can stay in the list while it has no usable state.
+        # The observer checks eligibility again before accepting any reading.
+        if entry.id not in opened.values() and (
+            entry.disabled
             or (state := hass.states.get(entry.entity_id)) is None
             or state.last_reported < entry.created_at
             or signal_unit(state.attributes) is None

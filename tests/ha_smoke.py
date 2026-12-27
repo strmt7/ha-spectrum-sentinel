@@ -2169,7 +2169,38 @@ async def check_signal_selection(hass, entry, admin, ids):
     )
     observer.async_tick()
     assert (await rows())[1] == {**empty, "waiting_reason": "disabled"}
+
+    # A disabled choice can move, but adding another disabled sensor still fails.
+    fields["signal_selection"]["signal_entities"] = [
+        keys[0],
+        ratio,
+        "sensor.fixture_disabled",
+    ]
+    flow = await hass.config_entries.options.async_configure(flow["flow_id"], fields)
+    assert flow["errors"]["base"] == "invalid_signal"
+    fields["signal_selection"]["signal_entities"] = [keys[0], owners[1]]
+    flow = await hass.config_entries.options.async_configure(flow["flow_id"], fields)
+    assert flow["errors"]["base"] == "duplicate_signal"
+    fields["signal_selection"]["signal_entities"] = [keys[0], ratio, keys[1]]
+    await save(flow, fields)
+    assert entry.options["signal_registry_ids"] == [
+        owners[1],
+        owners[0],
+        registry.async_get(keys[1]).id,
+    ]
+    moved, relative, added = await rows()
+    assert moved == {**empty, "source": "HA signal 1", "waiting_reason": "disabled"}
+    assert relative["signal_db"] == 17 and added["signal_dbm"] == -64
+    flow, fields = await open_options()
+    assert fields["signal_selection"]["signal_entities"] == [keys[0], ratio, keys[1]]
     registry.async_update_entity(keys[0], disabled_by=None)
+    hass.states.async_set(keys[0], "unavailable", {**HA_SIGNAL_ATTRS, "restored": True})
+    fields["signal_selection"]["signal_entities"] = [ratio, owners[1]]
+    await save(flow, fields)
+    assert entry.options["signal_registry_ids"] == owners
+    assert (await rows())[1] == {**empty, "waiting_reason": "restored"}
+    observer = entry.runtime_data.managed_signals
+    flow, fields = await open_options()
     for value, attrs, reason in (
         ("unavailable", {"restored": True}, "restored"),
         ("unknown", {}, "unknown"),

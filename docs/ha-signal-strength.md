@@ -63,6 +63,10 @@ to follow, open **Settings → Devices & services → Spectrum Observatory
 the order you want. The first is **HA signal 1**. The panel uses those
 positions even after a restart or an entity rename.
 
+You can keep a saved sensor in the list while it’s disabled or waiting
+for setup. Move it or add another sensor as usual. The panel waits for
+a usable reading and won’t enable the sensor for you.
+
 If you delete the second sensor, **HA signal 3** keeps its number and
 **HA signal 2** shows **Sensor not found** after the next check. A replacement with the same
 entity name won't take its place. Only the remaining sensors appear
@@ -86,8 +90,11 @@ The panel keeps your search if it matches a missing reading.
 
 If none of your selected sensors has a current reading and there’s no
 other activity to show, Overview lists each sensor with its status.
-**Check signal sensors** opens the missing reports. You can leave
-Wi-Fi and Bluetooth off.
+Select a sensor number to open its report. **Back to sensors** or
+Escape takes you back to that number. If your search hid the report,
+**Restore previous filter** brings the search back. **Check signal
+sensors** opens the first matching report. You can leave Wi-Fi and
+Bluetooth off.
 
 Each settings link appears beside the first visible report that needs it.
 Search for a sensor number to see its own guidance and available actions.

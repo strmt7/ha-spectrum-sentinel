@@ -1372,11 +1372,14 @@ time means before opening the guide.
 automatic discovery indefinitely. The optional [ordered list](ha-signal-strength.md#choose-your-sensors)
 uses Home Assistant's [entity picker](https://www.home-assistant.io/docs/blueprint/selectors/#entity-selector)
 and [registry lookup](https://github.com/home-assistant/core/blob/2026.12.3/homeassistant/helpers/entity_registry.py#L1409-L1417).
-Of 1,023 component `config_flow.py` files in the [Core 2026.12.3 source](https://pypi.org/project/homeassistant/2026.12.3/#files),
-46 contain the literal `EntitySelector(`. These are code examples in one
-release. The [selector](https://github.com/home-assistant/core/blob/2026.12.3/homeassistant/helpers/selector.py#L1127-L1201)
-accepts entity IDs or registry IDs, so the options flow checks the saved
-owner, sensor class, unit and eight-sensor limit before accepting edits.
+Of 1,022 files named exactly `config_flow.py` under `homeassistant/components/`
+in the [Core 2026.12.3 source](https://pypi.org/project/homeassistant/2026.12.3/#files),
+46 contain the literal `EntitySelector(`. Only [Group](https://github.com/home-assistant/core/blob/2026.12.3/homeassistant/components/group/config_flow.py)
+also contains `reorder=True`. The [selector](https://github.com/home-assistant/core/blob/2026.12.3/homeassistant/helpers/selector.py#L1127-L1201)
+accepts entity IDs or registry IDs. Check ownership, duplicates and the
+eight-sensor limit on edits. Require an enabled sensor with the right
+class and unit for new choices. A saved owner can move while disabled
+or awaiting setup. The observer still checks each report before use.
 The [Core exercise](../tests/ha_smoke.py) covers rename, replacement,
 opt-out, gap removal and reset. In UX-1, ask a participant to find the
 third selected sensor when the second has no reading. Check whether
@@ -1385,7 +1388,12 @@ The [phone and desktop checks](../tests/sidebar_browser.py) cover the
 panel shortcut and gap, separate from the participant task.
 If the whole list falls silent, keep any existing activity history.
 With no chart or other preview to show, use that space for each sensor's
-status and keep **Check signal sensors** as the main action. Compare
+status and keep **Check signal sensors** as the main action. Each number
+opens its own report, even when a search matches another missing sensor.
+The [keyboard check](../tests/sidebar_browser.py) follows the second
+sensor to a report without a time and back. Check the [focus outline](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html)
+and the full row [target](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)
+over the status as well as the number. Compare
 `selected-sensors-phone.png` and `quiet-sensors-phone.png` at 125% text.
 
 **Finding a sensor before the first reading.** A [review of Core sensor definitions](evidence/device-compatibility/signal-units.md#disabled-sensors)

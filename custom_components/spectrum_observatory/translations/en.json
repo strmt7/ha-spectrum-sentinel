@@ -111,7 +111,7 @@
       "choose_automatic": "Choose a sensor or select “Clear my list and choose automatically”.",
       "too_many_signals": "Choose up to eight signal sensors.",
       "duplicate_signal": "Choose each signal sensor only once.",
-      "invalid_signal": "Check that each sensor is enabled and reports signal strength in dBm or dB. If a sensor changed, reopen settings and choose it again."
+      "invalid_signal": "Choose an enabled signal strength sensor that reports dBm or dB. If a sensor changed, reopen settings and choose it again."
     },
     "abort": {
       "options_changed": "These settings changed while the form was open. Your edits weren’t saved. Reopen the settings to review the changes and try again."

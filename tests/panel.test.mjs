@@ -1678,6 +1678,64 @@ test('a quiet selection explains each gap while keeping the main action and any 
   assert.equal(get('go-sources').dataset.target, 'sensor-gap');
 });
 
+test('a quiet sensor opens its own report and returns to the same position through refresh and recovery', async t => {
+  const timers = controlTimers(t);
+  const stale = { ...sensorGap(1, 'stale'), selected: true };
+  const disabled = { kind: 'ha_signal', scope: 'ha_entity', selected: true, source: 'HA signal 3',
+    state: 'waiting', basis: null, at: null, waiting_reason: 'disabled' };
+  let paths = pathView(stale, disabled);
+  const { root, requests } = mount(t, () => ({ ...empty, receiver_paths: paths }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const gap = () => get('sensor-outages').querySelector('[data-sensor="HA signal 3"]');
+  const field = get('path-filter'), origin = gap();
+  assert.equal(origin.getAttribute('aria-label'), 'HA signal 3, Sensor disabled. Open report');
+  field.value = 'HA signal 1';
+  field.dispatchEvent(new field.ownerDocument.defaultView.Event('input'));
+  origin.click();
+  const row = root.activeElement;
+  assert.equal(row.dataset.signalAlias, 'HA signal 3');
+  assert.equal(row.hidden, false);
+  assert.equal(row.hasAttribute('data-current-signal'), false);
+  assert.equal(row.querySelector('time, .signal-time-toggle'), null);
+  assert.equal(row.cells[2].querySelector('.sensor-back').textContent, 'Back to sensors');
+  assert.equal(field.value, '');
+  assert.equal(get('path-restore').hidden, false);
+  assert.equal(requests.length, 1);
+  const link = get('sensor-entities-link');
+  link.focus();
+  await timers.advance(1);
+  assert.equal(root.activeElement, link);
+  assert.equal(link.closest('tr').dataset.signalAlias, 'HA signal 3');
+  const back = root.querySelector('.sensor-back');
+  back.focus();
+  await timers.advance(1);
+  assert.equal(root.activeElement, root.querySelector('.sensor-back'));
+  root.activeElement.click();
+  assert.equal(root.activeElement, origin);
+  paths = pathView(stale, { ...disabled, waiting_reason: 'restored' });
+  await timers.advance(1);
+  assert.equal(root.activeElement, origin);
+  assert.match(origin.getAttribute('aria-label'), /Waiting for setup/);
+  paths = pathView(stale, { ...dbReport(3, 5), selected: true });
+  await timers.advance(1);
+  assert.equal(root.activeElement, get('sensor-readings').querySelector('button'));
+  assert.equal(root.activeElement.dataset.sensor, 'HA signal 3');
+  paths = pathView(stale, disabled);
+  await timers.advance(1);
+  assert.equal(root.activeElement, gap());
+  gap().click();
+  get('path-restore').click();
+  assert.equal(field.value, 'HA signal 1');
+  assert.equal(root.querySelector('.sensor-back'), null);
+  get('tab-overview').click();
+  get('sensor-outages').querySelector('button').click();
+  assert.equal(field.value, 'HA signal 1');
+  assert.equal(root.activeElement.dataset.signalAlias, 'HA signal 1');
+  root.activeElement.dispatchEvent(new field.ownerDocument.defaultView.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(root.activeElement, get('sensor-outages').querySelector('button'));
+});
+
 test('relative sensor levels have no power scale and never stretch the dBm bars', async t => {
   const timers = controlTimers(t);
   const ratio = dbReport(1, 125.5, 120), power = signalPair(2, -60, -65);
