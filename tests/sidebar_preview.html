@@ -403,10 +403,11 @@
       ]};
     }
     if (mode === 'ble-signal-coverage') {
-      data.ble = {state:'fresh',scanners:2,count:5,signal_count:3,median_dbm:-55,strongest_dbm:-40};
+      const selected = scenario.dense ? 2046 : 3;
+      data.ble = {state:'fresh',scanners:2,count:selected+2,signal_count:selected,median_dbm:-55,strongest_dbm:-40};
       const base = {kind:'ble_scanner',scope:'ha',basis:'check',state:'reported',at:now-1,check_age_s:1,selected_age_s:3};
       data.receiver_paths = {version:1,rows:[
-        {...base,source:'BLE scanner 1',scanner_type:'remote',selected_count:3,selected_signal_count:2},
+        {...base,source:'BLE scanner 1',scanner_type:'remote',selected_count:selected,selected_signal_count:selected-1},
         {...base,source:'BLE scanner 2',scanner_type:'usb',selected_count:2,selected_signal_count:1,selected_dbm:-55},
       ]};
     }

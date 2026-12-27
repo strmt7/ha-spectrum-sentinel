@@ -4976,7 +4976,7 @@ const [mode, tab, hostDark, font, widths, review, done] = arguments;
 const html = document.documentElement;
 const prior = html.style.fontSize;
 html.style.fontSize = font;
-const panel = loadFixture(mode, hostDark);
+const panel = loadFixture(mode, hostDark, {dense:mode === 'ble-signal-coverage'});
 const root = panel.shadowRoot;
 const get = id => root.getElementById(id);
 const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -5234,6 +5234,28 @@ async function measure() {
           issue('clipped or misaligned adapter comparison');
       }
     }
+    if (mode === 'ble-signal-coverage') {
+      const rows = [...get('coverage-rows').querySelectorAll('[data-scanner-gap]')];
+      if (rows.length !== 2 || get('ble-signal-gap-link').hidden) issue('missing scanner signal counts');
+      for (const [i,row] of rows.entries()) {
+        const details = row.querySelector('.scanner-details');
+        const pairs = [...details.children].slice(0,2);
+        const values = pairs.map(pair => pair.querySelector('dd'));
+        if (values.map(el => el.textContent).join('|') !== (i ? '2|1' : '2,046|2,045'))
+          issue('wrong scanner totals');
+        for (const value of values) {
+          const label = value.previousElementSibling;
+          const range = document.createRange();
+          range.selectNodeContents(value);
+          if (Math.abs(bounds(value).right - bounds(details).right) > 1 ||
+              Math.abs(bounds(value).top - bounds(label).top) > 3 || bounds(label).right + 5 > bounds(value).left ||
+              range.getClientRects().length !== 1 || label.scrollWidth > label.clientWidth + 1)
+            issue('scanner count detached from its label');
+          if (size(row.querySelector('.path-guide')) >= size(value) || size(label) >= size(value))
+            issue('scanner explanation competes with the count');
+        }
+      }
+    }
     if (mode === 'ble-slot-order') {
       const toggle = get('path-tips-toggle'), tools = get('path-tools');
       toggle.click();
@@ -5307,6 +5329,7 @@ def check_panel_widths(post):
         ("survey", "surveys", False),
         ("activity", "sources", False),
         ("ble-slot-order", "sources", False),
+        ("ble-signal-coverage", "sources", False),
         ("review", "events", False),
         ("review", "events", True),
     )
@@ -9847,7 +9870,9 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
       const first = reports.querySelector('[data-scanner-gap]');
       const details = first.querySelector('.scanner-details');
       const box = details.getBoundingClientRect(), bounds = reports.getBoundingClientRect();
+      const counts = [...details.querySelectorAll('dd')].slice(0, 2);
       return root.activeElement === reports && first.dataset.scannerAlias === 'BLE scanner 1' &&
+        counts.every(value => Math.abs(value.getBoundingClientRect().right - box.right) <= 1) &&
         details.textContent.includes('Reports chosen in the last minute 3') &&
         details.textContent.includes('With signal strength 2') &&
         details.textContent.includes('Missing from latest report') && !details.textContent.includes('dBm') &&

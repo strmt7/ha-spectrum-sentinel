@@ -2373,6 +2373,13 @@ and 16 scanners. The [Core fixture](../tests/ha_smoke.py) checks three
 views from one cache read. The [phone check](../tests/sidebar_browser.py)
 follows the shortcut from a partial signal count to the affected scanner.
 
+In the 320px capture at `4855295`, the total dropped below its label
+on the left while the number with a reading stayed on the right.
+Keep the [description list](https://design-system.service.gov.uk/components/summary-list/)
+and let long labels wrap beside a [right-aligned number](https://designsystem.digital.gov/components/table/).
+Check both values in `scanner-signal-coverage-phone.png` and with 2,048
+reports across 14 embedded widths at 100% and 125% text size.
+
 For [scan modes](bluetooth-scanner-paths.md#requested-and-current-scanning-modes),
 pair the reported mode with activity from the same check. Count only
 running scanners with a known mode. Keep paused scanners and unknown

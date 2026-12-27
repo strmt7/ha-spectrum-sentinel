@@ -340,9 +340,10 @@
     field('Activity', values.activity ?? (values.mode ? 'Unknown' : undefined));
     if (values.connectable !== undefined) field('Connections', values.connectable ? 'Supported' : 'Advertisements only');
     field('Free slots at last check', values.slots);
-    field('Connection attempts in progress', values.attempts);
-    field('Reports chosen in the last minute', values.chosen);
-    field('With signal strength', values.withSignal);
+    const count = (label, value) => field(label, value)?.classList.add('scanner-count');
+    count('Connection attempts in progress', values.attempts);
+    count('Reports chosen in the last minute', values.chosen);
+    count('With signal strength', values.withSignal);
     if (values.received) field(review ? 'Report age at capture' : 'Report received', values.received).className = 'report-age';
     if (values.signal) field('Received signal', element('strong', values.signal));
     else if (values.earlierSignal) field('Received signal', 'Missing from latest report');
@@ -1301,7 +1302,7 @@
         display: inline-block; max-width: 100%;
       }
       .signal-gap-age { font-variant-numeric: tabular-nums; text-wrap: balance; }
-      #coverage-rows [data-signal-gap] .path-guide { font-size: var(--note); text-wrap: pretty; }
+      #coverage-rows :is([data-signal-gap], .scanner-row) .path-guide { font-size: var(--note); text-wrap: pretty; }
       .signal-comparison {
         font-size: var(--note); color: var(--muted); font-variant-numeric: tabular-nums; margin-top: .25rem;
       }
@@ -2049,6 +2050,7 @@
       .reading-comparison thead th { color: var(--wave); }
       .reading-comparison th:first-child { width: 36%; }
       .reading-comparison tbody th { position: static; color: var(--muted); font-weight: 500; }
+      .scanner-comparison tbody th { font-size: var(--note); text-wrap: balance; }
       .reading-comparison tbody tr:last-child > th { border-bottom: 0; }
       .reading-comparison tbody tr:hover > :is(th,td) { background: var(--wash); }
       #scanner-review .scanner-comparison p { margin: 10px 0 0; line-height: 1.35; }
@@ -2355,6 +2357,9 @@
       :is(.scanner-details, .link-readings) > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .6rem; padding-block: .16rem; }
       :is(.scanner-details, .link-readings) dt { color: var(--muted); }
       :is(.scanner-details, .link-readings) dd { margin: 0; }
+      .scanner-details dt { font-size: var(--note); text-wrap: pretty; }
+      .scanner-details > .scanner-count { flex-wrap: nowrap; align-items: baseline; }
+      .scanner-count dd { flex: none; max-inline-size: 55%; text-align: end; }
       .link-readings { margin: 0; max-width: 24rem; font-variant-numeric: tabular-nums; }
       .link-readings dd { font-weight: 600; }
       /* Nested counter tables shouldn't squeeze the radio and signal labels. */
