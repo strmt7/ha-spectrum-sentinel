@@ -1862,6 +1862,17 @@ names and presses Enter after focus moves from the disappearing arrow
 to Radio sources. Inspect `workspace-tabs-compact.png` and the
 [source records](evidence/workspace-navigation/receipts.json).
 
+**Going straight to a view.** At 320 px with enlarged text, only one
+tab may fit. Keep the scroll controls and offer [All views](../DESIGN.md#workspaces)
+beside them, as in the [Firefox tab list](https://support.mozilla.org/en-US/kb/tab-overview-menu).
+Use a [disclosure](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/examples/disclosure-navigation/)
+so browsing the choices leaves the current page and request scope alone.
+The [panel tests](../tests/panel.test.mjs) count requests while jumping
+between views. The [browser test](../tests/sidebar_browser.py) checks
+Tab, Enter, Space, Escape and resizing with focus inside the list. Inspect
+`all-views-phone.png` in the matching browser run. In an observed session
+ask a new user to find the receiver reports from Overview without naming
+the destination or the control.
 Live spectrum, Surveys and Events keep their own status when nearby
 Wi-Fi or Bluetooth results arrive. Past events can still be reviewed
 without a current power reading. The Surveys tab counts receivers with

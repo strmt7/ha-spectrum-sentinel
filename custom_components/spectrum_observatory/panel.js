@@ -1034,9 +1034,30 @@
       #view-nav > button { flex: 0 0 44px; padding: 0; border: 0; background: transparent; color: var(--wave); }
       #view-nav > button[aria-disabled=true] { color: var(--muted); opacity: .45; cursor: default; background: transparent; }
       #view-nav > button svg { margin: 0; }
+      #view-nav > #views-all {
+        position: relative; border-radius: 0; color: var(--ink);
+      }
+      #views-all::before {
+        content: ""; position: absolute; inset-inline-start: 0; height: 20px; border-inline-start: 1px solid var(--line);
+      }
+      #view-nav > #views-all[aria-expanded=true] { color: var(--wave); background: var(--wash); }
+      #view-list { margin-block: 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+      #view-list button {
+        display: grid; width: 100%; grid-template-columns: auto minmax(0, 1fr) 16px; gap: 2px 12px;
+        align-items: center; padding: 10px 12px; text-align: start; border: 0; background: transparent;
+      }
+      #view-list svg { grid-row: span 2; margin: 0; }
+      #view-list small { grid-column: 2; color: var(--muted); font-size: var(--note); font-weight: 400; line-height: 1.4; }
+      #view-list button:is(:hover, [aria-current]) { background: var(--wash); }
+      #view-list button[aria-current] { color: var(--wave); }
+      #view-list button[aria-current]::after {
+        content: ""; grid-area: 1 / 3 / span 2; width: 8px; height: 14px;
+        border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg);
+      }
+      #view-list button:focus-visible { outline-offset: -2px; }
       #view-scroll { flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; }
       #views-back:not([hidden]) + #view-scroll {
-        --edge: 7px;
+        --edge: 4px;
         padding-inline: var(--edge);
         scroll-padding-inline: var(--edge);
         scroll-snap-type: x mandatory;
@@ -1047,7 +1068,7 @@
       .workspaces[data-compact]:not([data-paged]) { min-width: 100%; }
       .workspaces[data-compact]:not([data-paged]) button { flex-grow: 1; }
       .workspaces[data-paged] button {
-        width: var(--tab-width); flex: none; scroll-snap-align: start;
+        width: var(--tab-width, max-content); flex: none; scroll-snap-align: start; padding-inline: 2px; font-weight: 500;
         white-space: normal; overflow-wrap: anywhere;
       }
       .workspaces { display: flex; gap: 4px; width: max-content; }
@@ -2440,7 +2461,11 @@
       </div>
       </div>
       <button type="button" id="views-next" aria-label="Scroll tabs right" aria-controls="workspaces" hidden><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+      <button type="button" id="views-all" aria-label="All views" title="All views" aria-expanded="false" aria-controls="view-list" hidden>
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 4h3v3H3zM10 5.5h11M3 10.5h3v3H3zM10 12h11M3 17h3v3H3zM10 18.5h11"/></svg>
+      </button>
       </div>
+      <div id="view-list" role="group" aria-label="All views" hidden></div>
       <div class="strip" id="strip" data-tone="quiet"><div><strong id="signal-status" role="status" tabindex="-1" aria-describedby="signal-detail">Connecting to Home Assistant…</strong><p id="signal-detail" class="muted">Waiting for the first update.</p></div><time id="as-of" class="muted"></time></div>
       <div id="workspace-body" hidden>
       <div class="receiver-watch" id="receiver-watch" hidden>
@@ -7003,7 +7028,171 @@
     }
   }
 
+  // A tab can change the snapshot scope. Scrolling or browsing the complete
+  // list must never activate the views between the origin and destination.
+  class WorkspaceNavigation {
+    constructor(root, showPage) {
+      this.root = root;
+      this.tabs = root.getElementById('workspaces');
+      this.nav = root.getElementById('view-nav');
+      this.rail = root.getElementById('view-scroll');
+      this.back = root.getElementById('views-back');
+      this.next = root.getElementById('views-next');
+      this.toggle = root.getElementById('views-all');
+      this.list = root.getElementById('view-list');
+      this.rail.addEventListener('scroll', () => this.#updateArrows());
+      this.back.addEventListener('click', () => this.#scrollTabs(-1));
+      this.next.addEventListener('click', () => this.#scrollTabs(1));
+      this.tabs.addEventListener('click', event => {
+        const tab = event.target.closest('[role="tab"]');
+        if (tab) showPage(tab.dataset.page);
+      });
+      this.tabs.addEventListener('keydown', event => {
+        const tabs = Array.from(this.tabs.children);
+        const index = tabs.indexOf(event.target);
+        if (index < 0) return;
+        const last = tabs.length - 1;
+        const next = {
+          ArrowLeft: index === 0 ? last : index - 1, ArrowRight: index === last ? 0 : index + 1,
+          Home: 0, End: last,
+        }[event.key];
+        if (!Number.isInteger(next)) return;
+        event.preventDefault();
+        showPage(tabs[next].dataset.page, true);
+      });
+      this.toggle.addEventListener('click', () => {
+        if (this.nav.hidden || this.toggle.hidden) return;
+        if (!this.list.hidden) return this.close();
+        this.#open();
+      });
+      this.list.addEventListener('click', event => {
+        const button = event.target.closest('button');
+        if (button && !this.list.hidden) showPage(button.value, true);
+      });
+      for (const control of [this.toggle, this.list]) {
+        control.addEventListener('keydown', event => {
+          if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || this.list.hidden) return;
+          event.preventDefault();
+          event.stopPropagation();
+          this.close();
+          this.toggle.focus();
+        });
+      }
+    }
+
+    get selected() { return this.tabs.querySelector('[aria-selected="true"]'); }
+
+    #open() {
+      const hints = {
+        overview: 'Current readings and recent activity',
+        spectrum: 'Live readings or a sample chart',
+        surveys: 'Recorded frequency ranges',
+        sources: 'Wi-Fi, Bluetooth, mesh and receiver reports',
+        events: 'Sustained rises in power',
+      };
+      const buttons = Array.from(this.tabs.children, tab => {
+        const button = element('button', '');
+        button.type = 'button';
+        button.value = tab.dataset.page;
+        button.setAttribute('aria-controls', tab.getAttribute('aria-controls'));
+        if (tab.getAttribute('aria-selected') === 'true') button.setAttribute('aria-current', 'page');
+        button.append(tab.querySelector('svg').cloneNode(true), element('span', tab.textContent.trim()),
+          element('small', hints[button.value]));
+        return button;
+      });
+      this.list.replaceChildren(...buttons);
+      this.list.hidden = false;
+      this.toggle.setAttribute('aria-expanded', 'true');
+    }
+
+    close() {
+      if (this.list.hidden) return;
+      this.list.hidden = true;
+      this.list.replaceChildren();
+      this.toggle.setAttribute('aria-expanded', 'false');
+    }
+
+    select(name, focus) {
+      this.close();
+      for (const tab of this.tabs.children) {
+        const selected = tab.dataset.page === name;
+        tab.tabIndex = selected ? 0 : -1;
+        tab.setAttribute('aria-selected', String(selected));
+        this.root.getElementById(tab.getAttribute('aria-controls')).hidden = !selected;
+        if (selected && focus) tab.focus();
+      }
+      this.reveal();
+    }
+
+    #updateArrows() {
+      const rail = this.rail;
+      this.back.setAttribute('aria-disabled', String(rail.scrollLeft <= 1));
+      this.next.setAttribute('aria-disabled', String(rail.scrollLeft + rail.clientWidth >= rail.scrollWidth - 1));
+    }
+    #tabWindow(rail) {
+      const { left, right } = rail.getBoundingClientRect();
+      const inset = parseFloat(rail.ownerDocument.defaultView.getComputedStyle(rail).paddingLeft) || 0;
+      return { left: left + inset, right: right - inset };
+    }
+    #scrollTabs(direction) {
+      this.close();
+      const rail = this.rail;
+      const bounds = this.#tabWindow(rail);
+      const tabs = Array.from(this.tabs.children);
+      if (direction < 0) tabs.reverse();
+      for (const tab of tabs) {
+        const rect = tab.getBoundingClientRect();
+        if (direction > 0 ? rect.right > bounds.right + 1 : rect.left < bounds.left - 1) {
+          const delta = direction > 0 ? rect.left - bounds.left : rect.right - bounds.right;
+          rail.scrollLeft += direction * delta > 1 ? delta : direction * rail.clientWidth;
+          break;
+        }
+      }
+      this.#updateArrows();
+    }
+    reveal(resize = false) {
+      const nav = this.nav;
+      if (nav.hidden) return;
+      const tabs = this.tabs;
+      const selected = this.selected;
+      const rail = this.rail;
+      if (resize || !tabs.hasAttribute('data-paged')) {
+        // Keep all five names in reach before spending space on scroll controls.
+        // Measure against the full panel, even if arrows occupy the rail right now.
+        tabs.removeAttribute('data-paged');
+        tabs.removeAttribute('data-compact');
+        const width = nav.clientWidth;
+        if (tabs.offsetWidth > width) tabs.setAttribute('data-compact', '');
+        const fits = tabs.offsetWidth <= width;
+        const controls = [this.back, this.next, this.toggle];
+        if (fits && (controls.includes(this.root.activeElement) || this.list.contains(this.root.activeElement))) {
+          selected.focus({ preventScroll: true });
+        }
+        for (const control of controls) control.hidden = fits;
+        tabs.style.removeProperty('--tab-width');
+        if (fits) {
+          this.close();
+          return;
+        }
+        tabs.setAttribute('data-paged', '');
+        const { left, right } = this.#tabWindow(rail);
+        const gap = parseFloat(tabs.ownerDocument.defaultView.getComputedStyle(tabs).columnGap) || 0;
+        const widest = Math.max(...Array.from(tabs.children, tab => tab.getBoundingClientRect().width));
+        const available = right - left;
+        if (!(available > 0 && widest > 0)) return;
+        const slots = Math.max(1, Math.floor((available + gap) / (widest + gap)));
+        tabs.style.setProperty('--tab-width', ((available + gap) / slots - gap) + 'px');
+      }
+      const bounds = this.#tabWindow(rail);
+      const rect = selected.getBoundingClientRect();
+      if (rect.left < bounds.left) rail.scrollLeft += rect.left - bounds.left;
+      else if (rect.right > bounds.right) rail.scrollLeft += rect.right - bounds.right;
+      this.#updateArrows();
+    }
+  }
+
   class SpectrumPanel extends HTMLElement {
+    #views;
     #sourceNav;
     #hass;
     #pathCounts = new Map();
@@ -7090,27 +7279,7 @@
         if (id === 'radio-title') this.#clearRadioOrigin();
         if (id === 'coverage-title') this.#clearSignalRow();
       });
-      const workspaces = this.$('workspaces');
-      this.$('view-scroll').addEventListener('scroll', () => this.#updateArrows());
-      this.$('views-back').addEventListener('click', () => this.#scrollTabs(-1));
-      this.$('views-next').addEventListener('click', () => this.#scrollTabs(1));
-      workspaces.addEventListener('click', event => {
-        const tab = event.target.closest('[role="tab"]');
-        if (tab) this.#showPage(tab.dataset.page);
-      });
-      workspaces.addEventListener('keydown', event => {
-        const tabs = Array.from(workspaces.querySelectorAll('[role="tab"]'));
-        const index = tabs.indexOf(event.target);
-        if (index < 0) return;
-        const last = tabs.length - 1;
-        const next = {
-          ArrowLeft: index === 0 ? last : index - 1, ArrowRight: index === last ? 0 : index + 1,
-          Home: 0, End: last,
-        }[event.key];
-        if (!Number.isInteger(next)) return;
-        event.preventDefault();
-        this.#showPage(tabs[next].dataset.page, true);
-      });
+      this.#views = new WorkspaceNavigation(this.shadowRoot, (page, focus) => this.#showPage(page, focus));
       this.$('radio-toggle').addEventListener('click', ({ currentTarget }) => {
         if (!currentTarget.hidden) this.#showRadios(currentTarget.getAttribute('aria-expanded') !== 'true');
       });
@@ -7541,79 +7710,17 @@
         }
       }
     }
-    #updateArrows() {
-      const rail = this.$('view-scroll');
-      this.$('views-back').setAttribute('aria-disabled', String(rail.scrollLeft <= 1));
-      this.$('views-next').setAttribute('aria-disabled', String(rail.scrollLeft + rail.clientWidth >= rail.scrollWidth - 1));
-    }
-    #tabWindow(rail) {
-      const { left, right } = rail.getBoundingClientRect();
-      const inset = parseFloat(rail.ownerDocument.defaultView.getComputedStyle(rail).paddingLeft) || 0;
-      return { left: left + inset, right: right - inset };
-    }
-    #scrollTabs(direction) {
-      const rail = this.$('view-scroll');
-      const bounds = this.#tabWindow(rail);
-      const tabs = Array.from(this.$('workspaces').children);
-      if (direction < 0) tabs.reverse();
-      for (const tab of tabs) {
-        const rect = tab.getBoundingClientRect();
-        if (direction > 0 ? rect.right > bounds.right + 1 : rect.left < bounds.left - 1) {
-          const delta = direction > 0 ? rect.left - bounds.left : rect.right - bounds.right;
-          rail.scrollLeft += direction * delta > 1 ? delta : direction * rail.clientWidth;
-          break;
-        }
-      }
-      this.#updateArrows();
-    }
-    #revealTab(resize = false) {
-      const nav = this.$('view-nav');
-      if (nav.hidden) return;
-      const tabs = this.$('workspaces');
-      const selected = tabs.querySelector('[aria-selected="true"]');
-      const rail = this.$('view-scroll');
-      if (resize || !tabs.hasAttribute('data-paged')) {
-        // Keep all five names in reach before spending space on scroll controls.
-        // Measure against the full panel, even if arrows occupy the rail right now.
-        tabs.removeAttribute('data-paged');
-        tabs.removeAttribute('data-compact');
-        const width = nav.clientWidth;
-        if (tabs.offsetWidth > width) tabs.setAttribute('data-compact', '');
-        const fits = tabs.offsetWidth <= width;
-        for (const id of ['views-back', 'views-next']) {
-          const button = this.$(id);
-          if (fits && this.shadowRoot.activeElement === button) selected.focus({ preventScroll: true });
-          button.hidden = fits;
-        }
-        if (fits) {
-          tabs.style.removeProperty('--tab-width');
-          return;
-        }
-        const { left, right } = this.#tabWindow(rail);
-        const gap = parseFloat(tabs.ownerDocument.defaultView.getComputedStyle(tabs).columnGap) || 0;
-        const widest = Math.max(...Array.from(tabs.children, tab => tab.getBoundingClientRect().width));
-        const available = right - left;
-        if (!(available > 0 && widest > 0)) return;
-        const slots = Math.max(1, Math.floor((available + gap) / (widest + gap)));
-        tabs.style.setProperty('--tab-width', ((available + gap) / slots - gap) + 'px');
-        tabs.setAttribute('data-paged', '');
-      }
-      const bounds = this.#tabWindow(rail);
-      const rect = selected.getBoundingClientRect();
-      if (rect.left < bounds.left) rail.scrollLeft += rect.left - bounds.left;
-      else if (rect.right > bounds.right) rail.scrollLeft += rect.right - bounds.right;
-      this.#updateArrows();
-    }
     #closeLinkComparison() {
       if (!this.#linkPair) return;
       this.#linkPair = undefined;
       this.#wifiLinks(stationModel(this.#data));
     }
     #showPage(name, focus = false) {
-      const current = this.$('workspaces').querySelector('[aria-selected="true"]');
+      const current = this.#views.selected;
       if (current?.dataset.page === name) {
+        this.#views.close();
         if (focus) current.focus();
-        this.#revealTab();
+        this.#views.reveal();
         return;
       }
       this.#sourceNav.refresh(false);
@@ -7621,14 +7728,7 @@
       this.#closeLinkComparison();
       this.#clearRadioOrigin();
       this.#clearSignalRow();
-      for (const tab of this.$('workspaces').querySelectorAll('[role="tab"]')) {
-        const selected = tab.dataset.page === name;
-        tab.tabIndex = selected ? 0 : -1;
-        tab.setAttribute('aria-selected', String(selected));
-        this.$(tab.getAttribute('aria-controls')).hidden = !selected;
-        if (selected && focus) tab.focus();
-      }
-      this.#revealTab();
+      this.#views.select(name, focus);
       this.#showStatus();
       if (name === 'sources' && this.$('wifi-tids').open) this.#showTraffic();
       if (name !== 'spectrum') this.#offerSample(false, false);
@@ -7740,7 +7840,8 @@
         const focused = this.shadowRoot.activeElement;
         const status = this.$('signal-status');
         const available = Boolean(viewer) && value.connected !== false;
-        const restoreTab = available && focused === status && this.$('workspaces').hidden;
+        const restoreTab = available && ((focused === status && this.$('workspaces').hidden) ||
+          this.#views.list.contains(focused));
         const moveToStatus = !available && focused && focused !== this.$('menu') && focused !== status;
         if (!first || !available) this.#invalidate();
         for (const id of ['view-nav', 'workspaces', 'workspace-body', 'refresh', 'settings-link']) {
@@ -7748,7 +7849,7 @@
         }
         this.toggleAttribute('data-restricted', !available);
         if (moveToStatus) status.focus();
-        if (restoreTab) this.$('workspaces').querySelector('[aria-selected="true"]').focus();
+        if (restoreTab) this.#views.selected.focus();
       }
       this.#transport = transportFor(value?.connection);
       if (formatChanged && !changed) {
@@ -7777,7 +7878,7 @@
       if (typeof ResizeObserver === 'function') {
         this.#observer = new ResizeObserver(entries => {
           if (entries.some(entry => entry.target === this.$('strip'))) this.#draw();
-          if (entries.some(entry => entry.target !== this.$('strip'))) this.#revealTab(true);
+          if (entries.some(entry => entry.target !== this.$('strip'))) this.#views.reveal(true);
         });
         this.#observer.observe(this.$('view-nav'));
         this.#observer.observe(this.$('workspaces'));
@@ -7823,7 +7924,7 @@
       this.#lastSnapshot = undefined;
       const readings = this.$('readings');
       if (readings.contains(this.shadowRoot.activeElement)) {
-        this.$('workspaces').querySelector('[aria-selected="true"]').focus({ preventScroll: true });
+        this.#views.selected.focus({ preventScroll: true });
       }
       this.#closeScannerReview();
       if (this.#heldLink || this.$('wifi-pair-hold').checked) this.#closeLinkComparison();
@@ -7847,6 +7948,7 @@
     }
 
     #invalidate() {
+      this.#views.close();
       this.#stopPolling();
       this.#unavailable();
     }
@@ -8118,7 +8220,7 @@
           target.focus({ preventScroll: true });
           target.scrollIntoView?.({ block: 'center' });
         } else {
-          this.$('workspaces').querySelector('[aria-selected="true"]').focus({ preventScroll: true });
+          this.#views.selected.focus({ preventScroll: true });
         }
       }
     }
@@ -10433,7 +10535,7 @@
       }
       for (const button of existing.values()) button.remove();
       if (restoring && (status.hidden || this.shadowRoot.activeElement !== focused)) {
-        const fallback = status.hidden ? this.$('workspaces').querySelector('[aria-selected="true"]') : this.$('receiver-message');
+        const fallback = status.hidden ? this.#views.selected : this.$('receiver-message');
         (actions.contains(focused) ? focused : fallback).focus({ preventScroll: true });
       }
     }

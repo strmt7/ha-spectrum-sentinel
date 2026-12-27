@@ -7,6 +7,10 @@ Open **Overview** to see what your home is picking up. Choose **View Wi-Fi**,
 Refreshing the panel won’t start a scan. You can leave
 **External receivers** closed unless you run a separate sender.
 
+On a narrow screen, select the list icon to the right of the tabs.
+**All views** shows what’s on each page. Choose a view to go straight
+there, or press Escape to keep reading the current page.
+
 If you haven’t set up a spectrum receiver, choose **Browse radio sources**
 under **Live spectrum** to see what Home Assistant can read. **Try a sample**
 opens a simulated chart. Tap a point or move the slider to compare the

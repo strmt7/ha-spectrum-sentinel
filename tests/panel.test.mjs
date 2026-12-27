@@ -524,9 +524,7 @@ test('opens an overview and navigates the five workspaces by keyboard with coale
   assert.deepEqual(requests.map(r => r.view), ['summary', 'power', 'summary']);
 });
 
-test('scrolling to see more tabs keeps the current reading and makes no requests', async t => {
-  const { root, requests } = mount(t, () => live);
-  await tick();
+function pagedViews(root) {
   const rail = root.getElementById('view-scroll');
   const tabs = root.getElementById('workspaces');
   const back = root.getElementById('views-back');
@@ -539,6 +537,13 @@ test('scrolling to see more tabs keeps the current reading and makes no requests
     tab.getBoundingClientRect = () => ({ width: 100, left: i * 100 - rail.scrollLeft, right: (i + 1) * 100 - rail.scrollLeft });
   });
   tabs.firstElementChild.click();
+  return { rail, tabs, back, next, toggle: root.getElementById('views-all'), list: root.getElementById('view-list') };
+}
+
+test('scrolling to see more tabs keeps the current reading and makes no requests', async t => {
+  const { root, requests } = mount(t, () => live);
+  await tick();
+  const { rail, tabs, back, next } = pagedViews(root);
   const count = requests.length;
   assert.equal(next.hidden, false);
   assert.equal(tabs.style.getPropertyValue('--tab-width'), '100px');
@@ -554,6 +559,89 @@ test('scrolling to see more tabs keeps the current reading and makes no requests
   tabs.lastElementChild.click();
   assert.equal(rail.scrollLeft, 300);
   assert.equal(next.getAttribute('aria-disabled'), 'true');
+});
+
+test('all views lists the real tabs and loads only the chosen scope', async t => {
+  const { dom, root, requests } = mount(t, () => live);
+  await tick();
+  const { tabs, toggle, list, rail } = pagedViews(root);
+  const scopes = () => requests.map(request => request.view);
+  const selected = () => tabs.querySelector('[aria-selected="true"]');
+  const current = () => list.querySelector('[aria-current="page"]');
+  assert.equal(toggle.hidden, false);
+  assert.equal(toggle.getAttribute('aria-controls'), list.id);
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  toggle.click();
+  assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+  assert.equal(list.hidden, false);
+  assert.equal(current().value, 'overview');
+  assert.equal(list.childElementCount, 5);
+  for (const [i, tab] of [...tabs.children].entries()) {
+    const choice = list.children[i];
+    assert.equal(choice.querySelector('span').textContent, tab.textContent.trim());
+    assert.ok(choice.querySelector('small').textContent);
+    assert.equal(choice.getAttribute('aria-controls'), tab.getAttribute('aria-controls'));
+  }
+  const events = list.lastElementChild;
+  events.focus();
+  const escape = new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+  events.dispatchEvent(escape);
+  assert.ok(escape.defaultPrevented && list.hidden);
+  assert.equal(root.activeElement, toggle);
+  assert.equal(selected().dataset.page, 'overview');
+  toggle.click();
+  list.lastElementChild.querySelector('svg').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  assert.equal(root.activeElement, selected());
+  assert.equal(selected().dataset.page, 'events');
+  assert.equal(rail.scrollLeft, 300);
+  assert.equal(list.hidden, true);
+  toggle.click();
+  assert.equal(current().value, 'events');
+  list.querySelector('[value="sources"] small').click();
+  root.getElementById('source-nav-toggle').click();
+  toggle.click();
+  current().click();
+  assert.equal(root.activeElement, root.getElementById('tab-sources'));
+  assert.equal(root.getElementById('source-sections').hidden, false);
+  await tick();
+  assert.deepEqual(scopes(), ['summary']);
+  toggle.click();
+  list.querySelector('[value="surveys"]').click();
+  await tick();
+  assert.deepEqual(scopes(), ['summary', 'survey']);
+  toggle.click();
+  list.querySelector('[value="spectrum"]').click();
+  await tick();
+  assert.deepEqual(scopes(), ['summary', 'survey', 'power']);
+});
+
+test('all views closes on arrow navigation, account changes and loss of access', async t => {
+  const { root, setViewer, requests } = mount(t, () => live);
+  await tick();
+  const { tabs, next, toggle, list } = pagedViews(root);
+  toggle.click();
+  next.click();
+  assert.ok(list.hidden);
+  toggle.click();
+  list.lastElementChild.focus();
+  setViewer({ ...adminViewer, id: 'another-admin' });
+  await tick();
+  assert.ok(list.hidden);
+  assert.equal(root.activeElement, tabs.firstElementChild);
+  toggle.click();
+  list.lastElementChild.focus();
+  setViewer({ id: 'guest', is_admin: false });
+  assert.equal(root.activeElement.id, 'signal-status');
+  const count = requests.length;
+  toggle.click();
+  assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+  assert.ok(list.hidden && !list.childElementCount);
+  await tick();
+  assert.equal(requests.length, count);
+  setViewer(adminViewer);
+  await tick();
+  assert.ok(list.hidden);
+  assert.equal(root.activeElement, tabs.firstElementChild);
 });
 
 test('five full labels fit before the tab bar spends space on scroll controls', async t => {
@@ -572,6 +660,9 @@ test('five full labels fit before the tab bar spends space on scroll controls', 
   }
   current.click();
   assert.ok(next.hidden && get('views-back').hidden);
+  assert.ok(get('views-all').hidden);
+  get('views-all').click();
+  assert.ok(get('view-list').hidden);
   assert.ok(tabs.hasAttribute('data-compact') && !tabs.hasAttribute('data-paged'));
   width = 700;
   current.click();

@@ -74,6 +74,8 @@ function verify() {
   if (current.left < rail.left - 1 || current.right > rail.right + 1 ||
       current.height < nav.clientHeight - 1) return fail('Selected tab clipped or wrapped');
   if (visible(root.querySelector('#views-next')) !== narrow) return fail('Wrong tab controls');
+  if (visible(root.querySelector('#views-all')) !== narrow || visible(root.querySelector('#view-list')))
+    return fail('Unexpected view list or trigger');
   const edge = parseFloat(getComputedStyle(root.querySelector('#view-scroll')).paddingLeft);
   for (const button of root.querySelectorAll('[role=tab]')) {
     const box = button.getBoundingClientRect();
@@ -4547,6 +4549,122 @@ def check_traffic_ids(root, session, post, output):
     )
 
 
+def check_view_list(root, session, post, output):
+    """Reach a hidden view directly, then resize while a shortcut has focus."""
+    post(
+        "/goog/cdp/execute",
+        {
+            "cmd": "Emulation.setDeviceMetricsOverride",
+            "params": {
+                "width": 320,
+                "height": 1080,
+                "deviceScaleFactor": 1,
+                "mobile": True,
+            },
+        },
+    )
+    setup = """
+      const panel = document.querySelector('spectrum-observatory-panel'), root = panel.shadowRoot;
+      const get = id => root.getElementById(id);
+      const toggle = get('views-all'), list = get('view-list');
+      const current = () => get('workspaces').querySelector('[aria-selected="true"]');
+      const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    """
+
+    def check(script, message):
+        if not post("/execute/sync", {"script": setup + script, "args": []}):
+            raise AssertionError(message)
+
+    post(
+        "/execute/async",
+        {
+            "script": """
+              document.documentElement.style.fontSize = '125%';
+              loadFixture('activity', true);
+            """
+            + setup
+            + """
+              get('menu').style.width = '44px';
+              frame().then(() => {
+                window.scrollTo(0, 0);
+                toggle.focus({preventScroll:true});
+                arguments[0](true);
+              });
+            """,
+            "args": [],
+        },
+    )
+    press_key(post, "\ue007")
+    press_key(post, "\ue004")
+    check(
+        """
+        const choices = [...list.children], box = toggle.getBoundingClientRect();
+        return root.activeElement === choices[0] && choices.length === 5 &&
+          box.width >= 44 && box.height >= 44 && box.right <= innerWidth &&
+          toggle.getAttribute('aria-expanded') === 'true' &&
+          list.querySelector('[aria-current="page"]') === choices[0] &&
+          list.getBoundingClientRect().bottom <= get('strip').getBoundingClientRect().top + 1 &&
+          choices.every((button, i) => {
+            const tab = get('workspaces').children[i];
+            const text = button.querySelector('span').getBoundingClientRect();
+            const hint = button.querySelector('small').getBoundingClientRect();
+            return button.value === tab.dataset.page && button.offsetHeight >= 44 &&
+              button.scrollWidth <= button.clientWidth + 1 && text.bottom <= hint.top &&
+              text.height > 0 && hint.height > 0 && hint.bottom < innerHeight;
+          });
+        """,
+        "All views did not fit or follow the tabs at 320px with 125% text",
+    )
+    save_capture(output / "all-views-phone.png", screenshot(root, session, 320, 1080))
+    press_key(post, "\ue00c")
+    check(
+        """
+        return root.activeElement === toggle && list.hidden &&
+          toggle.getAttribute('aria-expanded') === 'false' && current() === get('tab-overview');
+        """,
+        "Escape failed to return from All views",
+    )
+    press_key(post, "\ue00d")
+    for _ in range(4):
+        press_key(post, "\ue004")
+    press_key(post, "\ue007")
+    check(
+        """
+        const box = current().getBoundingClientRect(), rail = get('view-scroll').getBoundingClientRect();
+        return list.hidden && root.activeElement === get('tab-sources') &&
+          current() === root.activeElement && !get('page-sources').hidden &&
+          box.left >= rail.left - 1 && box.right <= rail.right + 1;
+        """,
+        "Choosing Radio sources did not reveal its tab and move focus",
+    )
+    if not post(
+        "/execute/async",
+        {
+            "script": setup
+            + """
+              const done = arguments[0];
+              (async () => {
+                document.documentElement.style.fontSize = '200%';
+                await frame();
+                toggle.click();
+                list.lastElementChild.focus();
+                await frame();
+                if (list.scrollWidth > list.clientWidth + 1 ||
+                    list.querySelector('[aria-current="page"]')?.value !== 'sources' ||
+                    root.activeElement !== list.lastElementChild) return done(false);
+                document.documentElement.style.removeProperty('font-size');
+                panel.style.width = '600px';
+                await frame();
+                done(toggle.hidden && list.hidden && root.activeElement === get('tab-sources'));
+              })().catch(() => done(false));
+            """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("All views overflow at 200% or lost focus on resize")
+    print("PASS: All views keyboard selection, Escape and focus after resize")
+
+
 def check_tab_resize(root, session, post, output):
     """Expand a narrow panel while focus is on a control about to disappear."""
     post(
@@ -4804,6 +4922,7 @@ def exercise(root, session, output):
     check_panel_widths(post)
     check_measurements(root, session, post, output)
     check_traffic_ids(root, session, post, output)
+    check_view_list(root, session, post, output)
     check_tab_resize(root, session, post, output)
     check_source_navigation(root, session, post, output)
     cases = (

@@ -61,6 +61,13 @@ space is tight. Remove icons and reduce padding before adding
 If a focused scroll button disappears on resize, focus follows the active
 tab. Selecting the active tab again leaves the current report intact.
 
+When tabs overflow, **All views** gives each destination a name and a
+short description. The list sits below the tabs so it can grow with the
+text without covering a report. Build the shortcuts from the tabs and
+mark the current page with a check. Escape returns to **All views**.
+Choosing a view moves focus to its tab. If all tabs fit after a resize,
+close the list and move focus from a disappearing control to that tab.
+
 Overview, Radio sources and Events share a summary. Moving between them
 reuses that snapshot. Entering Live spectrum or Surveys requests only
 the matching detail. Returning to a summary requests no measurement arrays.
