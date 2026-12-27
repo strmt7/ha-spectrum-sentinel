@@ -8328,7 +8328,7 @@
       const streamVisible = streamFocus && streamControlVisible(focused, this.$('wifi-hardware-table'));
       const meshPage = hadVisibleFocus && focused.classList.contains('mesh-action')
         ? focused.closest('[role="tabpanel"]') : null;
-      const reportVisible = hadVisibleFocus && (meshPage || this.$('coverage-rows').contains(focused)) &&
+      const reportVisible = hadVisibleFocus && (meshPage || this.$('paths-table').contains(focused)) &&
         reportInView(focused, this.$('paths-table'));
       // A hidden panel can miss a locale or layout change. Redraw once on return.
       const keepSample = received && !!this.#lastSnapshot;
@@ -8415,7 +8415,10 @@
       this.#sourceNav.refresh(online);
       this.#draw({ keepSample });
       const current = this.shadowRoot.activeElement;
-      if (revealChange && current === this.$('signal-change')) this.#revealSignalChange(current);
+      if (revealChange && current === this.$('signal-change')) this.#revealReportChange(current);
+      if (reportVisible && current !== focused && current === this.$('mesh-change') && !this.$('page-sources').hidden) {
+        this.#revealReportChange(current);
+      }
       if (sensorFocus) {
         // A reading can move between the chart and the missing sensor list.
         const target = this.#sensorTarget(sensorFocus);
@@ -8818,15 +8821,32 @@
       return visible;
     }
 
-    #revealSignalChange(notice) {
-      // The old scroll offset can put an unrelated value at the top without
-      // its name. Keep the first matching sensor below the sticky header.
+    #revealReportChange(notice) {
+      // Rebuild first. An old scroll offset can put a different source's
+      // reading directly under the notice with its name out of view.
       if (!this.$('page-sources').hidden) {
         const table = this.$('paths-table');
-        const first = table.querySelector('[data-signal-alias]:not([hidden])');
-        if (first) {
-          const top = table.getBoundingClientRect().top + table.clientTop + table.querySelector('thead').offsetHeight;
-          table.scrollTop += Math.floor(first.getBoundingClientRect().top - top);
+        const row = notice.dataset.issue ? outageReport(table, notice.dataset.issue)
+          : table.querySelector('[data-signal-alias]:not([hidden])');
+        if (row && !row.hidden) {
+          const viewport = table.getBoundingClientRect().top + table.clientTop;
+          const top = viewport + table.querySelector('thead').offsetHeight;
+          const desired = table.scrollTop + Math.floor(row.getBoundingClientRect().top - top);
+          const limit = table.scrollHeight - table.clientHeight;
+          let start = desired;
+          // Near the end there may be too little content below this row.
+          // Include whole preceding reports if the target name still fits.
+          if (desired > limit && limit > 0) {
+            const bottom = table.scrollTop + row.cells[0].getBoundingClientRect().bottom - viewport;
+            for (let previous = row.previousElementSibling; previous; previous = previous.previousElementSibling) {
+              if (previous.hidden) continue;
+              const offset = table.scrollTop + Math.floor(previous.getBoundingClientRect().top - top);
+              if (offset > limit) continue;
+              if (bottom - offset <= table.clientHeight) start = offset;
+              break;
+            }
+          }
+          table.scrollTop = start;
         }
       }
       notice.scrollIntoView?.({ block: 'start', behavior: 'instant' });
@@ -9015,7 +9035,7 @@
       const fromOverview = active === button || active?.closest('#setup-preview li')?.dataset.issue === issue.key;
       const selected = row?.hasAttribute('aria-current');
       const moveFocus = fromOverview || row?.contains(active) || (selected && active === table);
-      const visible = moveFocus && reportInView(active, table);
+      const visible = fromOverview && reportInView(active);
       row?.removeAttribute('aria-current');
       button.remove();
       const notice = this.$('mesh-change');

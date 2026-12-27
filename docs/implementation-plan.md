@@ -1565,7 +1565,10 @@ and whether this explains the other missing readings.
 prevents a replacement Matter server or Z-Wave controller from inheriting
 a selection. Preserve unrelated controls and the current search. On a
 replacement, [move focus](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/)
-from a retired control to a short explanation. Check
+from a retired control to a short explanation. The [first phone capture](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52108109945)
+showed another server’s signal below the notice with its name scrolled
+out of view. Check the first visible row and the affected source below
+the sticky header after the table rebuilds. Inspect
 `mesh-warning-change-phone.png` in the matching browser run. In UX-1,
 ask whether the person would assume two warnings with the same number
 refer to the same hardware.

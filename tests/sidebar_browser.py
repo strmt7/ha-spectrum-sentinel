@@ -1804,6 +1804,13 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   await frame();
   await frame();
   const box = notice.getBoundingClientRect();
+  const viewport = table.getBoundingClientRect();
+  const top = viewport.top + table.clientTop + table.querySelector('thead').offsetHeight;
+  const reports = [...table.querySelectorAll('tbody tr:not([hidden])')];
+  const name = reports.find(row => row.cells[0].innerText.includes('Matter server 2')).cells[0].getBoundingClientRect();
+  const first = reports.find(row => row.getBoundingClientRect().bottom > top + 1).getBoundingClientRect();
+  if (first.top < top - 1 || name.top < top - 1 || name.bottom > Math.min(innerHeight, viewport.bottom) + 1)
+    return {first, name, top, viewport, scroll:table.scrollTop};
   if (selected() || original.isConnected || !sibling.isConnected ||
       root.activeElement !== notice || notice.hidden || !notice.innerText.includes('Matter server 2') ||
       box.top < document.querySelector('.fixture').getBoundingClientRect().bottom + 5 ||
