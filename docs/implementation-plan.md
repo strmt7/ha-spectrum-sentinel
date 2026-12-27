@@ -2339,6 +2339,15 @@ rotating groups and a comparison held while a slot fills. The browser
 exercise at 320 and 1360 CSS pixels checks [focus recovery](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/)
 when **Free slots** disappears from **Tips**.
 
+In the `4c35129` phone capture the first scanner name fell below the
+1080-pixel view with **Tips** open. The desktop capture left the right
+half empty. Use the [panel width](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_containment/Container_queries)
+to place the two sets of shortcuts side by side when they fit. Keep
+the same [keyboard order](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html)
+when they stack. The browser check measures the start of the first
+report as well as button size, alignment and overflow. The desktop
+fixture also opens **Tips** at 14 panel widths with 100% and 125% text.
+
 For rotating groups, **Reporting in this group** counts only the named
 scanners on screen. The phone test opens a proxy with two free slots
 in the second group using Enter. Panel tests check an incomplete list,

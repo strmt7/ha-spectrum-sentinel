@@ -2237,10 +2237,19 @@ const get = id => root.getElementById(id);
 get('coverage-title').scrollIntoView({block:'start', behavior:'instant'});
 window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
 const buttons = [...get('path-connection-tips').querySelectorAll('button')];
-return buttons.map(el => el.innerText).join('|') === 'Free slots|Slots full|No slot count|Advertisements only' &&
-  root.activeElement === buttons[0] && buttons.every(el => el.offsetHeight >= 44 &&
-    el.scrollWidth <= el.clientWidth + 1 && el.getBoundingClientRect().bottom <= innerHeight) &&
-  get('path-filter').getBoundingClientRect().bottom <= innerHeight &&
+const shortcuts = [...get('path-tips').querySelectorAll('button')];
+const limits = shortcuts[0].getBoundingClientRect(), slots = buttons[0].getBoundingClientRect();
+const first = get('coverage-rows').rows[0].cells[0].getBoundingClientRect();
+const field = get('path-filter').getBoundingClientRect(), count = get('path-count').getBoundingClientRect();
+const aligned = innerWidth >= 1000
+  ? Math.abs(limits.top - slots.top) < 1 && slots.left > limits.right &&
+    count.left > field.right && Math.abs(count.top + count.height/2 - field.top - field.height/2) < 1
+  : slots.top > limits.bottom && count.top > field.bottom;
+return aligned && first.top + 44 <= innerHeight && shortcuts.length === 6 &&
+  shortcuts.every(el => el.offsetHeight >= 44 && el.scrollWidth <= el.clientWidth + 1) &&
+  buttons.map(el => el.innerText).join('|') === 'Free slots|Slots full|No slot count|Advertisements only' &&
+  root.activeElement === buttons[0] && buttons.every(el => el.getBoundingClientRect().bottom <= innerHeight) &&
+  field.bottom <= innerHeight && field.top > buttons.at(-1).getBoundingClientRect().bottom &&
   get('path-tools').scrollWidth <= get('path-tools').clientWidth + 1 &&
   document.documentElement.scrollWidth <= innerWidth + 1;
 """,
@@ -5225,6 +5234,22 @@ async function measure() {
           issue('clipped or misaligned adapter comparison');
       }
     }
+    if (mode === 'ble-slot-order') {
+      const toggle = get('path-tips-toggle'), tools = get('path-tools');
+      toggle.click();
+      const readings = bounds(get('path-reading-tips')), connections = bounds(get('path-connection-tips'));
+      const buttons = [...get('path-tips').querySelectorAll('button')];
+      const stacked = connections.top >= readings.bottom + 5;
+      const beside = connections.left >= readings.right + 5 && Math.abs(connections.top - readings.top) < 1;
+      if ((!stacked && !beside) || (width <= 760 && !stacked) || (width >= 1280 && !beside))
+        issue('search tips ignore panel width');
+      if (tools.scrollWidth > tools.clientWidth + 1 || buttons.length !== 6 ||
+          buttons.some(el => bounds(el).height < 44 || el.scrollWidth > el.clientWidth + 1 ||
+            bounds(el).left < host.left + 5 || bounds(el).right > host.right - 5) ||
+          bounds(get('path-filter')).top < Math.max(readings.bottom, connections.bottom) + 5)
+        issue('clipped search shortcuts');
+      toggle.click();
+    }
     if (tab === 'sources') {
       const list = get('source-sections');
       for (const shortcut of list.querySelectorAll('button:not([hidden])')) {
@@ -5281,6 +5306,7 @@ def check_panel_widths(post):
         ("empty", "spectrum", False),
         ("survey", "surveys", False),
         ("activity", "sources", False),
+        ("ble-slot-order", "sources", False),
         ("review", "events", False),
         ("review", "events", True),
     )

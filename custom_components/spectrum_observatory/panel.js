@@ -2294,12 +2294,31 @@
       #path-tips-toggle { font-size: var(--note); }
       #path-tips { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 8px;
         background: var(--neutral-wash); font-size: var(--note); overflow-wrap: anywhere; }
-      #path-tips p { margin: 0; }
-      #path-tips div { display: flex; flex-wrap: wrap; gap: 8px; }
-      #path-tips button { flex: 1 1 9rem; min-width: 0; min-height: 44px; color: var(--wave); font-size: inherit; }
-      #path-connection-tips { display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 10px; }
-      #path-connection-tips div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
-      #path-connection-tips h3 { font-size: inherit; margin: 0; }
+      #path-tips section { display: grid; gap: 10px; min-width: 0; align-content: start; }
+      #path-tips p, #path-tips h3 { font-size: inherit; margin: 0; }
+      #path-tips p strong { display: inline-block; max-width: 100%; color: var(--ink); }
+      #path-tips div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+      #path-tips button { min-width: 0; padding: 5px 8px; min-height: 44px; color: var(--wave);
+        font-size: inherit; text-wrap: balance; }
+      #path-connection-tips { border-top: 1px solid var(--line); padding-top: 10px; }
+      #path-connection-tips button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+      @container observatory (width < 30rem) {
+        #path-connection-tips div { display: flex; flex-wrap: wrap; }
+        #path-connection-tips button { flex: 1 1 max-content; min-width: calc(50% - 5px); }
+        #scanner-review-open { padding-inline: 8px; font-size: var(--note); }
+      }
+      @container observatory (min-width: 56rem) {
+        #path-tools { max-width: none; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: center; column-gap: 24px; }
+        #path-groups, #path-search-heading, #path-tips { grid-column: 1 / -1; }
+        #path-tools #path-actions { justify-content: flex-start; gap: 12px; }
+        #path-tips { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; padding: 16px; }
+        #path-connection-tips { border-top: none; padding-top: 0; border-inline-start: 1px solid var(--line); padding-inline-start: 24px; }
+        #path-tips:has(#path-connection-tips[hidden]) #path-reading-tips {
+          grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center;
+        }
+        #path-reading-tips div { grid-column: 1; }
+        #path-tips:has(#path-connection-tips[hidden]) #path-reading-tips p:first-of-type { grid-column: 2; grid-row: 1; }
+      }
       #paths-note { margin-top: 6px; }
       #signal-change, #mesh-change {
         display: block;
@@ -3358,28 +3377,30 @@
         <div id="path-live">
           <div id="path-tools" hidden>
             <fieldset id="path-groups" aria-label="Source type" hidden></fieldset>
-            <div>
+            <div id="path-search-heading">
               <label for="path-filter">Search reports</label>
               <button type="button" id="path-tips-toggle" aria-label="Search tips" aria-controls="path-tips" aria-expanded="false">Tips</button>
             </div>
             <section id="path-tips" aria-label="Search tips" hidden>
-              <p>Search by name or combine words with a limit, like <strong>Bluetooth &lt; -70 dBm</strong>.</p>
-              <p class="muted">Use dBm for power and dB for relative readings like signal-to-noise ratio.</p>
-              <p id="path-channel-tip" hidden>Use <strong>channel 6</strong> to find that channel in mesh reports.<span hidden> For Matter Wi-Fi, try <strong>channel 6 &lt; -70 dBm</strong> to check just its signal.</span></p>
-              <p>Try a search, then edit the number.</p>
-              <div>
-                <button type="button" value="&lt; -70 dBm">Below −70 dBm</button>
-                <button type="button" value="≥ 10 dB">At least 10 dB</button>
-              </div>
+              <section id="path-reading-tips" aria-labelledby="path-reading-title">
+                <h3 id="path-reading-title">Signal and power</h3>
+                <div>
+                  <button type="button" value="&lt; -70 dBm">Below −70&nbsp;dBm</button>
+                  <button type="button" value="≥ 10 dB">At least 10&nbsp;dB</button>
+                </div>
+                <p>Search by name or edit a limit. Try <strong>Bluetooth &lt; -70 dBm</strong>.</p>
+                <p class="muted">Use dBm for power and dB for differences.</p>
+                <p id="path-channel-tip" hidden>Try <strong>channel 6</strong> for mesh reports.<span hidden> For Matter Wi-Fi, use <strong>channel 6 &lt; -70 dBm</strong> to check its signal.</span></p>
+              </section>
               <section id="path-connection-tips" aria-labelledby="path-connection-title" hidden>
                 <h3 id="path-connection-title">Bluetooth connections</h3>
                 <div></div>
-                <p class="muted" hidden>Try <strong>≥ 2 slots</strong> to find scanners with at least two free slots at the last check.</p>
+                <p class="muted" hidden>For two or more free slots, try <strong>&gt;= 2 slots</strong>.</p>
               </section>
             </section>
             <input id="path-filter" type="text" role="searchbox" inputmode="search" maxlength="96" autocomplete="off"
               spellcheck="false" autocapitalize="off" aria-controls="paths-table" aria-describedby="path-count">
-            <div>
+            <div id="path-actions">
               <span class="muted" id="path-count" role="status" aria-atomic="true"></span>
               <button type="button" id="scanner-review-open" aria-controls="scanner-review" hidden>Review scanners</button>
               <button type="button" id="path-clear" hidden>Clear filter</button>
