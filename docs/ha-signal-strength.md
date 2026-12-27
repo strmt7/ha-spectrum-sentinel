@@ -12,17 +12,30 @@ to −62 dBm reads **6 dB higher**. **No change** means two different
 reports contained the same value. If only some sensors have two recent
 reports, **No comparison** marks those with just one. Their bars have no tick.
 
-Select a sensor number to open its row in **Receiver reports**. The row
-shows the current value and when Home Assistant received it. A sensor can
-send the same value again. The time can't tell you when the sensor took
-the measurement. If a comparison is available, the row shows the previous
-value and its report age. **Back to sensors** returns to the bar. If
-you opened the report from **Measurements**, **Back to measurements**
-returns to that shortcut. Escape works from the row or the back button.
+## When did the report arrive?
+
+In **Radio sources → Receiver reports**, search for a sensor such as
+**HA signal 4**. Select its age, for example **28 s ago**, to see when
+Home Assistant received the latest report and the previous one, if
+available. You can keep several reports open at once. Select
+the age again or press Escape there to close the details. Your search
+stays in place.
+
+The times follow your Home Assistant profile. Check the date and UTC
+offset when comparing reports across midnight or a daylight saving
+change. A sensor can repeat an older reading, so the time it took the
+measurement may be unknown.
+
+From **Overview**, select a sensor number to open its report with the
+times already visible. **Back to sensors** returns to the bar. From
+**Measurements**, **Back to measurements** returns to the shortcut.
+Escape works from the row or the back button.
 An existing search stays in place if it includes the report. Otherwise,
 the panel clears the filter to show the row. Choose **Restore previous
 filter** to return to the search. **View signal sensors** opens the
 first current match when your search already includes a sensor.
+
+## Which sensors can appear?
 
 **Signal strength** in Receiver reports shows values already reported to
 Home Assistant. It is enabled by default and can be turned off with **Read

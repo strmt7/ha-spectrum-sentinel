@@ -1348,6 +1348,17 @@ ages and the difference in dB. As in a [bullet graph](https://help.tableau.com/c
 the reference shares the bar’s scale. Include the direction in words.
 The reference is a reading from the same source, never a target or alarm.
 
+**Looking up report times.** A user who starts in **Receiver reports**
+can now select a sensor's age to check both receipt times in the same row.
+The [disclosure](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/)
+keeps the [search](https://www.home-assistant.io/docs/organizing/tables/)
+and focus in place. [Panel tests](../tests/panel.test.mjs) cover midnight,
+a repeated hour, date preferences and refreshes that change the matching
+rows. The [browser exercise](../tests/sidebar_browser.py) types a search,
+opens the fourth sensor's times by keyboard and pointer and closes them
+with Escape at 320 and 1360 CSS pixels. In a follow-up to exercise F,
+ask a participant to find when both reports arrived from Radio sources.
+
 The [cache tests](../tests/test_managed_signals.py) cover repeated values,
 retirement and owner changes. A [snapshot test](../tests/test_snapshot_views.py)
 checks that a clock correction can shorten either deadline, even between

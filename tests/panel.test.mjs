@@ -1367,6 +1367,126 @@ test('sensor report search distinguishes aliases, current values and previous re
   assert.deepEqual(results('27 s ago'), []);
 });
 
+test('sensor times open in search results and follow only current matches through refresh', async t => {
+  const timers = controlTimers(t);
+  const one = signalPair(1, -64, -64), ten = signalPair(10, -70, -75);
+  let paths = pathView(one, ten);
+  const { root, requests, setViewer } = mount(t, () => ({ ...empty, receiver_paths:paths }), {}, false, 'sources');
+  await tick();
+  const field = root.getElementById('path-filter');
+  const table = root.getElementById('paths-table');
+  const toggle = n => table.querySelector('[data-current-signal="HA signal ' + n + '"] .signal-time-toggle');
+  const search = term => {
+    field.value = term;
+    field.dispatchEvent(new dom.window.Event('input'));
+  };
+  search('signal 1');
+  assert.equal(toggle(1).getAttribute('aria-expanded'), 'false');
+  assert.match(toggle(10).getAttribute('aria-label'), /7 s ago.*report times for HA signal 10/);
+  toggle(1).click();
+  toggle(10).querySelector('span').click();
+  assert.equal(root.activeElement, toggle(10));
+  assert.equal(table.querySelectorAll('.sensor-at').length, 2);
+  assert.equal(table.querySelector('[aria-current]'), null);
+  assert.equal(requests.length, 1);
+  for (const n of [1, 10]) {
+    assert.equal(toggle(n).getAttribute('aria-expanded'), 'true');
+    const stamp = root.getElementById(toggle(n).getAttribute('aria-describedby'));
+    assert.equal(stamp.closest('tr'), toggle(n).closest('tr'));
+    assert.deepEqual([...stamp.querySelectorAll('time')].map(node => node.dateTime),
+      [7, 27].map(age => new Date((empty.at - age) * 1000).toISOString()));
+  }
+  const next = { ...ten, at:empty.at - 1 };
+  delete next.previous_report;
+  paths = pathView(next, one);
+  await timers.advance(1);
+  assert.equal(root.activeElement, toggle(10));
+  assert.equal(toggle(10).getAttribute('aria-expanded'), 'true');
+  const stamp = toggle(10).nextElementSibling;
+  assert.equal(stamp.querySelectorAll('time').length, 1);
+  assert.equal(stamp.querySelector('time').dateTime, new Date(next.at * 1000).toISOString());
+  assert.doesNotMatch(stamp.textContent, /Previous/);
+  const escape = options => toggle(10).dispatchEvent(new dom.window.KeyboardEvent('keydown',
+    {key:'Escape', bubbles:true, cancelable:true, ...options}));
+  assert.equal(escape({isComposing:true}), true);
+  assert.equal(toggle(10).getAttribute('aria-expanded'), 'true');
+  assert.equal(escape(), false);
+  assert.equal(root.activeElement, toggle(10));
+  assert.equal(toggle(10).hasAttribute('aria-describedby'), false);
+  assert.equal(toggle(10).getAttribute('aria-expanded'), 'false');
+  assert.equal(toggle(1).getAttribute('aria-expanded'), 'true');
+  assert.equal(field.value, 'signal 1');
+  assert.equal(requests.length, 2);
+  await timers.advance(1);
+  assert.equal(root.activeElement, toggle(10));
+  assert.equal(toggle(10).getAttribute('aria-expanded'), 'false');
+  search('HA signal 10');
+  assert.equal(table.querySelector('.sensor-at'), null);
+  toggle(10).click();
+  paths = pathView(one);
+  await timers.advance(1);
+  assert.equal(root.activeElement, field);
+  assert.ok(table.hidden);
+  assert.equal(field.value, 'HA signal 10');
+  paths = pathView(one, ten);
+  await timers.advance(1);
+  assert.equal(toggle(10).getAttribute('aria-expanded'), 'false');
+  toggle(10).click();
+  setViewer({id:'limited',is_admin:false});
+  assert.equal(table.querySelector('.sensor-at, .signal-time-toggle'), null);
+});
+
+test('report times use the HA profile, retain offsets at clock changes and separate calendar days', async t => {
+  const timers = controlTimers(t);
+  let at = Date.parse('2026-11-01T06:00:10.125Z') / 1000;
+  const { root, setViewer } = mount(t, () => ({ ...empty, at:at + 1, receiver_paths:pathView({
+    ...signalPair(4, -59, -61), at, previous_report:{at:at - 20, signal_dbm:-61},
+  }) }), {}, false, 'sources');
+  await tick();
+  const zone = time_zone => setViewer(adminViewer, true, {
+    locale:{language:'en-US', time_format:'24', time_zone:'server', date_format:'custom', date_format_custom:'YYYY-MM-DD'},
+    config:{time_zone},
+  });
+  zone('America/New_York');
+  root.querySelector('.signal-time-toggle').click();
+  const formatted = () => [...root.querySelectorAll('.sensor-at bdi')].map(node =>
+    node.textContent.replace(/ GMT\+0$/, ' GMT'));
+  assert.deepEqual(formatted(), ['2026-11-01', '01:00:10.125 GMT-5', '2026-11-01', '01:59:50.125 GMT-4']);
+  zone('UTC');
+  assert.deepEqual(formatted(), ['2026-11-01', '06:00:10.125 GMT', '05:59:50.125 GMT']);
+  at = Date.parse('2027-01-01T00:00:10Z') / 1000;
+  await timers.advance(1);
+  assert.deepEqual(formatted(), ['2027-01-01', '00:00:10 GMT', '2026-12-31', '23:59:50 GMT']);
+});
+
+test('direct sensor times keep the original Overview return path and ignore ambiguous reports', async t => {
+  const timers = controlTimers(t);
+  const one = signalPair(1, -67, -71), two = signalPair(2, -74, -73);
+  let paths = pathView(one, two);
+  const { root } = mount(t, () => ({ ...empty, receiver_paths:paths }));
+  await tick();
+  const origin = root.querySelector('#sensor-readings [data-sensor="HA signal 1"]');
+  const table = root.getElementById('paths-table');
+  origin.click();
+  assert.equal(root.activeElement.querySelector('.signal-time-toggle'), null);
+  const other = table.querySelector('.signal-time-toggle');
+  other.click();
+  assert.equal(table.querySelectorAll('.sensor-at').length, 2);
+  await timers.advance(1);
+  assert.equal(root.activeElement.closest('tr').dataset.currentSignal, 'HA signal 2');
+  assert.equal(table.querySelectorAll('.sensor-at').length, 2);
+  table.querySelector('.sensor-back').click();
+  assert.equal(root.activeElement, origin);
+  assert.equal(table.querySelector('.sensor-at'), null);
+  assert.equal(table.querySelectorAll('.signal-time-toggle').length, 2);
+  root.getElementById('tab-sources').click();
+  table.querySelector('.signal-time-toggle').click();
+  paths = pathView(one, { ...one, signal_dbm:-80 }, { ...two, state:'stale' });
+  await timers.advance(1);
+  assert.equal(table.querySelector('.sensor-at, .signal-time-toggle'), null);
+  assert.equal(root.activeElement, table);
+});
+
 test('sensor reports use compact styling only when every visible row is a current sensor', async t => {
   const timers = controlTimers(t);
   const one = signalPair(1, -62, -68), ten = signalPair(10, -70, -75);

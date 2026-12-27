@@ -101,6 +101,13 @@ doesn't give away how to get there.
   check. HA signal 3 has two reports with the same value. Record whether
   the participant distinguishes the two cases.
 
+Optional follow-up to F, after recording the first attempt separately.
+Start on **Radio sources** and ask when the two reports for HA signal 4
+arrived. Can the participant find both times and return to the filtered
+list? Look for the report age in the matching row. Check the displayed
+offset before comparing local times. In UTC the latest report arrived
+at 07:59:32 and the previous one at 07:59:12.
+
 For each task, record the first action, interpretation, evidence located,
 any help given and the outcome (independent, prompted, missed or untested).
 Mark an incorrect inference even when the participant reached the right

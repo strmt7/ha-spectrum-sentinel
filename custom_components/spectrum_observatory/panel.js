@@ -119,7 +119,7 @@
         timeZone: time.timeZone, year: 'numeric', month: '2-digit', day: '2-digit', timeZoneName: 'shortOffset',
       }).format;
       this.shortMillis = new Intl.DateTimeFormat(lang, { ...time, fractionalSecondDigits: 3 }).format;
-      this.datedParts = instant => [date(instant), seconds(instant)];
+      this.datedParts = instant => [date(instant), (instant.getMilliseconds() ? millis : seconds)(instant)];
       this.dated = instant => date(instant) + ', ' + seconds(instant);
       this.precise = instant => date(instant) + ', ' + millis(instant);
       return true;
@@ -1174,8 +1174,22 @@
       #sensor-readings button::after { content: ""; position: absolute; inset: 0; z-index: 1; }
       #sensor-readings li:hover, #sensor-readings li:focus-within { background: var(--wash); }
       .sensor-back { display: block; }
-      .sensor-at { margin-top: .35rem; font-variant-numeric: tabular-nums; text-wrap: balance; }
+      .signal-time-toggle {
+        gap: .45em; background: transparent; padding: 0; border: 0; font: inherit;
+        color: var(--wave); font-variant-numeric: tabular-nums; text-align: end;
+      }
+      .signal-time-toggle::before {
+        content: ""; flex: none; width: .38em; height: .38em; border: solid currentColor;
+        border-width: 0 1.5px 1.5px 0; transform: translateY(-.1em) rotate(45deg);
+      }
+      .signal-time-toggle[aria-expanded=true]::before { transform: translateY(.1em) rotate(225deg); }
+      .sensor-at {
+        margin-top: .35rem; font-variant-numeric: tabular-nums; color: var(--muted);
+        font-size: var(--note); border-top: 1px solid var(--line); padding-block-start: .35rem;
+      }
       .sensor-at bdi { display: inline-block; max-inline-size: 100%; }
+      .sensor-at > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .4rem; }
+      .sensor-at time { color: var(--ink); }
       #coverage-rows [data-current-signal] td[headers="path-evidence"] .muted {
         color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums;
       }
@@ -2248,12 +2262,15 @@
           color: var(--muted); font-size: var(--note);
         }
         /* Keep the age beside the alias. Only the exact timestamp and return action span the row. */
-        #paths-table[data-signals-only] tr[aria-current] td:first-child { grid-area: 1 / 1; }
-        #paths-table[data-signals-only] tr[aria-current] td[headers="path-time"] {
+        #paths-table[data-signals-only] tr:is([data-times-open], [aria-current]) td:first-child { grid-area: 1 / 1; }
+        #paths-table[data-signals-only] tr:is([data-times-open], [aria-current]) td[headers="path-time"] {
           grid-area: 1 / 1 / 5 / -1; display: grid; align-self: stretch;
           grid-template-columns: subgrid; grid-template-rows: subgrid; pointer-events: none;
         }
-        #paths-table[data-signals-only] .signal-current-age { grid-area: 1 / 2; align-self: baseline; pointer-events: auto; }
+        #paths-table[data-signals-only] td > :is(.signal-current-age, .signal-time-toggle) {
+          grid-area: 1 / 2; align-self: baseline; justify-self: end; pointer-events: auto;
+        }
+        #paths-table[data-signals-only] .signal-time-toggle { margin-block: -.35rem; }
         #paths-table[data-signals-only] #coverage-rows :is(.sensor-at, .sensor-back) {
           grid-column: 1 / -1; margin-inline-start: 0; text-align: start; pointer-events: auto;
         }
@@ -3144,7 +3161,7 @@
     const delta = row.signal_dbm - prior.signal_dbm;
     const amount = Math.abs(delta) < .000001 ? '<' + fmt.fine(.000001) : fmt.fine(Math.abs(delta));
     const label = delta === 0 ? 'No change' : amount + (delta > 0 ? ' dB higher' : ' dB lower');
-    return { level: prior.signal_dbm, label, value: sensorValue(fmt, prior.signal_dbm), age: age(prior.at, now) };
+    return { at: prior.at, level: prior.signal_dbm, label, value: sensorValue(fmt, prior.signal_dbm), age: age(prior.at, now) };
   }
 
   function antennaRows(fmt, hardware) {
@@ -7032,8 +7049,27 @@
         const row = this.#signalRow(button.dataset.sensor);
         if (row) this.#inspectSource('paths-table', button, row);
       });
+      this.$('coverage-rows').addEventListener('click', event => {
+        const toggle = event.target.closest('.signal-time-toggle');
+        if (!toggle || toggle.closest('[hidden]')) return;
+        const row = toggle.closest('tr');
+        const open = !row.hasAttribute('data-times-open');
+        this.#showSignalTimes(row, open);
+        toggle.focus({ preventScroll: true });
+        if (open) {
+          row.scrollIntoView?.({ block: 'nearest' });
+          if (!reportInView(toggle, this.$('paths-table'))) toggle.scrollIntoView?.({ block: 'center' });
+        }
+      });
       this.$('coverage-rows').addEventListener('keydown', event => {
         if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+        const toggle = event.target.closest('.signal-time-toggle[aria-expanded="true"]');
+        if (toggle) {
+          event.preventDefault();
+          event.stopPropagation();
+          this.#showSignalTimes(toggle.closest('tr'), false);
+          return;
+        }
         const row = event.target.closest('tr[data-current-signal][aria-current]');
         if (!row) return;
         event.preventDefault();
@@ -8322,14 +8358,66 @@
       return Array.from(this.$('coverage-rows').children).find(row => row.dataset.currentSignal === alias);
     }
 
+    #enableSignalTimes(row) {
+      const age = row.querySelector('.signal-current-age');
+      const at = Number(row.dataset.reportAt);
+      if (!age || !(at > 0 && at <= 8640000000000)) return;
+      const toggle = element('button', '');
+      toggle.type = 'button';
+      toggle.className = 'signal-time-toggle';
+      toggle.setAttribute('aria-label', age.textContent + ', report times for ' + row.dataset.currentSignal);
+      toggle.setAttribute('aria-expanded', 'false');
+      age.replaceWith(toggle);
+      toggle.append(age);
+    }
+
+    #showSignalTimes(row, open) {
+      const toggle = row.querySelector('.signal-time-toggle');
+      row.toggleAttribute('data-times-open', open);
+      toggle?.setAttribute('aria-expanded', String(open));
+      if (!open) {
+        toggle?.removeAttribute('aria-describedby');
+        row.querySelector('.sensor-at')?.remove();
+        return;
+      }
+      const stamp = element('div', '');
+      stamp.className = 'sensor-at';
+      stamp.id = 'signal-times-' + row.dataset.currentSignal.slice('HA signal '.length);
+      const latest = Number(row.dataset.reportAt);
+      const prior = Number(row.dataset.previousAt);
+      const paired = Number.isFinite(prior);
+      let day;
+      for (const at of paired ? [latest, prior] : [latest]) {
+        const parts = this.#fmt.stamp(at, this.#fmt.datedParts, null);
+        if (!parts) continue;
+        const key = this.#fmt.stamp(at, this.#fmt.dayAndOffset);
+        if (day !== key) stamp.append(element('bdi', parts[0] + (paired ? '' : ',')), ' ');
+        day = key;
+        const time = element('time', '');
+        time.dateTime = new Date(at * 1000).toISOString();
+        time.append(element('bdi', parts[1]));
+        if (paired) {
+          const line = element('div', '');
+          line.append(at === latest ? 'Latest ' : 'Previous ', time);
+          stamp.append(line);
+        } else stamp.append(time);
+      }
+      row.cells[3].append(stamp);
+      toggle?.setAttribute('aria-describedby', stamp.id);
+    }
+
     #clearSignalRow() {
       this.#signalOrigin = undefined;
+      for (const toggle of this.$('coverage-rows').querySelectorAll('.signal-time-toggle[aria-expanded="true"]')) {
+        this.#showSignalTimes(toggle.closest('tr'), false);
+      }
       const row = this.$('coverage-rows').querySelector('[data-current-signal][aria-current]');
       if (!row) return;
       row.removeAttribute('aria-current');
       row.removeAttribute('tabindex');
       row.querySelector('.sensor-back').remove();
-      row.querySelector('.sensor-at')?.remove();
+      this.#showSignalTimes(row, false);
+      this.#enableSignalTimes(row);
     }
 
     #markSignalRow(row) {
@@ -8341,12 +8429,10 @@
       back.type = 'button';
       back.className = 'sensor-back';
       back.addEventListener('click', () => this.#returnToSensor(row.dataset.currentSignal));
-      const parts = this.#fmt.stamp(Number(row.dataset.reportAt), this.#fmt.datedParts, null);
-      if (parts) {
-        const stamp = element('div', '');
-        stamp.className = 'sensor-at';
-        stamp.append(element('bdi', parts[0] + ','), ' ', element('bdi', parts[1]));
-        row.cells[3].append(stamp);
+      const toggle = row.querySelector('.signal-time-toggle');
+      if (toggle) {
+        toggle.replaceWith(toggle.firstElementChild);
+        this.#showSignalTimes(row, true);
       }
       row.cells[3].append(back);
       return back;
@@ -10776,6 +10862,9 @@
       const radioKey = table.contains(active) && active.dataset.radioKey;
       const selected = table.querySelector('[data-current-signal][aria-current]');
       const restoreSignal = selected?.contains(active);
+      const timeFocus = table.contains(active) && active.classList.contains('signal-time-toggle')
+        ? active.closest('tr').dataset.currentSignal : null;
+      const expanded = table.querySelectorAll('tr[data-times-open]:not([aria-current])');
       const rows = paths ?? [];
       const emptyText = !this.#evidenceViewer ? 'Only administrators can view receiver reports.'
         : !online ? 'Receiver reports are unavailable.'
@@ -10889,6 +10978,7 @@
           previous.className = 'signal-comparison';
           previous.append(element('span', comparison?.label ?? noComparison));
           if (comparison) {
+            tr.dataset.previousAt = String(comparison.at);
             const report = element('div', '');
             const title = element('span', 'Previous');
             title.append(Object.assign(element('span', ' report'), { className: 'signal-shared' }));
@@ -10935,6 +11025,7 @@
           time.replaceChildren(prefix, elapsed);
         }
         tr.append(source, evidence, status, time);
+        if (validSignal) this.#enableSignalTimes(tr);
         labelTableRow(tr, headers);
         return tr;
       }));
@@ -10950,6 +11041,11 @@
       for (const { kind } of rows) this.#pathCounts.set(kind, (this.#pathCounts.get(kind) ?? 0) + 1);
       this.#filterPaths();
       const fallback = !rows.length ? empty : table.hidden ? this.$('path-filter') : table;
+      // Rebuild open details only from the latest visible reports. Aliases never supply readings.
+      for (const previous of expanded) {
+        const row = this.#signalRow(previous.dataset.currentSignal);
+        if (row && !row.hidden && row.querySelector('.signal-time-toggle')) this.#showSignalTimes(row, true);
+      }
       if (selected) {
         const same = this.#signalRow(selected.dataset.currentSignal);
         const back = same && !same.hidden ? this.#markSignalRow(same) : null;
@@ -10959,7 +11055,11 @@
           return;
         }
       }
-      if (radioKey) {
+      if (timeFocus) {
+        const row = this.#signalRow(timeFocus);
+        const same = row && !row.hidden ? row.querySelector('.signal-time-toggle') : null;
+        restoreReportFocus(same, fallback, table, reportVisible);
+      } else if (radioKey) {
         restoreReportFocus(visibleRadioButton(table, radioKey), fallback, table, reportVisible);
       } else if (!rows.length && (table.contains(active) || this.$('path-tools').contains(active))) empty.focus({ preventScroll: true });
       else if (rows.length && table.hidden && table.contains(active)) this.$('path-filter').focus();

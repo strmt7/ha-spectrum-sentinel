@@ -1998,7 +1998,7 @@ def check_fourth_sensor(post, *, enlarged_phone=False):
           const parts = row.querySelectorAll('.sensor-at bdi');
           if (Math.abs(age.right - peer.right) > 1 ||
               Math.abs(age.top - row.cells[0].getBoundingClientRect().top) > 5 ||
-              parts.length !== 2 || ![...parts].every(part => fitsLine(part, part.textContent)) ||
+              parts.length !== 3 || ![...parts].every(part => fitsLine(part, part.textContent)) ||
               parts[0].getBoundingClientRect().top < prior.getBoundingClientRect().bottom - 1) return false;
           // Measure three consecutive summaries together, leaving the selected report room for details.
           const span = adjacent[2].getBoundingClientRect().bottom - adjacent[0].getBoundingClientRect().top;
@@ -2132,6 +2132,83 @@ def check_sensor_report(post, width, capture=None):
     print(
         f"PASS: previous sensor levels, exact report and return at {width} CSS pixels"
     )
+
+
+def check_sensor_times(post, width, capture=None):
+    """Open receipt times from a filtered list using the real keyboard and pointer."""
+    post(
+        "/execute/async",
+        {
+            "script": """
+              const done = arguments[0];
+              const root = loadFixture('many-sensors', true).shadowRoot;
+              requestAnimationFrame(() => {
+                root.getElementById('tab-sources').click();
+                requestAnimationFrame(() => {
+                  root.getElementById('path-filter').focus();
+                  done(true);
+                });
+              });
+            """,
+            "args": [],
+        },
+    )
+    for key in "signal 4":
+        press_key(post, key)
+    for _ in range(3):  # Clear filter, table, time disclosure.
+        press_key(post, "\ue004")
+    press_key(post, "\ue007")
+
+    def check(opened):
+        result = post(
+            "/execute/sync",
+            {
+                "script": """
+                const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+                const table = root.getElementById('paths-table');
+                const rows = table.querySelectorAll('tbody tr:not([hidden])');
+                const row = rows[0], toggle = row?.querySelector('.signal-time-toggle');
+                if (rows.length !== 1 || row.dataset.currentSignal !== 'HA signal 4' ||
+                    root.getElementById('path-filter').value !== 'signal 4' ||
+                    root.activeElement !== toggle || toggle.getAttribute('aria-expanded') !== String(arguments[0]))
+                  return 'Selection, filter or focus lost';
+                const target = toggle.getBoundingClientRect(), box = table.getBoundingClientRect();
+                const top = Math.max(box.top + table.querySelector('thead').offsetHeight,
+                  document.querySelector('.fixture').getBoundingClientRect().bottom);
+                const bottom = Math.min(innerHeight, box.bottom);
+                if (target.width < 44 || target.height < 44 || target.top < top - 1 || target.bottom > bottom + 1 ||
+                    table.scrollWidth > table.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1)
+                  return 'Disclosure obscured or undersized ' + JSON.stringify({target,top,bottom});
+                const details = row.querySelector('.sensor-at');
+                if (arguments[0]) {
+                  if (!details || toggle.getAttribute('aria-describedby') !== details.id ||
+                      details.getBoundingClientRect().bottom > bottom + 1 ||
+                      details.getBoundingClientRect().top < target.bottom - 1)
+                    return 'Receipt times hidden or overlapping';
+                  const stamps = [...details.querySelectorAll('time')];
+                  if (stamps.length !== 2 || !stamps.every((stamp, i) =>
+                      stamp.innerText.includes('GMT') &&
+                      Date.parse(stamp.dateTime) === (1800000000 - [28, 48][i]) * 1000))
+                    return 'Missing current or previous clock reading';
+                } else if (details || toggle.hasAttribute('aria-describedby')) return 'Stale receipt times';
+                return [Math.round(target.left + target.width / 2), Math.round(target.top + target.height / 2)];
+                """,
+                "args": [opened],
+            },
+        )
+        if not isinstance(result, list):
+            raise AssertionError(f"Report times at {width}px: {result}")
+        return result
+
+    check(True)
+    if capture:
+        capture()
+    press_key(post, "\ue00c")
+    pointer = select_at(post, width, *check(False))
+    check(True)
+    press_key(post, "\ue00c")
+    check(False)
+    print(f"PASS: sensor receipt times by keyboard and {pointer} at {width} CSS pixels")
 
 
 def check_sensor_forced_colors(post):
@@ -4544,6 +4621,7 @@ def exercise(root, session, output):
             check_receiver_warning(post, width)
             check_sensor_list(post, width)
             check_sensor_report(post, width)
+            check_sensor_times(post, width)
             check_reconnect(post, width)
             check_path_filter(post, width)
             check_account_change(post, width)
@@ -6325,6 +6403,13 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         320,
         lambda: save_capture(
             output / "sensor-report-phone.png", screenshot(root, session, 320, 1080)
+        ),
+    )
+    check_sensor_times(
+        post,
+        320,
+        lambda: save_capture(
+            output / "sensor-times-phone.png", screenshot(root, session, 320, 1080)
         ),
     )
     try:
