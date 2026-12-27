@@ -1175,7 +1175,7 @@
       #sensor-readings li:hover, #sensor-readings li:focus-within { background: var(--wash); }
       .sensor-back { display: block; }
       .signal-time-toggle {
-        gap: .45em; background: transparent; padding: 0; border: 0; font: inherit;
+        gap: .45em; background: transparent; padding: 0 .3rem; border: 0; font: inherit;
         color: var(--wave); font-variant-numeric: tabular-nums; text-align: end;
       }
       .signal-time-toggle::before {
@@ -2238,7 +2238,7 @@
         #coverage-rows [data-current-signal] .sensor-at { font-size: var(--note); }
         /* Shared sensor metadata stays in the accessible table. Mixed rows keep every visible label. */
         #paths-table[data-signals-only] #coverage-rows tr {
-          position: relative; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr);
+          position: relative; display: grid; grid-template-columns: minmax(0, 1fr) fit-content(55%);
           gap: .15rem .35rem; padding: .6rem .3rem;
         }
         #paths-table[data-signals-only] #coverage-rows td { padding: 0; min-height: 0; }
@@ -2270,7 +2270,11 @@
         #paths-table[data-signals-only] td > :is(.signal-current-age, .signal-time-toggle) {
           grid-area: 1 / 2; align-self: baseline; justify-self: end; pointer-events: auto;
         }
-        #paths-table[data-signals-only] .signal-time-toggle { margin-block: -.35rem; }
+        /* Inset the focus ring without shifting the age away from the value column. */
+        #paths-table[data-signals-only] .signal-time-toggle {
+          margin-block: -.35rem; margin-inline-end: -.3rem; max-inline-size: calc(100% + .3rem);
+          text-wrap: balance;
+        }
         #paths-table[data-signals-only] #coverage-rows :is(.sensor-at, .sensor-back) {
           grid-column: 1 / -1; margin-inline-start: 0; text-align: start; pointer-events: auto;
         }

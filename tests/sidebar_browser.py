@@ -2134,7 +2134,7 @@ def check_sensor_report(post, width, capture=None):
     )
 
 
-def check_sensor_times(post, width, capture=None):
+def check_sensor_times(post, width, capture=None, *, sensor=4):
     """Open receipt times from a filtered list using the real keyboard and pointer."""
     post(
         "/execute/async",
@@ -2153,7 +2153,9 @@ def check_sensor_times(post, width, capture=None):
             "args": [],
         },
     )
-    for key in "signal 4":
+    query = f"signal {sensor}"
+    age = {4: 28, 8: 97}[sensor]
+    for key in query:
         press_key(post, key)
     for _ in range(3):  # Clear filter, table, time disclosure.
         press_key(post, "\ue004")
@@ -2164,15 +2166,24 @@ def check_sensor_times(post, width, capture=None):
             "/execute/sync",
             {
                 "script": """
+                const [opened, query, age] = arguments;
                 const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
                 const table = root.getElementById('paths-table');
                 const rows = table.querySelectorAll('tbody tr:not([hidden])');
                 const row = rows[0], toggle = row?.querySelector('.signal-time-toggle');
-                if (rows.length !== 1 || row.dataset.currentSignal !== 'HA signal 4' ||
-                    root.getElementById('path-filter').value !== 'signal 4' ||
-                    root.activeElement !== toggle || toggle.getAttribute('aria-expanded') !== String(arguments[0]))
+                if (rows.length !== 1 || row.dataset.currentSignal !== 'HA ' + query ||
+                    root.getElementById('path-filter').value !== query ||
+                    root.activeElement !== toggle || toggle.getAttribute('aria-expanded') !== String(opened))
                   return 'Selection, filter or focus lost';
                 const target = toggle.getBoundingClientRect(), box = table.getBoundingClientRect();
+                const elapsed = toggle.querySelector('.signal-current-age');
+                const label = elapsed.getBoundingClientRect();
+                const style = getComputedStyle(toggle);
+                if (label.left - target.left < 12 || target.right - label.right < 4 ||
+                    parseFloat(style.paddingInlineStart) < 4 || label.height > target.height ||
+                    elapsed.scrollWidth > elapsed.clientWidth + 1 ||
+                    elapsed.textContent !== (age === 97 ? '1 min 37 s ago' : '28 s ago'))
+                  return 'Age or arrow touches the focus ring ' + JSON.stringify({target,label});
                 const top = Math.max(box.top + table.querySelector('thead').offsetHeight,
                   document.querySelector('.fixture').getBoundingClientRect().bottom);
                 const bottom = Math.min(innerHeight, box.bottom);
@@ -2180,7 +2191,7 @@ def check_sensor_times(post, width, capture=None):
                     table.scrollWidth > table.clientWidth + 1 || document.documentElement.scrollWidth > innerWidth + 1)
                   return 'Disclosure obscured or undersized ' + JSON.stringify({target,top,bottom});
                 const details = row.querySelector('.sensor-at');
-                if (arguments[0]) {
+                if (opened) {
                   if (!details || toggle.getAttribute('aria-describedby') !== details.id ||
                       details.getBoundingClientRect().bottom > bottom + 1 ||
                       details.getBoundingClientRect().top < target.bottom - 1)
@@ -2188,12 +2199,12 @@ def check_sensor_times(post, width, capture=None):
                   const stamps = [...details.querySelectorAll('time')];
                   if (stamps.length !== 2 || !stamps.every((stamp, i) =>
                       stamp.innerText.includes('GMT') &&
-                      Date.parse(stamp.dateTime) === (1800000000 - [28, 48][i]) * 1000))
+                      Date.parse(stamp.dateTime) === (1800000000 - age - i * 20) * 1000))
                     return 'Missing current or previous clock reading';
                 } else if (details || toggle.hasAttribute('aria-describedby')) return 'Stale receipt times';
                 return [Math.round(target.left + target.width / 2), Math.round(target.top + target.height / 2)];
                 """,
-                "args": [opened],
+                "args": [opened, query, age],
             },
         )
         if not isinstance(result, list):
@@ -2208,7 +2219,9 @@ def check_sensor_times(post, width, capture=None):
     check(True)
     press_key(post, "\ue00c")
     check(False)
-    print(f"PASS: sensor receipt times by keyboard and {pointer} at {width} CSS pixels")
+    print(
+        f"PASS: {query} receipt times by keyboard and {pointer} at {width} CSS pixels"
+    )
 
 
 def check_sensor_forced_colors(post):
@@ -6411,6 +6424,14 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         lambda: save_capture(
             output / "sensor-times-phone.png", screenshot(root, session, 320, 1080)
         ),
+    )
+    check_sensor_times(
+        post,
+        320,
+        lambda: save_capture(
+            output / "sensor-minutes-phone.png", screenshot(root, session, 320, 1080)
+        ),
+        sensor=8,
     )
     try:
         phone_height(720)
