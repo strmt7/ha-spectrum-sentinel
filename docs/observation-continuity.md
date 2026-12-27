@@ -1093,7 +1093,7 @@ Home Assistant adds the optional `local_phy` number to a local interface
 when [Linux reports it](https://github.com/torvalds/linux/blob/64d0b2eb8742862beb59c400a33fafcf924f1165/net/wireless/nl80211.c#L4802-L4836)
 or the existing `iw dev` listing supplies a valid `phy#` header.
 The panel shows the shortcut only when the current local inventory
-also lists bands, radios, antennas or queues for that number. The two reports refresh
+also lists bands, roles, radios, antennas or queues for that number. The two reports refresh
 independently. A number can be reused after a hardware change, so it
 isn't a permanent device ID.
 
@@ -1118,7 +1118,7 @@ omit the local number, and the receiver discards it if supplied.
 
 When **Wi-Fi bands** appears, each row shows one band on one adapter.
 An adapter can appear on several rows. The number of adapters includes
-those that supplied only antenna, radio or queue settings.
+those that supplied only roles, antenna counts, radio details or queue settings.
 
 Use the arrows above the bars to see three rows at a time. The scale
 stays the same as you move through the list. When several bands are
@@ -1131,8 +1131,8 @@ These controls use the latest report without asking the radio to scan.
 Open **Radio sources** and choose an **Adapter** to see its frequencies,
 stream counts, power limits and antennas together. The selector appears
 when Home Assistant lists two or more local Wi-Fi adapters or you've
-selected one. An adapter can appear with only antenna counts or queue
-settings. Its number comes from
+selected one. An adapter can appear even if all it reports is a list of
+roles. Its number comes from
 the Linux driver and may change after a restart.
 
 Choose **All adapters** and **Compare by band** to compare adapters.
@@ -1151,7 +1151,7 @@ unmapped frequency, the driver band number and exact center must both
 match. A missing band doesn't prove that the hardware lacks support.
 The panel won't reapply the filter if the band returns.
 
-If the selected adapter disappears, the panel closes its queue details
+If the selected adapter disappears, the panel closes its role and queue details
 and returns to **All adapters** and **All bands**. It won't select that
 number again automatically. The filters use the current report and
 never trigger a scan or change a radio setting.
@@ -1221,6 +1221,28 @@ before reading either wide pair. Each direction (`rx` or `tx`) has
 a limit from 1 to 8. An empty or discontinuous set of supported stream
 counts gives `null`, shown as a dash. If neither direction has a limit,
 the row disappears. This uses the existing inventory read.
+
+### Supported Wi-Fi roles
+
+Open **Radio sources → Local Wi-Fi adapters → Supported Wi-Fi roles**.
+Choose an adapter to see whether Linux lists it as a client, an access
+point, a mesh node or another type of interface. **Software** means
+Linux manages that role in software. A missing label leaves that detail
+unknown. If roles are the only adapter details available, **View Wi-Fi
+roles** opens the list from Overview.
+
+The list covers the whole adapter. Choosing a band changes the frequency
+list below it. A role can require another interface, and two listed roles
+may be unable to run at the same time. This view doesn't identify active
+roles, start a scan or change the adapter.
+
+The optional admin field `wifi_hardware.interface_roles` contains one
+`phy` number and a `roles` list per reporting adapter. The optional
+`software` list must be a subset. [Linux can send these lists in separate
+messages](evidence/device-compatibility/linux-wireless.md#interface-roles).
+The reader ignores unknown role numbers. Conflicting or malformed lists
+lose only the affected detail. An invalid software list leaves the
+supported roles visible. The lists expire with the adapter inventory.
 
 ### Wi-Fi modes by role
 

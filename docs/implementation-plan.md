@@ -742,6 +742,14 @@ widths. Core checks the snapshot, the panel test keeps focus between
 identical polls and the 320 CSS pixel browser fixture checks that the
 column headings and each number with its MHz unit stay together at 125% text size.
 
+**Supported Wi-Fi roles.** [Radio sources](observation-continuity.md#supported-wi-fi-roles)
+lists the roles Linux reports for each adapter, even without band data.
+The [driver review](evidence/device-compatibility/linux-wireless.md#interface-roles)
+explains why this uses the current inventory. Fixtures cover 14 roles,
+split and conflicting replies, software handling, the admin snapshot,
+128 adapters, removal and keyboard access at phone and desktop sizes.
+Concurrent operation and physical device support remain unverified.
+
 **Wi-Fi modes by role.** [The band list](observation-continuity.md#wi-fi-modes-by-role)
 separates client, access point, mesh and peer-to-peer reports. The
 Linux, Core and browser fixtures cover split replies, sparse roles

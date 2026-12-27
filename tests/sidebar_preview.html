@@ -957,6 +957,12 @@
             restrictions:{s1g_no_primary:4}},
         ]};
       }
+      if (mode === 'wifi-roles') {
+        scoped.wifi_hardware = { ...overview.wifi_hardware, interface_roles:[
+          {phy:0,roles:['client','ap','mesh','monitor'],software:['monitor']},
+          {phy:8,roles:['client','ap','p2p_client','p2p_owner','p2p_device','ap_vlan','wds'],software:['ap_vlan']},
+        ] };
+      }
       if (mode === 'wifi-adapter-queues') {
         scoped.wifi_hardware = { ...overview.wifi_hardware, tx_queues:[
           {phy:0,packet_limit:256},

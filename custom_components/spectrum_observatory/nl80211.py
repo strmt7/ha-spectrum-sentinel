@@ -44,6 +44,9 @@ _SETTING_FIELDS = (
 WIPHY, WIPHY_BANDS, GENERATION, SPLIT_WIPHY_DUMP = 1, 22, 46, 174
 ANTENNA_TX, ANTENNA_RX, ANTENNA_AVAIL_TX, ANTENNA_AVAIL_RX = 105, 106, 113, 114
 _ANTENNA_FIELDS = (ANTENNA_TX, ANTENNA_RX, ANTENNA_AVAIL_TX, ANTENNA_AVAIL_RX)
+SUPPORTED_IFTYPES, SOFTWARE_IFTYPES = 32, 121
+_ROLE_FIELDS = (SUPPORTED_IFTYPES, SOFTWARE_IFTYPES)
+_MASK_FIELDS = _ANTENNA_FIELDS + _ROLE_FIELDS
 BAND_FREQS, BAND_IFTYPE_DATA = 1, 9
 BAND_HT_MCS, BAND_HT_CAP = 3, 4
 BAND_VHT_MCS, BAND_VHT_CAP = 7, 8
@@ -64,6 +67,16 @@ WIFI_ROLES = {
     1: "adhoc",
     12: "nan",
     13: "nan_data",
+}
+# Adapter-wide interface types include roles without per-band rate maps.
+_INTERFACE_ROLES = {
+    **WIFI_ROLES,
+    4: "ap_vlan",
+    5: "wds",
+    6: "monitor",
+    10: "p2p_device",
+    11: "ocb",
+    14: "pd",
 }
 BAND_60GHZ = 2
 BAND_EDMG_CHANNELS, BAND_EDMG_BW_CONFIG = 10, 11
@@ -1357,6 +1370,12 @@ class AdapterQueue(NamedTuple):
     flow_buckets: int | None = None
 
 
+class InterfaceRoles(NamedTuple):
+    phy: int
+    roles: tuple[str, ...]
+    software: tuple[str, ...] = ()
+
+
 class PhyInventory(NamedTuple):
     channels: tuple[PhyChannel, ...] = ()
     antennas: tuple[AntennaCounts, ...] = ()
@@ -1365,6 +1384,40 @@ class PhyInventory(NamedTuple):
     band_modes: tuple[BandModes, ...] = ()
     physical_radios: tuple[PhysicalRadio, ...] = ()
     tx_queues: tuple[AdapterQueue, ...] = ()
+    interface_roles: tuple[InterfaceRoles, ...] = ()
+
+
+def _role_mask(payload):
+    """Rebuild the known bits of the kernel's interface mask from flag attributes."""
+    if payload is None:
+        return None
+    mask = 0
+    try:
+        for kind, body in _attr_items(payload, keep_flags=True):
+            if body or kind & ~KEY_MASK:
+                return None
+            if kind not in _INTERFACE_ROLES:
+                continue
+            bit = 1 << kind
+            if mask & bit:
+                return None
+            mask |= bit
+    except OSError:
+        return None
+    return mask
+
+
+def _interface_roles(phy, masks):
+    def names(mask):
+        return tuple(
+            name for key, name in _INTERFACE_ROLES.items() if mask & (1 << key)
+        )
+
+    supported = masks[SUPPORTED_IFTYPES]
+    software = masks.get(SOFTWARE_IFTYPES) or 0
+    return InterfaceRoles(
+        phy, names(supported), () if software & ~supported else names(software)
+    )
 
 
 def _antenna_counts(phy, masks):
@@ -1392,7 +1445,7 @@ def _phy_fragment(message, radios, physical, queues):
             root[key] = value
         elif key == WIPHY_RADIOS:
             root[key] = value if key not in root else b""
-        elif key in _ANTENNA_FIELDS or key in _ADAPTER_TXQ_LIMITS or key == TXQ_STATS:
+        elif key in _MASK_FIELDS or key in _ADAPTER_TXQ_LIMITS or key == TXQ_STATS:
             # Duplicate values within one message are ambiguous.
             root[key] = value if key not in root else None
     phy = _scalar(root, WIPHY, _U32)
@@ -1420,9 +1473,13 @@ def _phy_fragment(message, radios, physical, queues):
         for name, value in queue.items():
             if previous.setdefault(name, value) != value:
                 previous[name] = None
-    for key in _ANTENNA_FIELDS:
+    for key in _MASK_FIELDS:
         if key in root:
-            mask = _scalar(root, key, _U32)
+            mask = (
+                _role_mask(root[key])
+                if key in _ROLE_FIELDS
+                else _scalar(root, key, _U32)
+            )
             # Conflicts stay unknown even if another fragment repeats a value.
             if masks.setdefault(key, mask) != mask:
                 masks[key] = None
@@ -1738,6 +1795,11 @@ def _phy_inventory(messages):
             AdapterQueue(phy, **fields)
             for phy, fields in sorted(queues.items())
             if any(value is not None for value in fields.values())
+        ),
+        interface_roles=tuple(
+            _interface_roles(phy, masks)
+            for phy, masks in sorted(radios.items())
+            if masks.get(SUPPORTED_IFTYPES)
         ),
     )
 

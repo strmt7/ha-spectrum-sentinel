@@ -3698,6 +3698,11 @@ async def run(config_dir):
                                         (kernel.BandStreams("vht", 3, 2),),
                                     ),
                                 ),
+                                interface_roles=(
+                                    kernel.InterfaceRoles(
+                                        0, ("client", "monitor"), ("monitor",)
+                                    ),
+                                ),
                                 tx_queues=(
                                     kernel.AdapterQueue(
                                         0,
@@ -3737,6 +3742,14 @@ async def run(config_dir):
                         admin, next(admin_ids), DOMAIN + "/snapshot"
                     )
                     assert snapshot["wifi_hardware"]["state"] == "reported", snapshot
+                    assert snapshot["wifi_hardware"]["interface_roles"] == [
+                        {
+                            "phy": 0,
+                            "roles": ["client", "monitor"],
+                            "software": ["monitor"],
+                        }
+                    ]
+                    print("PASS: Wi-Fi adapter roles reached the admin snapshot")
                     assert snapshot["wifi_hardware"]["tx_queues"] == [
                         {
                             "phy": 0,

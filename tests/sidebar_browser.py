@@ -5601,6 +5601,7 @@ return root.activeElement?.matches(arguments[0]) && !root.getElementById('page-s
         check_adapter_comparison(root, session, post, output, name, width)
         check_comparison_pages(root, session, post, output, name, width)
         check_wifi_issues(root, session, post, output, name, width)
+        check_adapter_roles(root, session, post, output, name, width)
         check_overview_channel(root, session, post, output, name, width)
     print("PASS: Overview linked both adapters and kept channel details independent")
 
@@ -5812,6 +5813,60 @@ return root.activeElement === select && filter.hidden && select.length === 5 && 
         press_key(post, escape)
         verify("return root.activeElement === link;")
     print(f"PASS: Wi-Fi issue filters and keyboard return at {width} CSS pixels")
+
+
+def check_adapter_roles(root, session, post, output, name, width):
+    """Compare two adapters without changing the radio or the selected band."""
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[0], root = loadFixture('wifi-roles', true).shadowRoot;
+requestAnimationFrame(() => {
+  root.getElementById('go-sources').click();
+  requestAnimationFrame(() => {
+    const title = root.getElementById('wifi-role-title');
+    title.focus();
+    done(root.activeElement === title && !title.parentElement.open);
+  });
+});
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError(f"Could not focus supported roles at {width}px")
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[0], root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const details = root.getElementById('wifi-roles');
+details.scrollIntoView({block:'center', behavior:'instant'});
+requestAnimationFrame(() => requestAnimationFrame(() => {
+  const cards = [...details.querySelectorAll('section')];
+  const labels = cards.map(card => card.querySelector('small')?.previousElementSibling?.innerText);
+  const box = details.getBoundingClientRect();
+  done(details.open && root.activeElement === details.querySelector('summary') &&
+    box.top >= document.querySelector('.fixture').getBoundingClientRect().bottom && box.bottom <= innerHeight &&
+    labels.join('/') === 'Monitor/Access point VLAN' &&
+    cards.map(card => card.querySelectorAll('li').length).join('/') === '4/7' &&
+    [details, ...details.querySelectorAll('li, span, small')].every(node => {
+      const rect = node.getBoundingClientRect();
+      return rect.width > 0 && rect.left >= 0 && rect.right <= innerWidth && node.scrollWidth <= node.clientWidth + 1;
+    }));
+}));
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            f"Wi-Fi role labels or software markers misplaced at {width}px"
+        )
+    save_capture(
+        output / f"wifi-roles-{name}.png", screenshot(root, session, width, 1080)
+    )
+    print(f"PASS: Wi-Fi roles by adapter at {width} CSS pixels")
 
 
 def check_overview_channel(root, session, post, output, name, width):

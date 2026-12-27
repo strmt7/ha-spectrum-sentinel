@@ -917,6 +917,45 @@ class HardwareTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(inventory.snapshot(135)["state"], "stale")
 
     @patch.object(wifi_hardware.sys, "platform", "linux")
+    async def test_interface_roles_survive_missing_channels_but_expire_with_inventory(
+        self,
+    ):
+        inventory = wifi_hardware.WifiHardware()
+        roles = wifi_hardware.nl80211.InterfaceRoles
+        with (
+            patch.object(
+                wifi_hardware.nl80211,
+                "read_phy_inventory",
+                return_value=PhyInventory(
+                    interface_roles=(
+                        roles(0, ("client",)),
+                        roles(8, ("ap", "ap_vlan"), ("ap_vlan",)),
+                    )
+                ),
+            ) as probe,
+            patch.object(
+                wifi_interface_flags,
+                "read_flags",
+                return_value={"state": "no_interface", "counts": None},
+            ),
+            patch.object(wifi_hardware, "monotonic", return_value=10),
+        ):
+            await inventory.async_refresh()
+            await inventory.async_refresh()
+            probe.assert_called_once_with(deadline=70)
+        report = inventory.snapshot(11)
+        self.assertEqual(report["state"], "reported")
+        self.assertEqual(report["bands"], [])
+        self.assertEqual(
+            report["interface_roles"],
+            [
+                {"phy": 0, "roles": ["client"]},
+                {"phy": 8, "roles": ["ap", "ap_vlan"], "software": ["ap_vlan"]},
+            ],
+        )
+        self.assertNotIn("interface_roles", inventory.snapshot(131))
+
+    @patch.object(wifi_hardware.sys, "platform", "linux")
     async def test_queue_only_report_uses_inventory_lifetime(self):
         inventory = wifi_hardware.WifiHardware()
         queue = wifi_hardware.nl80211.AdapterQueue(

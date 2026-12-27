@@ -101,11 +101,18 @@ class RadioSummary(TypedDict):
     antennas: int | None
 
 
+class RoleSummary(TypedDict):
+    phy: int
+    roles: list[str]
+    software: NotRequired[list[str]]
+
+
 class HardwareSnapshot(TypedDict):
     state: InventoryState
     checked_at: float | None
     bands: list[BandSummary]
     physical_radios: NotRequired[list[RadioSummary]]
+    interface_roles: NotRequired[list[RoleSummary]]
     tx_queues: NotRequired[list[dict[str, int]]]
     antennas: NotRequired[list[dict[str, int | None]]]
     interfaces: wifi_interface_flags.FlagReport
@@ -466,6 +473,7 @@ class WifiHardware:
                 if bands
                 or inventory.antennas
                 or inventory.physical_radios
+                or inventory.interface_roles
                 or inventory.tx_queues
                 else "not_reported"
             )
@@ -480,6 +488,14 @@ class WifiHardware:
             if interfaces is not None
             else {"state": "unavailable", "counts": None},
         }
+        if inventory is not None and inventory.interface_roles:
+            summaries = []
+            for row in inventory.interface_roles:
+                summary = RoleSummary(phy=row.phy, roles=list(row.roles))
+                if row.software:
+                    summary["software"] = list(row.software)
+                summaries.append(summary)
+            self.report["interface_roles"] = summaries
         if inventory is not None and inventory.tx_queues:
             self.report["tx_queues"] = [
                 {

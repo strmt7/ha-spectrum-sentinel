@@ -73,6 +73,64 @@ class PhyWireTests(unittest.TestCase):
         center = attr(NESTED | 1, u32(1, 5260) + b"".join(flags))
         return phy(1, attr(NESTED | 1, attr(NESTED | 1, center)))
 
+    def test_interface_roles_are_per_adapter_not_per_band(self):
+        def fragment(phy, kind, *roles):
+            return genl(3, u32(1, phy), attr(kind, b"".join(map(attr, roles))))
+
+        kernel = PhyFixture(
+            [
+                fragment(8, 121, 6, 4),
+                fragment(0, 32, 2, 15),
+                fragment(8, NESTED | 32, *range(1, 15)),
+                fragment(8, 32, *reversed(range(1, 15))),
+                fragment(9, 32, 0, 15),
+                fragment(10, 121, 6),
+            ]
+        )
+        inventory = nl80211.read_phy_inventory(dump=kernel.dump)
+        self.assertEqual(kernel.calls, [(16, 3, None), (FAMILY, 1, None)])
+        self.assertFalse(inventory.channels or inventory.roles)
+        first, second = inventory.interface_roles
+        self.assertEqual(first, (0, ("client",), ()))
+        self.assertEqual(second.phy, 8)
+        self.assertCountEqual(
+            second.roles,
+            "adhoc client ap ap_vlan wds monitor mesh p2p_client p2p_owner "
+            "p2p_device ocb nan nan_data pd".split(),
+        )
+        self.assertCountEqual(second.software, ["monitor", "ap_vlan"])
+
+    def test_ambiguous_role_lists_do_not_erase_other_capabilities(self):
+        client = attr(32, attr(2))
+        monitor = attr(121, attr(6))
+
+        def report(adapter, *fields):
+            return genl(3, u32(1, adapter), *fields)
+
+        fixture = PhyFixture(
+            [
+                report(0, client, client),
+                report(1, client),
+                report(1, attr(32, attr(3))),
+                report(1, client),
+                report(2, attr(32, attr(2) + attr(2))),
+                report(3, attr(32, attr(2, b"private"))),
+                report(4, attr(32, b"bad")),
+                phy(4, bands(0, (2412, False, 0))),
+                report(5, client, monitor),
+                report(6, client, attr(121, b"bad")),
+                report(7, client, attr(121, attr(2))),
+                report(7, monitor),
+                report(8, attr(32, attr(NESTED | 2))),
+            ]
+        )
+        inventory = nl80211.read_phy_inventory(dump=fixture.dump)
+        self.assertEqual(len(inventory.channels), 1)
+        self.assertEqual(
+            inventory.interface_roles,
+            tuple((phy, ("client",), ()) for phy in (5, 6, 7)),
+        )
+
     def test_adapter_queue_fragments_are_sparse_and_independent(self):
         def report(adapter, *fields):
             return genl(3, u32(1, adapter), *fields)

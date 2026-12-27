@@ -8212,6 +8212,99 @@ test('allowed radios require current local reports and never borrow a missing bi
   assert.equal(get('wifi-interface-list').children.length,0);
 });
 
+test('Wi-Fi roles work without bands and follow the adapter selection until expiry', async t => {
+  const timers = controlTimers(t);
+  const a = {phy:0,roles:['client','mesh']};
+  const b = {phy:8,roles:['monitor','ap'],software:['monitor']};
+  const hardware = {state:'reported',bands:[],interface_roles:[a,b]};
+  const {root,dom,requests} = mount(t, () => ({...empty,wifi_hardware:hardware,receiver_paths:pathView()}));
+  await tick();
+  const get = id => root.getElementById(id);
+  const details = get('wifi-roles');
+  const list = get('wifi-role-rows');
+  const filter = get('wifi-phy-filter');
+  const before = requests.length;
+  assert.equal(get('go-sources').textContent,'View Wi-Fi roles');
+  get('go-sources').click();
+  assert.equal(root.activeElement,get('wifi-role-title'));
+  assert.ok(details.open && !details.hidden);
+  assert.equal(list.children.length,2);
+  assert.equal(list.firstElementChild.textContent,'Adapter 0ClientMesh');
+  filter.value = '8';
+  filter.dispatchEvent(new dom.window.Event('change'));
+  assert.equal(requests.length,before);
+  assert.equal(list.textContent,'Adapter 8Access pointMonitorSoftware');
+  assert.equal(get('wifi-phy-status').textContent,'No channel list for this adapter.');
+  const card = list.firstElementChild;
+  hardware.interface_roles = [b,a];
+  await timers.advance(1);
+  assert.equal(filter.value,'8');
+  assert.equal(list.firstElementChild,card);
+  assert.ok(details.open);
+  hardware.interface_roles = [a];
+  await timers.advance(1);
+  assert.ok(!details.hidden && !details.open);
+  assert.equal(list.textContent,'Adapter 0ClientMesh');
+  assert.match(get('wifi-phy-status').textContent,/Adapter 8.*Showing all adapters/);
+  details.open = true;
+  hardware.state = 'stale';
+  await timers.advance(1);
+  assert.ok(details.hidden && !details.open);
+  assert.equal(list.children.length,0);
+  assert.equal(root.activeElement,get('wifi-hardware-title'));
+});
+
+test('Wi-Fi roles stay adapter-wide when a band filter narrows the frequency list', async t => {
+  const timers = controlTimers(t);
+  const names = ['client','ap','mesh','adhoc','monitor','ocb','wds','pd','ap_vlan',
+    'p2p_owner','p2p_device','p2p_client','nan','nan_data'];
+  const roles = Array.from({length:128}, (_,phy) => ({phy,roles:phy ? ['client'] : names}));
+  const hardware = {state:'reported', interface_roles:roles, bands:['2.4 GHz','5 GHz'].map((band,phy) =>
+    ({phy,band,reported:1,disabled:0,low_khz:phy?5180000:2412000,high_khz:phy?5180000:2412000}))};
+  const {root,dom} = mount(t, () => ({...empty,wifi_hardware:hardware,receiver_paths:pathView()}));
+  await tick();
+  const get = id => root.getElementById(id);
+  assert.equal(get('go-sources').textContent,'View Wi-Fi bands');
+  const list = get('wifi-role-rows');
+  assert.equal(list.tabIndex,0);
+  assert.equal(list.children.length,128);
+  assert.equal(list.firstElementChild.querySelectorAll('li').length,14);
+  const filter = get('wifi-band-filter');
+  filter.selectedIndex = 1;
+  filter.dispatchEvent(new dom.window.Event('change'));
+  assert.equal(get('wifi-hardware-rows').children.length,1);
+  assert.equal(list.children.length,128);
+  hardware.interface_roles = [{phy:1,roles:['ap']}];
+  await timers.advance(1);
+  assert.equal(list.textContent,'Adapter 1Access point');
+  const adapter = get('wifi-phy-filter');
+  adapter.value = '0';
+  adapter.dispatchEvent(new dom.window.Event('change'));
+  assert.ok(get('wifi-roles').hidden);
+  assert.equal(list.children.length,0);
+});
+
+test('Wi-Fi roles ignore unknown names, duplicate reports and invalid software claims', async t => {
+  const timers = controlTimers(t);
+  const a = {phy:2,roles:['client']};
+  const hardware = {state:'reported',bands:[],interface_roles:[
+    a,a,{phy:false,roles:['mesh']},{phy:0,roles:['client','client']},
+    {phy:1,roles:['ap','private','__proto__'],software:['ap','mesh']},
+    {phy:3,roles:['ocb'],software:'ocb'},{phy:4,roles:[['client']]},
+    {phy:5,roles:['mesh',...Array(20).fill('unknown')]},
+  ]};
+  const {root} = mount(t, () => ({...empty,wifi_hardware:hardware,receiver_paths:pathView()}));
+  await tick();
+  const list = root.getElementById('wifi-role-rows');
+  assert.equal(list.textContent,'Adapter 1Access pointAdapter 3OCB');
+  for (const invalid of [Array(129).fill(a), true, undefined]) {
+    hardware.interface_roles = invalid;
+    await timers.advance(1);
+    assert.ok(root.getElementById('wifi-roles').hidden);
+    assert.equal(list.children.length,0);
+  }
+});
+
 test('adapter queues keep limits separate from partial and out-of-range readings', async t => {
   const timers = controlTimers(t);
   const a = {phy:0,backlog_packets:0,packet_limit:128,backlog_bytes:0,memory_limit_bytes:65536};

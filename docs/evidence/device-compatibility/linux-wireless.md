@@ -55,6 +55,27 @@ configuration and 16 vendor configuration files. HTTP 429 prevented review
 of microchip, nxp, ralink and realtek at that revision. Those partial
 results do not enter the table.
 
+## Interface roles
+
+The Linux v4.19, v5.4, v5.10, v5.15, v6.1, v6.6, v6.12 and v6.18 headers
+and [a later revision](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/include/uapi/linux/nl80211.h#L4055-L4074)
+use attributes 32 and 121 for supported and software-managed interface
+types. Compare the [v4.19 header](https://github.com/torvalds/linux/blob/v4.19/include/uapi/linux/nl80211.h)
+with the later [flag encoder](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/wireless/nl80211.c#L2046-L2063).
+In a split dump, [supported roles](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/wireless/nl80211.c#L3319-L3326)
+and [software roles](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/wireless/nl80211.c#L3479-L3484)
+can arrive separately. The [wire tests](../../../tests/test_wifi_phy.py)
+reverse that order and exercise repeated flags, conflicts and future IDs.
+
+Role support can change within one driver family.
+[brcmfmac](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/drivers/net/wireless/broadcom/brcm80211/brcmfmac/cfg80211.c#L7710-L7718)
+conditionally adds Monitor and Wi-Fi Direct.
+[mwifiex](https://github.com/torvalds/linux/blob/93204efc930bd7e1d6c4ac323e77b7d1bd856023/drivers/net/wireless/marvell/mwifiex/cfg80211.c#L4771-L4779)
+checks firmware support for ad hoc operation.
+[ath12k](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/drivers/net/wireless/ath/ath12k/mac.c#L14641-L14651)
+can intersect role masks across radios. The panel therefore uses the
+current adapter report. [Concurrency requires separate evidence](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/include/uapi/linux/nl80211.h#L128-L144).
+
 ## What changes the application can safely make
 
 - **Operating surveys.** In the archive, `net/mac80211/cfg.c` forwards
