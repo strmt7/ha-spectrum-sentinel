@@ -4809,6 +4809,94 @@ def check_event_list(post, width, font):
         raise AssertionError(f"Clipped event or missing label at {width}px: {result}")
 
 
+def check_event_pages(root, session, post, output, width, height):
+    """Page by keyboard at both ends, including the final event in a full history."""
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[arguments.length - 1];
+const root = loadFixture('review', true, {fullHistory:true}).shadowRoot;
+const get = id => root.getElementById(id);
+requestAnimationFrame(() => {
+  get('tab-events').click();
+  requestAnimationFrame(() => {
+    const bar = get('event-pages-end');
+    bar.lastElementChild.focus();
+    bar.scrollIntoView({block:'center', behavior:'instant'});
+    done(root.activeElement === bar.lastElementChild && get('event-filter').hidden &&
+      bar.querySelector('output').textContent === 'Events 1–4 of 24' &&
+      bar.firstElementChild.getAttribute('aria-disabled') === 'true');
+  });
+});
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError(f"Missing event history controls at {width}px")
+    for start in range(5, 22, 4):
+        press_key(post, "\ue007")
+        if not post(
+            "/execute/sync",
+            {
+                "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById(id);
+const top = get('event-pages'), bottom = get('event-pages-end'), start = arguments[0];
+const buttons = [...root.querySelectorAll('.event-pages button')];
+const rows = [...get('rises-rows').children].filter(row => row.getClientRects().length);
+const range = 'Events ' + start + '–' + (start + 3) + ' of 24';
+return root.activeElement === top.lastElementChild && rows.length === 4 &&
+  top.getBoundingClientRect().top >= document.querySelector('.fixture').getBoundingClientRect().bottom &&
+  rows[0].getBoundingClientRect().top < innerHeight && get('rises-table').scrollTop === 0 &&
+  rows.every((row, i) => parseInt(row.querySelector('button').dataset.evidenceId, 16) === start + i - 1) &&
+  [top, bottom].every(bar => bar.querySelector('output').textContent === range &&
+    bar.lastElementChild.getAttribute('aria-disabled') === String(start === 21) &&
+    bar.scrollWidth <= bar.clientWidth + 1) &&
+  buttons.every(button => button.offsetHeight >= 44 && button.offsetWidth >= 44) &&
+  document.documentElement.scrollWidth <= innerWidth + 1;
+""",
+                "args": [start],
+            },
+        ):
+            raise AssertionError(
+                f"Event page starting at {start} lost focus or order at {width}px"
+            )
+    name = "phone" if width == 320 else "desktop"
+    save_capture(
+        output / f"event-pages-{name}.png", screenshot(root, session, width, height)
+    )
+    press_key(post, "\ue007")  # Stay on the last page.
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const bar = root.getElementById('event-pages');
+if (bar.querySelector('output').textContent !== 'Events 21–24 of 24') return false;
+bar.firstElementChild.focus();
+return root.activeElement === bar.firstElementChild;
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Event pages wrapped past the oldest event")
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+return root.querySelector('#event-pages output').textContent === 'Events 17–20 of 24' &&
+  root.activeElement.getAttribute('aria-label') === 'Newer events';
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Could not return to newer events")
+    print(f"PASS: keyboard access to all 24 events at {width}px")
+
+
 def check_event_filter(root, session, post, output):
     """Choose one of two long receiver IDs and return to the whole list."""
     if not post(
@@ -4848,7 +4936,7 @@ return root.activeElement === picker && picker.value === 'upstairs-' + 'x'.repea
   label.getBoundingClientRect().height >= 44 && reset.getBoundingClientRect().height >= 44 &&
   get('event-count').textContent === '1 of 3 events' &&
   rows.length === 1 && rows[0].cells[1].textContent === picker.value &&
-  !get('rises-guide').textContent.includes('Related reports') &&
+  !get('rises-rows').querySelector('details') &&
   document.documentElement.scrollWidth <= innerWidth + 1;
 """,
             "args": [],
@@ -4868,7 +4956,7 @@ const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
 const get = id => root.getElementById(id);
 return root.activeElement === get('event-receiver') && !get('event-receiver').value &&
   get('events-all').hidden && get('rises-rows').childElementCount === 3 &&
-  get('rises-guide').textContent.includes('Related reports');
+  get('rises-rows').querySelector('details').textContent.includes('Related reports');
 """,
             "args": [],
         },
@@ -4972,6 +5060,8 @@ def check_review_actions(root, session, post, output):
         const status = get('evidence-status'), box = status.getBoundingClientRect();
         done(root.activeElement === refresh && !refresh.hasAttribute('aria-disabled') &&
           status.textContent.includes('earlier file') && box.top >= 0 && box.bottom <= innerHeight &&
+          get('evidence-event').textContent === 'Receiver 1 · 2027-01-15, 13:44:48 GMT+5:45' &&
+          get('evidence-prepared').textContent.includes('File prepared 2027-01-15, 13:45:00') &&
           box.left >= 0 && box.right <= innerWidth && save.isConnected && !save.hidden && save.href === url);
       });
     """,
@@ -7255,6 +7345,7 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
                 raise AssertionError(
                     "Escape did not close the event review and restore focus"
                 )
+            check_event_pages(root, session, post, output, width, height)
         if name == "spectrum-desktop":
             check_spectrum_picks(post, width)
             check_live_marker(post, width, output, root, session)
@@ -12653,6 +12744,7 @@ requestAnimationFrame(() => {
         output / "events-large-text-phone.png", screenshot(root, session, 320, 1080)
     )
     check_event_filter(root, session, post, output)
+    check_event_pages(root, session, post, output, 320, 1080)
     check_review_actions(root, session, post, output)
     check_sample_spectrum(root, session, post, output, phone_height)
 

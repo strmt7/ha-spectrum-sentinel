@@ -6,14 +6,21 @@ OBS-3 development record for the telemetry maintainer, 18 December 2026.
 Open **Events**. When the history includes several receivers, choose a
 **Receiver** to see its events. The count shows how many are still in the
 list. If the last match drops out while other events remain, the filter
-stays in place. Choose **Show all** to see the rest.
+stays in place. Choose **Show all** to see all receivers again.
+
+The newest events appear first. Use the arrows above or below the list
+to move through four events at a time. Switching pages keeps your review
+open. Closing the review takes you back to its event, even if a new
+arrival moved it onto another page.
 
 Choose **Review event** for one rise. The review describes the prepared
 file even if the table refreshes. **Back to review** returns to the file
 without requesting it again. **Refresh review** asks Home Assistant to
 check for related reports again. The chart keeps your selected frequency
 if it is still available. **Last checked** shows when Home Assistant
-prepared the file currently available under **Save JSON**.
+prepared the file currently available under **Save JSON**. The same
+time appears beside the download as **File prepared**. If a refresh
+times out, that time stays with the earlier file.
 
 If opening a review fails, look under the event’s button for the next step.
 If a refresh times out, the earlier file remains available while that event

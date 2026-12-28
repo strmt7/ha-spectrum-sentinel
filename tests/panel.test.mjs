@@ -17531,7 +17531,8 @@ test('puts reported overlap behind a stable disclosure without changing RF state
   assert.match(disclosure.querySelector('summary').textContent, /1 report/i);
   assert.match(disclosure.textContent, /<svg onload=x>.*Loss 6%/);
   assert.equal(rows.querySelectorAll('svg').length, 0);
-  assert.match(root.querySelector('#rises-title').parentElement.textContent, /can’t tell you what caused the increase/i);
+  assert.match(disclosure.textContent, /can’t tell you what caused the increase/i);
+  assert.doesNotMatch(root.getElementById('rises-guide').textContent, /Related reports/);
   assert.match(root.querySelector('#signal-status').textContent, /No recent radio readings/);
   disclosure.open = true;
   disclosure.querySelector('summary').focus();
@@ -17630,6 +17631,87 @@ test('event receiver filter keeps exact IDs through reorder, eviction and return
   await tick();
   assert.equal(picker.value, '');
   assert.deepEqual(ids(), [other.evidence_id, exportId]);
+});
+
+test('event pages keep the focused event through arrivals, filter every page and reset on access changes', async t => {
+  const { advance } = controlTimers(t);
+  const event = i => ({ ...exportRise, evidence_id: i.toString(16).padStart(32, '0'),
+    measured_at: empty.at - i * 10, source: i % 2 ? 'Kitchen' : 'Hall' });
+  let events = Array.from({ length: 24 }, (_, i) => event(i));
+  const { root, requests, setViewer } = mount(t, () => ({ ...empty, recent_rises: [...events] }), {}, false, 'events');
+  await tick();
+  const get = id => root.getElementById(id);
+  const visible = () => [...get('rises-rows').querySelectorAll('tr:not([hidden]) button')];
+  const ids = () => visible().map(button => parseInt(button.dataset.evidenceId, 16));
+  const pages = get('event-pages'), footer = get('event-pages-end');
+  const [newer, range, older] = pages.children;
+  assert.equal(range.textContent, 'Events 1–4 of 24');
+  assert.equal(newer.getAttribute('aria-disabled'), 'true');
+  const seen = [];
+  for (let i = 0; i < 6; i++) {
+    seen.push(...ids());
+    footer.lastElementChild.click();
+  }
+  assert.deepEqual(seen, Array.from({ length: 24 }, (_, i) => i));
+  assert.equal(older.getAttribute('aria-disabled'), 'true');
+  assert.equal(root.activeElement, older);
+  assert.equal(footer.querySelector('output').textContent, 'Events 21–24 of 24');
+  newer.click();
+  assert.deepEqual(ids(), [16, 17, 18, 19]);
+  assert.equal(requests.length, 1);
+  visible()[3].focus();
+  events = [event(24), ...events.slice(0, -1)];
+  await advance(1);
+  assert.deepEqual(ids(), [19, 20, 21, 22]);
+  assert.equal(root.activeElement, visible()[0]);
+  const picker = get('event-receiver');
+  picker.focus();
+  picker.value = 'Kitchen';
+  picker.dispatchEvent(new dom.window.Event('change'));
+  assert.deepEqual(ids(), [1, 3, 5, 7]);
+  assert.equal(range.textContent, 'Events 1–4 of 11');
+  older.click();
+  older.click();
+  assert.deepEqual(ids(), [17, 19, 21]);
+  assert.equal(requests.length, 2);
+  older.focus();
+  events = events.slice(0, 7);
+  await advance(1);
+  assert.equal(root.activeElement, get('rises-table'));
+  assert.ok(pages.hidden && footer.hidden && !range.textContent);
+  assert.deepEqual(ids(), [1, 3, 5]);
+  setViewer({ id: 'guest', is_admin: false });
+  assert.equal(get('rises-rows').children.length, 0);
+  assert.ok(!footer.textContent.trim() && !pages.textContent.trim());
+});
+
+test('paging through events keeps a prepared file and returns to its moved row on close', async t => {
+  const { advance } = controlTimers(t);
+  const event = i => ({ ...exportRise, evidence_id: i.toString(16).padStart(32, '0'), measured_at: empty.at - i });
+  let events = [event(1), event(2), event(3), exportRise, event(4), event(5)];
+  const { root, requests } = mount(t, req => req.type.endsWith('/snapshot')
+    ? { ...empty, recent_rises: events } : exportFile, {}, false, 'events');
+  const revoked = [];
+  dom.window.URL.createObjectURL = () => 'blob:event';
+  dom.window.URL.revokeObjectURL = url => revoked.push(url);
+  await tick();
+  const get = id => root.getElementById(id);
+  const pages = get('event-pages');
+  root.querySelector('[data-evidence-id="' + exportId + '"]').click();
+  await tick();
+  assert.equal(get('evidence-save').href, 'blob:event');
+  events = [event(6), ...events];
+  await advance(1);
+  pages.firstElementChild.click();
+  assert.equal(pages.querySelector('output').textContent, 'Events 1–4 of 7');
+  assert.ok(root.querySelector('[aria-current][data-evidence-id]').closest('[hidden]'));
+  assert.equal(requests.length, 3);
+  assert.deepEqual(revoked, []);
+  get('review-close').click();
+  assert.equal(root.activeElement.dataset.evidenceId, exportId);
+  assert.ok(!root.activeElement.closest('[hidden]'));
+  assert.equal(pages.querySelector('output').textContent, 'Events 5–7 of 7');
+  assert.deepEqual(revoked, ['blob:event']);
 });
 
 test('filtering a full event history keeps older rows without downloads and recovers when the picker closes', async t => {
@@ -17940,6 +18022,7 @@ test('date preferences follow the server calendar across midnight without replac
   const review = get('context-review');
   const [first, second, opened] = review.querySelectorAll('time');
   assert.equal(first.textContent, '2026-12-31, 23:59:59.875 GMT+5:45');
+  assert.equal(get('evidence-prepared').textContent, 'File prepared 2027-01-01, 00:00:00.875 GMT+5:45');
   assert.equal(second.textContent, '2027-01-01, 00:00:00.125 GMT+5:45');
   const utc = review.querySelector('details').textContent;
   assert.match(utc, /Received 2026-12-31 18:15:00.125 UTC/);
@@ -17957,6 +18040,7 @@ test('date preferences follow the server calendar across midnight without replac
     assert.ok(first.textContent.startsWith(previous + ', '));
     assert.ok(second.textContent.startsWith(next + ', '));
     assert.ok(opened.textContent.startsWith(next + ', '));
+    assert.equal(get('evidence-prepared').textContent, 'File prepared ' + opened.textContent);
     assert.ok(get('rises-rows').firstElementChild.cells[0].textContent.startsWith(previous + ', '));
     assert.ok(get('evidence-status').textContent.includes(previous + ', '));
     assert.ok(root.querySelector('.prepare-evidence').getAttribute('aria-label').includes(previous + ', '));
@@ -17998,6 +18082,8 @@ test('event review distinguishes the repeated hour and keeps the selected bin th
   await tick();
   const stamps = get('context-review').querySelectorAll('time');
   assert.match(stamps[0].textContent, /01:30:00.125 GMT-4/);
+  assert.match(get('evidence-event').textContent, /01:30:00 GMT-4/);
+  assert.match(get('evidence-prepared').textContent, /01:30:01.125 GMT-5/);
   assert.match(stamps[1].textContent, /01:30:00.125 GMT-5/);
   assert.equal(stamps[1].dateTime, '2026-11-01T06:30:00.125Z');
   const exact = get('context-review').querySelector('details');
@@ -18011,6 +18097,7 @@ test('event review distinguishes the repeated hour and keeps the selected bin th
   assert.match(get('as-of').textContent, /12:15:01 PM/);
   assert.match(get('rises-rows').textContent, /11:15:00 AM GMT\+5:45/);
   assert.match(get('evidence-status').textContent, /11:15:00 AM GMT\+5:45/);
+  assert.match(get('evidence-prepared').textContent, /12:15:01.125 PM GMT\+5:45/);
   assert.match(stamps[0].textContent, /11:15:00.125 AM GMT\+5:45/);
   assert.equal(root.activeElement, slider);
   assert.equal(slider.value, '1');
@@ -18192,10 +18279,14 @@ test('refresh keeps a usable file on timeout, ignores late replies and updates t
   assert.equal(calls.length, 3);
   assert.equal(refresh.getAttribute('aria-disabled'), 'true');
   assert.match(status.textContent, /Checking.*earlier file/);
+  assert.ok(status.textContent.includes(rise.source));
+  assert.match(status.textContent, /File prepared/);
+  const identity = get('evidence-file').textContent;
   assert.equal(save.href, 'blob:review-1');
   expire();
   assert.equal(refresh.hasAttribute('aria-disabled'), false);
   assert.match(status.textContent, /earlier file.*try again/);
+  assert.equal(get('evidence-file').textContent, identity);
   assert.equal(root.activeElement, refresh);
   assert.equal(get('event-bin'), slider);
   assert.equal(save.href, 'blob:review-1');
@@ -18219,6 +18310,7 @@ test('refresh keeps a usable file on timeout, ignores late replies and updates t
   assert.match(get('context-review').textContent, /Report expired/);
   assert.ok(!save.isConnected && !save.hasAttribute('href'));
   assert.equal(get('evidence-save').href, 'blob:review-2');
+  assert.notEqual(get('evidence-file').textContent, identity);
   assert.deepEqual(revoked, ['blob:review-1']);
   const reader = new dom.window.FileReader();
   const text = await new Promise((resolve, reject) => {
@@ -18234,6 +18326,7 @@ test('refresh keeps a usable file on timeout, ignores late replies and updates t
   assert.equal(files.length, 2);
   assert.deepEqual(revoked, ['blob:review-1', 'blob:review-2']);
   assert.ok(refresh.hidden && get('evidence-save').hidden);
+  assert.equal(get('evidence-file').textContent, '');
   assert.equal(root.activeElement.dataset.evidenceId, exportId);
 });
 
@@ -18521,7 +18614,8 @@ test('clears a timed-out row status on eviction and ignores its late reply durin
   finishes[0](exportFile);
   await tick();
   assert.equal(created, 1);
-  assert.match(status.textContent, /Ready to save: receiver-2/);
+  assert.match(status.textContent, /^receiver-2 · /);
+  assert.doesNotMatch(status.textContent, /File prepared/);
   assert.match(root.querySelector('#evidence-save').download, new RegExp(nextId));
 });
 

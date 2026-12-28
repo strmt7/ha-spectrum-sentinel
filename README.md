@@ -527,7 +527,8 @@ mean a channel is clear.
 In **Events**, use **Receiver** to narrow the list when several receivers
 have reported a rise. Names are case-sensitive. **Show all** brings back
 the other events. Filtering only changes this list. It leaves the receiver
-watch and live spectrum alone.
+watch and live spectrum alone. Use the arrows above or below the list
+to browse four events at a time, newest first.
 
 Choose **Review event**. The chart opens at the frequency
 that triggered the event. Move the slider to compare the recorded power
@@ -535,7 +536,8 @@ with the baseline at other frequencies. **Back to event frequency** takes you ba
 The chart uses the report from detection and stays fixed as new reports
 arrive. **Back to review** returns to the same file. **Refresh review**
 checks for related reports that arrived later. If the check times out,
-you can still use **Save JSON** to download the earlier file.
+you can still use **Save JSON** to download the earlier file. Check
+**File prepared** beside the button to see when Home Assistant created it.
 Home Assistant admins can export one of the latest 24 rises kept in memory.
 You can open the settings and save them unchanged without losing events.
 Before changing a setting, save any events you need. The integration reloads

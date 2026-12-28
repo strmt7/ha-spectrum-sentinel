@@ -2899,9 +2899,16 @@ interrupted readings and loss of administrator access.
 Events stacks the fields for each reading on small screens. Like
 [Home Assistant Activity](https://www.home-assistant.io/integrations/logbook/),
 it lets people narrow a list to one source. **Receiver** filters the
-retained events by exact ID. **Show all** restores the list. Neither
-operation requests data or changes the live receiver. Hiding an event
-closes its review, revokes its download and retires any pending reply.
+retained events by exact ID. **Show all** restores the list. Switching
+receivers closes an excluded review, revokes its download and retires any
+pending reply. The [page controls](https://carbondesignsystem.com/components/data-table/usage/)
+show four events at a time. Filtering and paging use the current snapshot.
+Check the full 24-event history in `event-pages-phone.png` and
+`event-pages-desktop.png`. A keyboard user can page from either end of
+the list, then close a review and return to the same event after an arrival.
+The [panel tests](../tests/panel.test.mjs) check that **File prepared**
+follows the available download through a timeout and a later successful
+refresh. Review `review-refresh-phone.png` for the event and file times.
 The [browser test](../tests/sidebar_browser.py) checks keyboard selection
 between two 32-character IDs at 320 px with enlarged text. See
 `event-filter-phone.png` and the [review guide](incident-review.md).

@@ -2593,6 +2593,10 @@
       #event-filter { display: flex; flex-wrap: wrap; align-items: end; gap: 4px 16px; margin-block: 12px; }
       #event-filter .control { width: min(100%, 20rem); }
       #event-filter .history-time { border: 0; min-height: 44px; font-size: var(--note); }
+      .event-pages { max-width: 24rem; margin-inline: auto; scroll-margin-block-start: 2.5rem; }
+      .event-pages + #rises-table { margin-top: 8px; }
+      #rises-rows summary { color: var(--wave); }
+      #rises-rows details p { font-size: var(--note); max-width: 42ch; margin-top: 4px; overflow-wrap: anywhere; }
       #rises-rows details { min-width: 9rem; }
       #rises-rows summary, #context-review summary { cursor: pointer; font-weight: 650; padding-block: .75rem; min-height: 44px; }
       #rises-rows ul { list-style: none; margin: 8px 0 0; padding: 0; overflow-wrap: anywhere; }
@@ -2621,7 +2625,12 @@
       #context-review li:last-child { padding-bottom: 0; }
       .evidence-tools > div { min-width: 0; }
       .evidence-tools p { overflow-wrap: anywhere; }
-      #evidence-status[data-issue] { color: var(--alert); }
+      .evidence-tools:not(:has(#evidence-save[hidden])) { border-top: 1px solid var(--line); padding-top: 12px; }
+      #evidence-status { font-variant-numeric: tabular-nums; }
+      #evidence-file { display: block; font-size: var(--body); }
+      #evidence-file > span { display: block; font-size: var(--note); color: var(--muted); }
+      #evidence-status[data-issue] #evidence-message { color: var(--alert); }
+      #evidence-privacy { margin-top: 4px; }
       #review-refresh[aria-disabled=true] { color: var(--muted); cursor: progress; }
       .review-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
       .review-actions:has(#evidence-save[hidden]) { display: none; }
@@ -2656,20 +2665,26 @@
         }
         #rises-table { max-height: none; overflow: visible; }
         #rises-table :is(table, tbody, tr, td) { display: block; }
-        #rises-rows tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; padding: 16px 3px; }
-        #rises-rows tr + tr { border-top: 1px solid var(--line); }
+        #rises-rows tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; padding: 14px 3px; }
+        #rises-rows tr:not([hidden]) + tr { border-top: 1px solid var(--line); }
         #rises-rows td { border: 0; padding: 0; }
         #rises-rows td:nth-child(n+5) { grid-column: 1 / -1; }
         #rises-rows td:nth-child(-n+6)::before { content: attr(data-label) / ""; display: block; color: var(--muted); font-size: var(--note); }
-        #rises-rows td:nth-child(3) { font-size: 1.15rem; font-weight: 650; }
+        #rises-rows td:nth-child(3) { font-size: 1.1rem; font-weight: 650; }
+        #rises-rows td:nth-child(4) { font-size: 1.1rem; }
+        #rises-rows td:nth-child(3)::before { font-weight: 400; }
         #rises-rows details { min-width: 0; }
-        #rises-rows summary, #context-review summary { color: var(--wave); }
+        #context-review summary { color: var(--wave); }
         #rises-rows td:empty { display: none; }
         .prepare-evidence, .review-actions, #review-close { width: 100%; }
         .review-actions > * { flex: 1 1 8rem; justify-content: center; }
         .review-issue { max-width: none; }
       }
       @container (max-width: 19rem) {
+        #rises-rows td:nth-child(-n+2) { grid-column: 1 / -1; }
+        #rises-rows td:is(:nth-child(3), :nth-child(4)) { font-size: var(--body); }
+      }
+      @container (max-width: 13rem) {
         #rises-rows tr { grid-template-columns: minmax(0, 1fr); }
       }
       @container observatory (max-width: 52rem) {
@@ -3654,7 +3669,7 @@
       <div id="page-events" role="tabpanel" aria-labelledby="tab-events" tabindex="0" hidden>
       <section class="sheet coverage" aria-labelledby="rises-title">
         <h2 id="rises-title">Power events</h2>
-        <p id="rises-guide" class="muted subtle" hidden></p>
+        <p id="rises-guide" class="muted subtle" hidden>Save events before changing settings. Reloading the integration clears this list.</p>
         <div id="event-filter" hidden>
           <label class="control">Receiver
             <span class="link-field">
@@ -3668,8 +3683,10 @@
           </div>
         </div>
         <div id="evidence-tools" class="evidence-tools" hidden>
-          <div><p id="evidence-privacy" class="muted subtle" hidden>Keep the JSON file private. It includes receiver labels and timestamps.</p>
-          <p id="evidence-status" class="subtle" role="status"></p></div>
+          <div>
+            <p id="evidence-status" class="subtle" role="status" aria-atomic="true"><span id="evidence-file"><strong id="evidence-event"></strong><span id="evidence-prepared"></span></span><span id="evidence-message"></span></p>
+            <p id="evidence-privacy" class="muted subtle" hidden>Keep the JSON file private. It includes receiver labels and timestamps.</p>
+          </div>
           <div class="review-actions">
             <button type="button" id="review-refresh" aria-describedby="evidence-status" hidden>Refresh review</button>
             <button type="button" id="review-back" hidden>Close review</button>
@@ -3683,6 +3700,7 @@
           <button id="events-next" type="button" aria-describedby="rises-empty" hidden>Open spectrum</button>
           <a id="events-settings" class="action" href="/config/integrations/integration/spectrum_observatory" hidden>Receiver settings</a>
         </div>
+        <div id="event-pages" class="overview-pages event-pages" role="group" aria-label="Event history" hidden></div>
         <div class="scroller" id="rises-table" role="region" tabindex="0" aria-labelledby="rises-title" hidden>
           <table role="table">
             <thead role="rowgroup"><tr role="row">
@@ -3697,6 +3715,7 @@
             <tbody id="rises-rows" role="rowgroup"></tbody>
           </table>
         </div>
+        <div id="event-pages-end" class="overview-pages event-pages" role="group" aria-label="Event history" hidden></div>
       </section>
       <p id="rises-limit" class="foot" hidden>Ordinary devices can cause a rise. A power reading alone can’t identify a person or their intent.</p>
       </div>
@@ -8403,6 +8422,75 @@
     }
   }
 
+  // Keep the entire filtered history in the table so a change of page
+  // preserves open reports and never starts or cancels an export.
+  class EventPages {
+    #start = 0;
+    static size = 4;
+    #receiver = '';
+
+    constructor(root, fmt, current) {
+      this.fmt = fmt;
+      this.table = root.getElementById('rises-table');
+      this.body = root.getElementById('rises-rows');
+      this.bars = root.querySelectorAll('.event-pages');
+      for (const bar of this.bars) {
+        bar.append(root.getElementById('overview-page-controls').content.cloneNode(true));
+        const [back, range, next] = bar.children;
+        // Announce the range once even though it appears at both ends.
+        if (bar !== this.bars[0]) range.setAttribute('aria-live', 'off');
+        for (const [button, step, label] of [[back, -1, 'Newer events'], [next, 1, 'Older events']]) {
+          button.setAttribute('aria-label', label);
+          button.title = label;
+          button.setAttribute('aria-controls', this.table.id);
+          button.addEventListener('click', () => {
+            if (button.closest('[hidden]') || button.getAttribute('aria-disabled') === 'true' || !current()) return;
+            this.#show(this.#start + step * EventPages.size);
+            this.table.scrollTop = 0;
+            const top = this.bars[0];
+            (step < 0 ? top.firstElementChild : top.lastElementChild).focus({ preventScroll: true });
+            if (bar !== top) top.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+          });
+        }
+      }
+    }
+
+    replace(rows, receiver, focus) {
+      // Follow the newest events on the first page. Keep a focused row
+      // visible even if new arrivals move it past a page boundary.
+      const anchor = receiver === this.#receiver && this.#start ? this.body.children[this.#start]?.dataset.eventKey : null;
+      const focused = focus?.closest('tr');
+      const index = rows.findIndex(row => focused ? row === focused : row.dataset.eventKey === anchor);
+      this.body.replaceChildren(...rows);
+      this.#receiver = receiver;
+      this.#show(index < 0 ? 0 : index);
+    }
+
+    reveal(button) {
+      const row = button?.closest('tr');
+      if (row?.hidden) this.#show(row.sectionRowIndex);
+    }
+
+    #show(index) {
+      const rows = this.body.children;
+      const count = rows.length;
+      const start = Math.floor(index / EventPages.size) * EventPages.size;
+      this.#start = start;
+      const end = Math.min(start + EventPages.size, count);
+      for (let i = 0; i < count; i++) rows[i].hidden = i < start || i >= end;
+      const num = this.fmt.num;
+      const range = end === start + 1 ? 'Event ' + num(end) : 'Events ' + num(start + 1) + '–' + num(end);
+      for (const bar of this.bars) {
+        const [back, output, next] = bar.children;
+        bar.hidden = count <= EventPages.size;
+        back.setAttribute('aria-disabled', String(start === 0));
+        next.setAttribute('aria-disabled', String(end === count));
+        const label = bar.hidden ? '' : range + ' of ' + num(count);
+        if (output.textContent !== label) output.textContent = label;
+      }
+    }
+  }
+
   class SpectrumPanel extends HTMLElement {
     #views;
     #sourceNav;
@@ -8476,6 +8564,7 @@
     #wifiReport;
     #wifiRows = new Map();
     #risesKey;
+    #eventPages;
     #evidenceViewer;
     #exportState;
     #drawEvent;
@@ -8927,9 +9016,14 @@
       });
       this.$('bin').addEventListener('input', () => this.#cursor());
       const eventReceiver = this.$('event-receiver');
+      const currentEvents = () => {
+        if (this.#lastSnapshot && !overdue(this.#lastSnapshot)) return true;
+        this.#holdReadings();
+        return false;
+      };
+      this.#eventPages = new EventPages(this.shadowRoot, this.#fmt, currentEvents);
       const filterEvents = () => {
-        if (!this.#lastSnapshot || eventReceiver.closest('[hidden]')) return;
-        if (overdue(this.#lastSnapshot)) return this.#holdReadings();
+        if (eventReceiver.closest('[hidden]') || !currentEvents()) return;
         this.#rises(this.#data, true, this.#data.power_sources);
         this.$('rises-table').scrollTop = 0;
       };
@@ -9647,6 +9741,7 @@
         return this.$(this.$('sweep-body').hidden ? 'sweep-source' : 'sweep-bin');
       }
       if (focused === this.$('sweep-gap-next') && !this.$('sweep-body').hidden) return this.$('sweep-bin');
+      if (focused.closest('.event-pages')) return this.$(this.$('rises-table').hidden ? 'rises-empty' : 'rises-table');
       if (focused === this.$('sensor-toggle') || focused === this.$('radio-toggle') ||
           focused.closest('.overview-pages')) return this.$('go-sources');
       if (this.$('mesh-history').contains(focused)) {
@@ -12327,10 +12422,13 @@
       const state = this.#exportState;
       if (state) {
         const label = state.row.source + ' · ' + this.#fmt.stamp(state.row.measured_at);
+        const prepared = this.#fmt.stamp(state.preparedAt, this.#fmt.precise, '');
+        this.#text('evidence-event', state.url ? label : '');
+        this.#text('evidence-prepared', state.url && prepared ? 'File prepared ' + prepared : '');
         const message = state.issue || (state.pending && state.url ? 'Checking for new reports. You can still save the earlier file.'
-          : state.url ? 'Ready to save: ' + label : 'Preparing review for ' + label + '…');
+          : state.url ? '' : 'Preparing review for ' + label + '…');
         this.$('evidence-status').toggleAttribute('data-issue', !!state.issue);
-        this.#text('evidence-status', message);
+        this.#text('evidence-message', message);
       }
     }
 
@@ -12435,7 +12533,9 @@
 
     #reviewOrigin() {
       const buttons = this.$('rises-rows').querySelectorAll('.prepare-evidence');
-      return [...buttons].find(button => button.dataset.evidenceId === this.#exportState?.id);
+      const origin = [...buttons].find(button => button.dataset.evidenceId === this.#exportState?.id);
+      this.#eventPages.reveal(origin);
+      return origin;
     }
 
     #showDownload() {
@@ -12513,7 +12613,7 @@
       this.#exportState = undefined;
       this.#reviewActions();
       this.$('evidence-status').removeAttribute('data-issue');
-      this.#text('evidence-status', '');
+      for (const id of ['evidence-event', 'evidence-prepared', 'evidence-message']) this.#text(id, '');
     }
 
     #replaceDownload(state, file) {
@@ -12526,6 +12626,7 @@
       this.#contextReview(file, frequency);
       const previous = state.url;
       state.url = URL.createObjectURL(blob);
+      state.preparedAt = file.exported_at;
       const save = previous ? this.#retireDownload(previous) : this.$('evidence-save');
       save.href = state.url;
       save.download = `spectrum-sentinel-rf-rise-${state.id}.json`;
@@ -12556,7 +12657,8 @@
       // Each request gets a new identity so a late reply cannot replace it.
       const previous = this.#exportState?.row === row ? this.#exportState.url : undefined;
       if (!previous) this.#clearExport();
-      const state = { id: row.evidence_id, row, url: previous, pending: true, started: startedNow() };
+      const state = { id: row.evidence_id, row, url: previous, preparedAt: this.#exportState?.preparedAt,
+        pending: true, started: startedNow() };
       this.#exportState = state;
       if (this.#transport.inFlight >= MAX_CALLS) return this.#reviewIssue(state, connectionWait, true);
       this.#reviewTimes();
@@ -12649,18 +12751,16 @@
       table.hidden = !rows.length;
       empty.hidden = !!rows.length;
       empty.textContent = message;
-      const related = rows.some(row => row.radio_context?.length);
-      this.#text('rises-guide', (related ? 'Related reports overlap in time and frequency. They can’t tell you what caused the increase. ' : '') +
-        'Save events before changing settings. Reloading the integration clears this list.');
       this.$('rises-guide').hidden = !rows.length;
       this.$('rises-limit').hidden = !rows.length;
       shortcut.hidden = !!all.length || !available;
       shortcut.value = action;
       shortcut.textContent = action === 'sources' ? 'View sources' : 'Open spectrum';
       let restoreFocus;
-      body.replaceChildren(...rows.map(row => {
+      const events = rows.map(row => {
         const tr = element('tr', '');
-        const eventId = row.evidence_id ?? JSON.stringify([row.source, row.measured_at]);
+        const eventId = row.evidence_id ?? JSON.stringify([row.source, row.measured_at, row.frequency_hz, row.rise_db]);
+        tr.dataset.eventKey = eventId;
         const coverage = { fault: 'Receiver missing', reporting: 'All expected receivers reported', waiting: 'Waiting for receivers', disabled: 'Watch paused', not_configured: 'Watch not configured' };
         tr.append(...[this.#fmt.stamp(row.measured_at), row.source, `+${this.#fmt.num(row.rise_db)} dB`, this.#fmt.mhz(row.frequency_hz), coverage[row.receiver_coverage] ?? 'Unknown'].map(cell => element('td', cell)));
         const reports = row.radio_context ?? [];
@@ -12677,7 +12777,9 @@
             item.append(element('strong', `${report.id} · ${report.medium}`), element('div', `${this.#fmt.stamp(report.measured_at)} · ${this.#fmt.duration(report.window_s)} window · ${band}`), element('div', metricText(this.#fmt, report.metrics)));
             list.append(item);
           }
-          details.append(summary, list);
+          const note = element('p', 'Related reports overlap in time and frequency. They can’t tell you what caused the increase.');
+          note.className = 'muted';
+          details.append(summary, list, note);
           cell.append(details);
           if (eventId === focused) restoreFocus = summary;
         }
@@ -12705,7 +12807,8 @@
         }
         labelTableRow(tr, headers);
         return tr;
-      }));
+      });
+      this.#eventPages.replace(events, selected, restoreFocus);
       if (showExport) this.#reviewActions();
       if (fromFilter && filter.hidden) (rows.length ? table : empty).focus({ preventScroll: true });
       else if (!rows.length && selected && (fromTable || lostReview)) picker.focus();

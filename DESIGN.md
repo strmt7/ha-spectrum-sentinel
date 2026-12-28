@@ -150,6 +150,11 @@ arrived stay separate. Keep the report list after the chart in reading
 order, including when a narrower panel stacks them. A report that arrived
 later cannot explain what was known at detection.
 
+Show the newest four events first. Keep the range and arrows at both
+ends of the list so a phone user can continue from the last row. Filter
+the entire history before paging. The prepared file keeps its receiver,
+event time and preparation time beside **Save JSON** during a retry.
+
 ## Honest charts
 
 - Use the panel caption size for axis labels. Measure the formatted values

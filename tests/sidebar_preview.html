@@ -816,6 +816,15 @@
     const related = { id: 'Bridge 1', medium: 'FSK', measured_at: now - 8, window_s: 10,
       center_hz: 2437000000, bandwidth_hz: 2000000, metrics: { snr_db: 14 } };
     if (mode === 'review') data.recent_rises = [{ ...rise, radio_context: [related] }];
+    if (mode === 'review' && scenario.fullHistory) {
+      for (let i = 1; i < 24; i++) {
+        data.recent_rises.push({
+          ...rise, evidence_id: i.toString(16).padStart(32, '0'),
+          measured_at: rise.measured_at - 60 * i, received_at: rise.received_at - 60 * i,
+          rise_db: 12 + i % 8, frequency_hz: rise.frequency_hz + i % 3 * 500000,
+        });
+      }
+    }
     if (mode === 'review' && scenario.multiple) {
       const source = 'upstairs-' + 'x'.repeat(22) + 'b';
       data.recent_rises.push(
