@@ -151,6 +151,51 @@ test('Enter and Escape move between the report search and its first results with
   assert.equal(requests.length, 1);
 });
 
+test('a confirmed loss of every scanner breaks number continuity even without revision labels', async t => {
+  const timers = controlTimers(t);
+  const row = { kind: 'ble_scanner', scope: 'ha', basis: 'check', state: 'no_selected',
+    source: 'BLE scanner 1', scanner_type: 'usb' };
+  const one = { state: 'fresh', count: 0, scanners: 1 };
+  const none = { state: 'no_scanner', scanners: 0 };
+  const data = { ...empty, ble: one, receiver_paths: pathView(row) };
+  const { root, setViewer } = mount(t, () => data, {}, false, 'sources');
+  await tick();
+  const get = id => root.getElementById(id);
+  const input = get('path-filter');
+  const notice = get('scanner-search-change');
+  const update = async (ble, ...rows) => {
+    data.ble = ble;
+    data.receiver_paths = pathView(...rows);
+    await timers.advance(1);
+  };
+  search(input, 'scanner 1');
+  for (const [ble, ...rows] of [[one], [{ state: 'stale', scanners: 0 }],
+    [{ state: 'no_scanner' }], [{ ...none, scanners: 1 }], [none, row]]) {
+    await update(ble, ...rows);
+    await update(one, row);
+    assert.equal(notice.textContent, '');
+    assert.equal(input.value, 'scanner 1');
+  }
+  await update(none);
+  assert.equal(notice.textContent, '');
+  assert.ok(get('scanner-review-open').hidden);
+  await update(one, row);
+  assert.match(notice.textContent, /Scanner 1 may now refer to another adapter/);
+  assert.equal(root.activeElement, input);
+  get('scanner-search-dismiss').click();
+  await update(one, row);
+  assert.equal(notice.textContent, '');
+  await update(none, { kind: 'ble_cache', scope: 'ha', state: 'no_scanner' });
+  await update(one, row);
+  assert.match(notice.textContent, /Scanner 1 may now/);
+  setViewer({ id: 'another-admin', is_admin: true });
+  await tick();
+  assert.equal(input.value, '');
+  assert.equal(notice.textContent, '');
+  search(input, 'scanner 1');
+  assert.equal(notice.textContent, '');
+});
+
 test('receiver paths distinguish checked inventory, empty cache, unknown radio medium and stale RF', async t => {
   const alias = '<img src=x onerror=alert(1)>';
   const paths = pathView(

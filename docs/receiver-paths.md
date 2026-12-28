@@ -67,6 +67,9 @@ even when it has one free slot. It also excludes relay names such as
 `ble-scanner-17-usb`. Add another word, such as `scanner 1 USB`,
 to narrow the results. The number refers to the current Home Assistant
 session and can be reused after a scanner leaves.
+If Home Assistant reports zero scanners and the number returns, the
+panel warns you that it may belong to a different adapter. A missing
+report alone doesn’t trigger this warning.
 
 To find a scanner with room for a Bluetooth connection, choose **All** or
 **Bluetooth**, then **Tips → Free slots**. The shortcuts reflect the latest

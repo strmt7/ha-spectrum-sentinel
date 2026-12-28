@@ -6467,7 +6467,12 @@
   }
 
   function scannerSummary(fmt, ble, paths) {
-    if (!paths || !['fresh', 'waiting', 'partial'].includes(ble.state)) return {};
+    if (!paths) return {};
+    // A confirmed zero releases all scanner numbers, including on older
+    // snapshots without a revision. Missing diagnostics alone prove nothing.
+    if (ble.state === 'no_scanner' && ble.scanners === 0 &&
+        !paths.some(row => row.kind === 'ble_scanner' && row.scope === 'ha')) return { emptyRoster: true };
+    if (!['fresh', 'waiting', 'partial'].includes(ble.state)) return {};
     const rows = paths.filter(row => row.kind === 'ble_scanner' && row.scope === 'ha');
     if (!rows.length) return {};
     const subset = scannerSubset(rows);
@@ -13306,10 +13311,10 @@
     }
 
     #receiverPaths({ paths, options, radio, comparisons, scanners }, now, online, reportVisible) {
-      const { group, review } = online ? scanners : {};
+      const { group, review, emptyRoster } = online ? scanners : {};
       const kind = review && this.#fmt.stamp(now, this.#fmt.dated, '') ? review : undefined;
       const coverage = scannerCoverage(this.#data.ble, kind, group);
-      const types = kind && kind !== 'partial' && !group?.partial ? new Map() : undefined;
+      const types = emptyRoster || (kind && kind !== 'partial' && !group?.partial) ? new Map() : undefined;
       const table = this.$('paths-table');
       const empty = this.$('paths-empty');
       const active = this.shadowRoot.activeElement;

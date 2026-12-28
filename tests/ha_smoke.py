@@ -1076,12 +1076,24 @@ async def check_bluetooth_paths(hass, admin, ids, entry):
             fake.async_scanner_count = lambda home, *, connectable: 0
             runtime.async_tick()
             assert runtime.ble.snapshot(time.monotonic())["state"] == "no_scanner"
+            snapshot = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+            assert snapshot["ble"]["state"] == "no_scanner"
+            assert snapshot["ble"]["scanners"] == 0
+            assert "scanner_revision" not in snapshot["ble"]
+            rows = snapshot["receiver_paths"]["rows"]
+            assert not any(row["kind"] == "ble_scanner" for row in rows)
+            assert any(
+                row["kind"] == "ble_cache" and row["state"] == "no_scanner"
+                for row in rows
+            )
+            assert origin not in json.dumps(snapshot)
             assert not runtime.ble.signal_history(time.monotonic())
             assert reads == ["wifi"] and cache_reads.count("discovery") == 4
         finally:
             release.set()
             await asyncio.wait_for(pending, 3)
     print("PASS: pending Wi-Fi allows one Bluetooth cache pass per tick")
+    print("PASS: zero scanners remove numbered reports from the panel snapshot")
     runtime.ble.clear()
     runtime.async_publish()
     print("PASS: BLE cache check expires without new radio queries or an RF alarm")

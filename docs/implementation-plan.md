@@ -156,8 +156,18 @@ on disconnect, lost access or unreadable data. Check Enter and Escape
 between [search and results](receiver-paths.md) with 101 synthetic reports,
 a gap and a partial recovery at 320px with enlarged text.
 
-Next, review scanner identity and warnings across gaps and changes of
-viewer. Check that a reused number never implies the same physical radio.
+**Scanner identity after [a45f6ac](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52346000598).**
+All 567 panel tests passed. Chrome showed the first complete result
+and returned to the search box at 320px with 125% text. A numbered
+search missed a warning when a scanner returned with the same type
+and no revision. The [regression test](../tests/panel/reports.mjs)
+uses a confirmed zero count to break continuity. Missing reports,
+stale data and inconsistent counts don’t qualify. Switching to another
+administrator clears the search. Check the [Core snapshot](../tests/ha_smoke.py)
+for leftover numbers during a delayed Wi-Fi read.
+
+Next, review the cost of filtering and rebuilding report rows at the
+largest supported counts. Compare identical inputs before optimizing.
 Keep the observed UX-1 study separate from browser fixtures.
 
 **Decision after review.** Keep REL-2 on hold until the review and
