@@ -881,6 +881,19 @@
         ] },
       };
       const scoped = { ...data, view };
+      if (mode === 'report-search') {
+        const rows = [];
+        if (scenario.phase !== 'empty') {
+          rows.push({ kind: 'wifi_cache', scope: 'core', state: 'reported', at: now, basis: 'check' });
+          if (scenario.phase !== 'wifi') {
+            for (let i = 1; i <= 100; i++) rows.push({
+              kind: 'rf_power', scope: 'relay', state: 'reported', source: 'Loft ' + i,
+              at: now - 1, basis: 'sample',
+            });
+          }
+        }
+        scoped.receiver_paths = { version: 1, rows };
+      }
       if (mode === 'no-interfaces' && scenario.wifiReturned) {
         scoped.wifi_sources = overview.wifi_sources;
         scoped.wifi_hardware = overview.wifi_hardware;

@@ -28,6 +28,8 @@ edit the search or choose a source type, the panel keeps your new filter.
 
 Search by name, reading or status. For example, `ZHA failed` finds
 reports with both words. Searching for `wifi` also finds “Wi-Fi”.
+Press Enter in **Search reports** to move to the first match. Press
+Escape while the table has focus to return to the search box.
 The search skips help text and changing ages.
 
 Type `HA signal 1` for exactly that sensor. The shorter search `signal 1`
@@ -96,8 +98,10 @@ retyping your search.
 
 Reports update while you search. If the last report in your group
 disappears, the group stays selected and shows zero until a report
-returns or you change the filter. If no reports match anywhere,
-try fewer words. Press Escape or select **Clear filter** to start over.
+returns or you change the filter. If the list is empty, you can keep
+typing. The panel checks new reports against your search as they arrive.
+If no reports match, try fewer words. In the search box, press Escape
+or select **Clear filter** to start over.
 If **Tips** is open, the first Escape closes it and keeps your search.
 
 For an external radio, search for a value like `-89 dBm` or combine a
@@ -121,9 +125,10 @@ search terms and puts the cursor in the search box.
 The results reflect the latest readings. For example, a Bluetooth
 proxy you unplugged might no longer appear.
 
-The panel keeps the previous filter in memory. Editing the filter,
-losing access or receiving an empty list clears it. Search terms stay
-in the panel and never go to Home Assistant.
+Editing your search or receiving an empty list removes the shortcut’s
+saved filter. If the panel loses access, disconnects or can’t read the
+list, it also clears your current search. Search terms stay in the panel
+and never go to Home Assistant.
 
 **Type** tells you what the source reports. **Status** tells you whether a
 report is available. The note under the source explains what the reading

@@ -148,9 +148,16 @@ The [focus test](../tests/panel/navigation.mjs) reproduced a link moving
 offscreen as readings arrived. Restore a previously visible link while
 respecting a reader who scrolled past it.
 
-Next, review the source filters with large counts, late arrivals, no
-matches and a selected category that stops reporting. Check keyboard
-focus and how much of the first matching report fits on narrow screens.
+**Receiver filters after [b9c383c](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52342442718).**
+[Report tests](../tests/panel/reports.mjs) reproduced loss of both search
+text and source type when the last report disappeared. Keep the reader’s
+filter through a valid gap. Clear temporary shortcuts, and clear all filters
+on disconnect, lost access or unreadable data. Check Enter and Escape
+between [search and results](receiver-paths.md) with 101 synthetic reports,
+a gap and a partial recovery at 320px with enlarged text.
+
+Next, review scanner identity and warnings across gaps and changes of
+viewer. Check that a reused number never implies the same physical radio.
 Keep the observed UX-1 study separate from browser fixtures.
 
 **Decision after review.** Keep REL-2 on hold until the review and

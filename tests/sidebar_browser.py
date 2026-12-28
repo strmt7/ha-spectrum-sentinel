@@ -7347,6 +7347,121 @@ def check_adapter_help(root, session, post, output):
     )
 
 
+def check_report_search(root, session, post, output):
+    """Keep an active search through an empty snapshot at enlarged phone size."""
+    post(
+        "/goog/cdp/execute",
+        {
+            "cmd": "Emulation.setDeviceMetricsOverride",
+            "params": {
+                "width": 320,
+                "height": 568,
+                "deviceScaleFactor": 1,
+                "mobile": True,
+            },
+        },
+    )
+    post(
+        "/execute/async",
+        {
+            "script": """
+          const done = arguments[0];
+          document.documentElement.style.fontSize = '125%';
+          window.reportScenario = {};
+          const root = loadFixture('report-search', true, window.reportScenario).shadowRoot;
+          const get = id => root.getElementById(id);
+          get('tab-sources').click();
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            get('path-groups').querySelector('[value="Spectrum"]').click();
+            get('path-filter').focus();
+            get('path-filter').scrollIntoView({block: 'center', behavior: 'instant'});
+            done(true);
+          }));
+        """,
+            "args": [],
+        },
+    )
+    for key in "loft":
+        press_key(post, key)
+    for phase in (
+        "initial",
+        "empty",
+        "wifi",
+        "no-match",
+        "returned",
+        "results",
+        "back",
+    ):
+        if phase in ("no-match", "results", "back"):
+            press_key(post, "\ue00c" if phase == "back" else "\ue007")
+        result = post(
+            "/execute/async",
+            {
+                "script": """
+              const [phase, done] = arguments;
+              const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+              const get = id => root.getElementById(id);
+              if (['empty', 'wifi', 'returned'].includes(phase)) {
+                window.reportScenario.phase = phase;
+                get('refresh').click();
+              }
+              requestAnimationFrame(() => requestAnimationFrame(() => {
+                const table = get('paths-table'), input = get('path-filter');
+                const status = get('path-count').textContent;
+                const group = get('path-groups').querySelector(':checked');
+                const matches = !['empty', 'wifi', 'no-match'].includes(phase);
+                const expected = phase === 'results' ? table : input;
+                const box = expected.getBoundingClientRect();
+                const banner = document.querySelector('.fixture').getBoundingClientRect();
+                const style = getComputedStyle(expected);
+                const ring = parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset);
+                if (root.activeElement !== expected || !box.height || box.top - ring < banner.bottom ||
+                    box.bottom + ring > innerHeight || box.left - ring < 0 || box.right + ring > innerWidth ||
+                    document.documentElement.scrollWidth > innerWidth || (phase === 'results' && !ring))
+                  return done({active: root.activeElement?.id, box, ring});
+                if (input.value !== 'loft' || group.value !== 'Spectrum' || !group.parentElement.offsetHeight ||
+                    group.parentElement.scrollWidth > group.parentElement.clientWidth + 1 ||
+                    group.parentElement.querySelector('span').textContent !== (matches ? '100' : '0') ||
+                    table.hidden === matches || (matches && status !== '100 of 101 reports') ||
+                    (phase === 'empty' && !status.startsWith('No reports yet')) ||
+                    (['wifi', 'no-match'].includes(phase) && !status.startsWith('No reports match')))
+                  return done({query: input.value, group: group.value, status});
+                if (phase === 'results') {
+                  const first = get('coverage-rows').querySelector('tr:not([hidden])');
+                  const name = first.cells[0].getBoundingClientRect();
+                  if (table.scrollTop || !first.textContent.includes('Loft 1') ||
+                      name.top < box.top || name.bottom > box.bottom) return done({box, name});
+                }
+                done(true);
+              }));
+            """,
+                "args": [phase],
+            },
+        )
+        if result is not True:
+            raise AssertionError(("Report search", phase, result))
+        if phase in ("initial", "empty", "results", "back"):
+            save_capture(
+                output / f"report-{phase}-phone.png",
+                screenshot(root, session, 320, 568),
+            )
+    post(
+        "/execute/sync",
+        {
+            "script": """
+          delete window.reportScenario;
+          document.documentElement.style.removeProperty('font-size');
+          document.querySelector('spectrum-observatory-panel').remove();
+          window.scrollTo(0, 0);
+        """,
+            "args": [],
+        },
+    )
+    print(
+        "PASS: report search, empty update, return, Enter and Escape at 320px and 125%"
+    )
+
+
 def check_capture_motion(post):
     """Wait through a replacement transition but reject a paused one."""
     result = post(
@@ -7404,6 +7519,7 @@ def exercise(root, session, output):
     check_tab_resize(root, session, post, output)
     check_source_navigation(root, session, post, output)
     check_adapter_help(root, session, post, output)
+    check_report_search(root, session, post, output)
     cases = (
         ("overview-desktop", "activity", False, "overview", 1360, 1150),
         ("overview-tablet", "activity", True, "overview", 960, 1200),
