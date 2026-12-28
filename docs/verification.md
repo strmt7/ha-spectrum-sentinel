@@ -112,10 +112,48 @@ Edit medians improved in all four pairs. Refresh times overlapped.
 Peak process RSS ranged from 200–207 MiB for A and 199–228 MiB for B.
 In two separate pairs with collection, both retained 51–54 MiB across
 the three samples. The text index uses [weak keys](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/WeakMap)
-and never stores search terms. Each refresh creates new rows, including
-when a scanner number is reused. Keep that lifetime when changing the
-renderer. [jsdom excludes layout and paint](https://github.com/jsdom/jsdom#pretending-to-be-a-visual-browser).
+and never stores search terms. At this checkpoint each refresh created
+new rows. [jsdom excludes layout and paint](https://github.com/jsdom/jsdom#pretending-to-be-a-visual-browser).
 These measurements don’t establish browser latency or host memory use.
+
+## Receiver report refresh
+
+The [workload](../benchmarks/report_search.mjs) now checks that changing
+one Bluetooth reading replaces that scanner’s row and leaves the other
+88 connected and in order. The other rows keep their search indexes.
+The [DOM tests](../tests/panel/report-refresh.mjs) advance report ages,
+expire readings and comparisons, switch accounts and formats, and compare
+the updated table with a fresh panel. The [browser checks](../tests/sidebar_browser.py)
+watch for focus loss on a sensor’s Back button and a Matter link.
+
+Only the row in the same position is eligible for reuse. The check
+includes the display format, setup guidance, separate radio readings,
+scanner coverage and sensor comparisons. Sensor and radio timestamps
+can identify different readings. Changing those timestamps retires
+their rows. A scanner age crossing the eligibility limit also changes
+which readings the panel can display. Keep these conditions covered
+when editing the row renderer. [Replacing all children](https://developer.mozilla.org/en-US/docs/Web/API/Element/replaceChildren)
+would disconnect controls even during an otherwise unchanged refresh.
+
+For comparison, repeat the commands above with the driver and fixture
+from `5fbff60`, before the row identity assertions were added. Use that
+commit’s panel for A and Git blob `0b5f66d` for B. The local Windows
+comparison used Node 26.15.1, jsdom 31.3.0 and four pairs in AB, BA,
+AB, BA order. Each process handled the same 21 polls and 22 requests.
+Values are medians of the four process percentiles, in milliseconds.
+
+| Operation | A p50 | B p50 | A p95 | B p95 |
+| --- | ---: | ---: | ---: | ---: |
+| First text edit | 8.20 | 5.40 | 17.59 | 9.79 |
+| Subsequent edits | 5.19 | 4.95 | 9.52 | 8.56 |
+| Refresh | 71.82 | 44.97 | 92.69 | 57.96 |
+
+Refresh medians fell in all four pairs. Subsequent edit timings
+overlapped. Peak process RSS ranged from 199.3–225.5 MiB for A and
+184.7–185.4 MiB for B. In two separate pairs with collection the retained
+heap ranged from 52–54 MiB across both versions. Compare within each
+experiment. Host load varied between experiments. This synthetic
+workload does not measure paint, production memory or a live radio.
 
 ## Wi-Fi inventory workload
 

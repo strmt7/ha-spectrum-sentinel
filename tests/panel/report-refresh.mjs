@@ -1,0 +1,175 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { adminViewer, empty, pathView, powerPath } from './fixtures.mjs';
+import { controlTimers, dom, mount, tick } from './harness.mjs';
+
+const scanner = () => ({
+  kind: 'ble_scanner', scope: 'ha', basis: 'check', state: 'reported', source: 'BLE scanner 1',
+  at: empty.at, check_age_s: 0, selected_age_s: 1, selected_dbm: -69, scanner_type: 'usb',
+  selected_count: 2, selected_signal_count: 2, connectable: true, connection_slots: 3, free_slots: 1,
+});
+const sensor = () => ({
+  kind: 'ha_signal', scope: 'ha_entity', state: 'reported', basis: 'ha_report', source: 'HA signal 1',
+  signal_dbm: -57, at: empty.at - 1, previous_report: { at: empty.at - 11, signal_dbm: -65 },
+});
+const radio = () => ({
+  kind: 'radio_metrics', scope: 'relay', state: 'reported', basis: 'sample',
+  source: 'garden', medium: 'sub-ghz', at: empty.at - 2,
+});
+const sample = () => ({
+  id: 'garden', medium: 'sub-ghz', state: 'fresh', measured_at: empty.at - 2, metrics: { rssi_dbm: -84 },
+});
+
+async function setup(t, ...rows) {
+  const timers = controlTimers(t);
+  const data = { ...empty, receiver_paths: pathView(...rows), radio_sources: [sample()],
+    ble: { state: 'fresh', scanners: 1, count: 2, signal_count: 2 } };
+  // Polls normally return fresh objects. Do not rely on object identity.
+  const panel = mount(t, () => structuredClone(data), {}, false, 'sources');
+  await tick();
+  const get = id => panel.root.getElementById(id);
+  const poll = () => timers.advance(1);
+  return { ...panel, data, poll, get, body: get('coverage-rows') };
+}
+
+test('report refresh updates ages without disconnecting unchanged controls or losing expanded times', async t => {
+  const ble = scanner();
+  const { root, data, body, poll, requests } = await setup(t, powerPath('Loft', 1), ble, sensor(), radio());
+  const before = [...body.children];
+  const toggle = body.querySelector('.signal-time-toggle');
+  toggle.click();
+  const stamp = body.querySelector('.sensor-at');
+  assert.equal(root.activeElement, toggle);
+  let blurs = 0;
+  toggle.addEventListener('blur', () => blurs++);
+  data.at += 4;
+  ble.check_age_s += 4;
+  ble.selected_age_s += 4;
+  await poll();
+  assert.equal([...body.children].filter((row, i) => row === before[i]).length, 4);
+  assert.equal(root.activeElement, toggle);
+  assert.equal(blurs, 0);
+  assert.equal(before[1].querySelector('.report-age dd').textContent, '5 s ago');
+  assert.equal(body.querySelector('.sensor-at'), stamp);
+  assert.equal(body.querySelectorAll('.sensor-at').length, 1);
+  assert.equal(stamp.querySelectorAll('time').length, 2);
+  assert.match(toggle.getAttribute('aria-label'), /5 s ago/);
+  assert.match(before[2].querySelector('.signal-prior-age').textContent, /15 s ago/);
+  assert.deepEqual(before.map(row => row.cells[3].querySelector('.signal-current-age')?.textContent ??
+    row.cells[3].textContent), ['Measured 5 s ago', 'Checked 4 s ago', '5 s ago', 'Measured 6 s ago']);
+  const link = before[3].querySelector('button');
+  link.focus();
+  ble.free_slots = 0;
+  await poll();
+  assert.ok(!before[1].isConnected && link.isConnected);
+  assert.equal(root.activeElement, link);
+  assert.match(body.children[1].textContent, /0 of 3/);
+  assert.equal(requests.length, 3);
+});
+
+test('external readings and roster changes invalidate search even when the path stays the same', async t => {
+  const { root, data, body, poll, get } = await setup(t, scanner(), radio());
+  const [ble, link] = body.children;
+  const search = get('path-filter');
+  search.value = '-84';
+  search.dispatchEvent(new dom.window.Event('input'));
+  assert.ok(!link.hidden && ble.hidden);
+  data.radio_sources[0].metrics.rssi_dbm = -58;
+  await poll();
+  assert.ok(!link.isConnected && ble.isConnected);
+  assert.ok(get('paths-table').hidden);
+  assert.doesNotMatch(body.textContent, /-84/);
+  search.value = '';
+  search.dispatchEvent(new dom.window.Event('input'));
+  const changed = body.children[1];
+  assert.match(changed.textContent, /-58/);
+  assert.match(ble.textContent, /With signal strength/);
+  data.ble.signal_count = 1;
+  await poll();
+  assert.ok(!ble.isConnected && changed.isConnected);
+  assert.doesNotMatch(body.textContent, /With signal strength/);
+  const next = body.firstElementChild;
+  changed.querySelector('button').focus();
+  data.radio_sources = [];
+  data.ble.scanner_revision = '0123456789abcdef';
+  await poll();
+  assert.ok(!next.isConnected && !changed.isConnected);
+  assert.equal(root.activeElement, get('paths-table'));
+  assert.equal(body.querySelector('button[data-radio-key]'), null);
+});
+
+test('a format change, a sensor revision or a new viewer cannot carry old report controls forward', async t => {
+  const { body, data, poll, setViewer } = await setup(t, sensor(), powerPath('Loft', 1));
+  const original = [...body.children];
+  await poll();
+  assert.ok(original.every(row => row.isConnected));
+  const profile = { locale: { language: 'de', number_format: 'decimal_comma' } };
+  setViewer(adminViewer, true, profile);
+  assert.ok(original.every(row => !row.isConnected));
+  const [reading, power] = body.children;
+  reading.querySelector('button').click();
+  data.receiver_paths.signal_revision = 'aaaaaaaaaaaaaaaa';
+  await poll();
+  assert.ok(!reading.isConnected && power.isConnected);
+  assert.equal(body.querySelector('.sensor-at'), null);
+  const rows = [...body.children];
+  setViewer({ id: 'other', is_admin: true }, true, profile);
+  assert.equal(body.childElementCount, 0);
+  await tick();
+  assert.equal(body.childElementCount, 2);
+  assert.ok(rows.every(row => !row.isConnected));
+  setViewer({ id: 'guest', is_admin: false });
+  assert.equal(body.childElementCount, 0);
+});
+
+test('a refreshed table matches a fresh mount after age, eligibility, layout and source changes', async t => {
+  const ble = scanner();
+  delete ble.selected_dbm;
+  Object.assign(ble, { selected_signal_count: 1, earlier_signal_dbm: -76, earlier_signal_age_s: 9 });
+  const wifi = { kind: 'wifi_cache', scope: 'core', state: 'disabled', at: null, basis: null };
+  const mesh = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'matter_wifi', state: 'reported',
+    channels: [6], channel_reports: 3, rssi_dbm: [-81, -52], rssi_reports: 2,
+    channel_rssi_dbm: [[6, 2, -81, -52]], at: empty.at, check_age_s: 1 };
+  const signal = sensor();
+  const { data, body, poll, get } = await setup(t, ble, wifi, mesh, signal, radio());
+  data.ble.signal_count = 1;
+  await poll();
+  const check = async () => {
+    await poll();
+    const other = mount(t, () => structuredClone(data), {}, false, 'sources');
+    await tick();
+    try {
+      for (const id of ['coverage-rows', 'paths-note', 'path-groups', 'path-channel-tip', 'scanner-review-open']) {
+        assert.ok(get(id).isEqualNode(other.root.getElementById(id)), id);
+      }
+    } finally {
+      other.node.remove();
+    }
+  };
+  const before = [...body.children];
+  data.at += 3;
+  ble.at += 3;
+  mesh.at += 3;
+  ble.selected_age_s += 3;
+  ble.earlier_signal_age_s += 3;
+  mesh.check_age_s += 3;
+  await check();
+  assert.ok(before.every(row => row.isConnected));
+  assert.match(body.querySelector('.scanner-earlier').textContent, /12 s ago/);
+  ble.earlier_signal_age_s = 61;
+  data.receiver_paths.rows.push({ ...wifi });
+  await check();
+  assert.ok(!before[0].isConnected && !before[1].isConnected);
+  assert.equal(body.querySelector('.scanner-earlier'), null);
+  data.at = signal.previous_report.at + 120;
+  ble.selected_age_s = 61;
+  data.radio_sources[0].state = 'stale';
+  mesh.state = 'stale';
+  await check();
+  assert.equal(body.querySelector('.signal-prior-age, .channel-signal, .report-age, .radio-facts'), null);
+  data.receiver_paths.rows.reverse();
+  await check();
+  data.receiver_paths = pathView();
+  await check();
+  assert.equal(body.childElementCount, 0);
+});

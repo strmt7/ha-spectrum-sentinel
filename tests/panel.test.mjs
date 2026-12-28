@@ -8,6 +8,7 @@ import { checkReservedEscape, controlTimers, dom, mount, stalledPanel, tick, tra
 import './panel/lifecycle.mjs';
 import './panel/navigation.mjs';
 import './panel/reports.mjs';
+import './panel/report-refresh.mjs';
 import './panel/spectrum.mjs';
 import './panel/events.mjs';
 import './panel/review-lifetime.mjs';
@@ -1884,7 +1885,8 @@ test('receiver report refresh respects scroll position for sensor rows, Back, ra
     {kind:'radio_metrics', scope:'relay', source:sample.id, medium:sample.medium,
       state:'reported', basis:'sample', at:sample.measured_at},
     {kind:'mesh_cache', scope:'ha_mesh', family:'zigbee', state:'not_loaded', entry_states:[['setup_error',1]]});
-  const { root } = mount(t, () => ({ ...empty, receiver_paths:paths, radio_sources:[sample] }));
+  let at = empty.at;
+  const { root } = mount(t, () => ({ ...empty, at, receiver_paths:paths, radio_sources:[sample] }));
   await tick();
   root.querySelector('#sensor-readings [data-sensor="HA signal 1"]').click();
   const table = root.getElementById('paths-table');
@@ -1907,25 +1909,35 @@ test('receiver report refresh respects scroll position for sensor rows, Back, ra
     if (original) Object.defineProperty(proto, 'scrollIntoView', original);
     else delete proto.scrollIntoView;
   });
-  let offset, previous, before, after;
+  let offset, previous, before, after, priorClock;
+  const clock = root.getElementById('as-of');
   const rect = (top, height) => new dom.window.DOMRect(0, top + offset, 240, height);
   const bounds = dom.window.Element.prototype.getBoundingClientRect;
   t.mock.method(dom.window.Element.prototype, 'getBoundingClientRect', function () {
     if (this === table) return rect(99, 302);
     if (head.contains(this)) return rect(100, 30);
-    if (body.contains(this)) return rect(this === previous ? before : after, 20);
+    // A row can move when the panel above it changes without being replaced.
+    if (body.contains(this)) return rect(clock.textContent === priorClock ? before : after, 20);
     return bounds.call(this);
   });
-  async function refresh(selector, from, to, expectScroll, pageOffset = 0) {
+  async function refresh(selector, from, to, expectScroll, pageOffset = 0, replace = false) {
     offset = pageOffset;
     before = from;
     after = to;
     previous = body.querySelector(selector);
     previous.focus({ preventScroll:true });
+    priorClock = clock.textContent;
+    at++;
+    if (replace) {
+      paths.rows[0].signal_dbm--;
+      sample.metrics.rssi_dbm--;
+      paths.rows[2].entry_states = [['migration_error', 1]];
+    }
     scrolled.length = 0;
     await timers.advance(1);
     const restored = body.querySelector(selector);
     assert.ok(restored && root.activeElement === restored, selector);
+    assert.equal(restored !== previous, replace, selector);
     assert.equal(scrolled.length, Number(expectScroll), `${selector} from ${from} to ${to} at offset ${offset}`);
     if (expectScroll) assert.equal(scrolled[0], restored);
   }
@@ -1939,6 +1951,10 @@ test('receiver report refresh respects scroll position for sensor rows, Back, ra
   await refresh('.mesh-action', 410, 420, false);
   await refresh('.mesh-action', 180, 410, true);
   await refresh(row, 180, 200, false);
+  await refresh('.mesh-action', 180, 410, true, 0, true);
+  await refresh('button[data-radio-key]', 200, 410, true, 0, true);
+  await refresh('.sensor-back', 390, 105, true, 0, true);
+  await refresh(row, 105, 410, false, 0, true);
 });
 
 test('sensor measurement opens its named report and returns to the same action only while it exists', async t => {

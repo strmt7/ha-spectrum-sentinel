@@ -21,10 +21,12 @@ test('report search follows refreshed readings and never requests data while typ
   const rows = get('coverage-rows');
   const input = get('path-filter');
   const scanner = payload.receiver_paths.rows.find(row => row.source === 'BLE scanner 1');
+  const scannerIndex = payload.receiver_paths.rows.indexOf(scanner);
   const first = [], edits = [], refresh = [], heap = [];
   assert.equal(rows.childElementCount, 89);
   assert.equal(rows.querySelectorAll('.channel-signal').length, 4);
   assert.equal(rows.querySelectorAll('[data-review-scanner]').length, 16);
+  assert.equal(rows.children[scannerIndex].dataset.scannerAlias, scanner.source);
   assert.equal(requests.length, 1);
   input.focus();
   const check = (text, count) => {
@@ -57,9 +59,14 @@ test('report search follows refreshed readings and never requests data while typ
     type('scanner 1 remote < -80 dBm', i % 2, edits);
     assert.equal(requests.length, i + 1);
     scanner.selected_dbm = i % 2 ? -61 : -92;
+    const previous = [...rows.children];
     const start = performance.now();
     await timers.advance(1);
     refresh.push(performance.now() - start);
+    assert.equal(rows.childElementCount, previous.length);
+    assert.ok(!previous[scannerIndex].isConnected);
+    assert.ok(previous.every((row, index) => index === scannerIndex ||
+      (row.isConnected && rows.children[index] === row)), 'Replaced an unchanged report');
     check('scanner 1 remote < -80 dBm', 1 - i % 2);
     assert.equal(requests.length, i + 2);
     type('', 89, edits);
@@ -80,7 +87,8 @@ test('report search follows refreshed readings and never requests data while typ
     t.diagnostic(JSON.stringify({ retained_heap_bytes: heap, requests: requests.length }));
     return;
   }
-  t.diagnostic(JSON.stringify({ rows: rows.childElementCount, requests: requests.length,
+  t.diagnostic(JSON.stringify({ rows: rows.childElementCount, retained_per_poll: rows.childElementCount - 1,
+    requests: requests.length,
     first_text: distribution(first), edits: distribution(edits), refresh: distribution(refresh),
     peak_rss_kib: process.resourceUsage().maxRSS }));
 });

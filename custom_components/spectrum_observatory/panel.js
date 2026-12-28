@@ -348,6 +348,7 @@
     };
   }
 
+  const earlierSignalNote = when => when + ' · May be from a different device.';
   function scannerDetails(row, values, review = false) {
     const { list, field } = measurementList('scanner-details');
     if (!row.source) return list;
@@ -371,7 +372,7 @@
       const earlier = field('Earlier signal', values.earlierSignal);
       earlier.className = 'scanner-earlier';
       const when = values.earlierAge + (review ? ' at capture' : '');
-      earlier.append(' ', element('dd', when + ' · May be from a different device.'));
+      earlier.append(' ', element('dd', earlierSignalNote(when)));
     }
     return list;
   }
@@ -3953,8 +3954,8 @@
     return terms.every(term => term === 'db' ? /\bdb\b/.test(text) : text.includes(term));
   }
 
-  // Each snapshot builds new rows, even for the same source. Only index
-  // stable fields, and only when a text search actually reaches this row.
+  // Only index fields that stay fixed for the lifetime of the row.
+  // Ages, open details and navigation controls can change between polls.
   const reportTexts = new WeakMap();
   function reportText(row) {
     const cached = reportTexts.get(row);
@@ -4014,6 +4015,89 @@
     }
     return { matches, total, waitingForScanner, visible, guides, scanners,
       signals, gaps, hasRelative, hasSelected, hasMissing };
+  }
+
+  // Compare only with the row still mounted at this position. Never retain
+  // a detached row for later reuse, even if its alias comes back.
+  const reportKeys = new WeakMap();
+  function reportKey(row, context, model) {
+    const { options, kind, group, signalRevision, scannerRevision } = context;
+    const { match, change, splitTime, readings } = model;
+    const { check_age_s, ...fields } = row;
+    // Sensors expose exact timestamps and radios join samples by time.
+    // On other rows a new positive timestamp only changes the age label.
+    if (!sensorKind(row) && row.kind !== 'radio_metrics' && Number.isFinite(row.at) && row.at > 0) fields.at = 1;
+    let extra = null;
+    if (sensorKind(row)) {
+      if (signalRevision !== undefined && !observationRevision(signalRevision)) return;
+      extra = [signalRevision ?? null, change, splitTime];
+    } else if (row.kind === 'ble_scanner') {
+      if (scannerRevision !== undefined && !observationRevision(scannerRevision)) return;
+      // Scanner ages affect which measurements are eligible. Compare the
+      // resulting fields even though their running ages update separately.
+      delete fields.selected_age_s;
+      delete fields.earlier_signal_age_s;
+      extra = [scannerRevision ?? null, kind ?? null, group?.label ?? null, !!group?.partial,
+        readings?.withSignal ?? null, !!readings?.received, !!readings?.earlierSignal];
+    } else if (match) {
+      // The radio sample travels separately. Its age is already in the time cell.
+      extra = [match.key, match.channel, match.readings, match.windowLabel];
+    }
+    // The wire format is JSON. Bypass reuse for malformed values that
+    // stringify would silently drop, round to zero or turn into null.
+    let valid = true;
+    const key = JSON.stringify([fields, options.labels.get(row) ?? null, options.providers.has(row), extra],
+      (_, value) => {
+        if (value === undefined || (typeof value === 'number' && (!Number.isFinite(value) || Object.is(value, -0)))) valid = false;
+        return value;
+      });
+    return valid ? key : undefined;
+  }
+
+  function reportModel(row, { radio, comparisons, now, fmt, coverage }) {
+    const validSignal = currentSignal(row);
+    const gap = sensorGapDetail(row);
+    const invalidSignal = sensorKind(row) && row.state === 'reported' && !validSignal;
+    const basis = invalidSignal ? null : gap ? 'Last valid report' : pathTime.get(row.basis);
+    const checked = ['ble_scanner', 'mesh_cache'].includes(row.kind) && row.check_age_s !== undefined;
+    const when = checked ? age(0, row.check_age_s >= 0 ? row.check_age_s : null, basis ?? 'Checked')
+      : basis && Number.isFinite(row.at) ? age(row.at, now, basis) : '—';
+    const splitTime = !!(validSignal || gap) && when.startsWith(basis + ' ');
+    const change = validSignal && comparisonLabel(row, comparisons);
+    // A shared alias alone cannot identify a radio sample in this snapshot.
+    const match = row.kind === 'radio_metrics' && row.scope === 'relay' &&
+      row.state === 'reported' && row.basis === 'sample' && radio.find(report =>
+        report.id === row.source && report.medium === row.medium && report.measuredAt === row.at);
+    const readings = row.kind === 'ble_scanner' && ['reported', 'no_selected', 'partial'].includes(row.state)
+      ? scannerReadings(fmt, row, false, coverage) : undefined;
+    return { validSignal, gap, invalidSignal, basis, when, splitTime, change, match, readings };
+  }
+
+  function refreshReportTime(tr, { when, basis, splitTime, readings }, comparison) {
+    if (readings?.received) {
+      const received = tr.querySelector('.report-age dd');
+      if (received.textContent !== readings.received) received.textContent = readings.received;
+    }
+    if (readings?.earlierAge) {
+      const earlier = tr.querySelector('.scanner-earlier dd:last-child');
+      const note = earlierSignalNote(readings.earlierAge);
+      if (earlier.textContent !== note) earlier.textContent = note;
+    }
+    const time = tr.cells[3];
+    if (!splitTime) {
+      // The selected sensor can also have a Back button in this cell.
+      if (time.firstChild.data !== when) time.firstChild.data = when;
+      return;
+    }
+    const elapsed = time.querySelector('.signal-current-age, .signal-gap-age');
+    const value = when.slice(basis.length + 1);
+    if (elapsed.textContent !== value) {
+      elapsed.textContent = value;
+      time.querySelector('.signal-time-toggle')?.setAttribute('aria-label',
+        value + ', report times for ' + tr.dataset.currentSignal);
+    }
+    const prior = comparison && tr.querySelector('.signal-prior-age');
+    if (prior && prior.textContent !== comparison.age) prior.textContent = comparison.age;
   }
 
   function labelTableRow(row, headers) {
@@ -4960,7 +5044,7 @@
     }
   }
 
-  function orderWifiRows(list, items) {
+  function orderRows(list, items) {
     const keep = new Set(items);
     for (const child of [...list.children]) if (!keep.has(child)) child.remove();
     items.forEach((item, index) => {
@@ -9888,7 +9972,7 @@
           }
         }
       }
-      if (meshPage && !current) {
+      if (meshPage && (!current || current === focused)) {
         const same = Array.from(meshPage.querySelectorAll('.mesh-action'))
           .find(link => link.dataset.families === focused.dataset.families && !link.closest('[hidden]'));
         const fallback = meshPage.id === 'page-overview' ? 'go-sources'
@@ -11445,7 +11529,7 @@
         }
         buttons.push(button);
       }
-      orderWifiRows(list, buttons);
+      orderRows(list, buttons);
       const notes = [];
       if (unmatched) {
         // This count covers the host. An unconfirmed number cannot place
@@ -12473,7 +12557,7 @@
         if (key) next.set(key, row);
         return row;
       });
-      orderWifiRows(this.$('wifi-hardware-rows'), rows.map(row => row.item));
+      orderRows(this.$('wifi-hardware-rows'), rows.map(row => row.item));
       this.#wifiRows = next;
       const hasLimits = rows.some(row => row.hasLimits);
       this.$('wifi-count-missing').hidden = !rows.some(row => row.missingCount);
@@ -13339,6 +13423,181 @@
       if (resetScroll) table.scrollTop = 0;
     }
 
+    #createReport(row, { headers, options, comparisons, kind, group }, model) {
+      const { validSignal, gap, invalidSignal, basis, when, splitTime, change, match } = model;
+      const tr = element('tr', '');
+      tr.dataset.pathKind = row.kind;
+      const outage = meshOutage(row);
+      const controller = row.kind === 'mesh_cache' && row.family === 'zwave' ? controllerGroups(this.#fmt, row) : undefined;
+      if (gap) tr.dataset.signalGap = '';
+      if (gap?.action) tr.dataset.sensorAction = gap.action;
+      if (disabledSignal(row)) tr.dataset.sensorAction = 'entities';
+      if (gap && row.state === 'waiting' && row.waiting_reason === 'missing') tr.dataset.missingSensor = '';
+      if (selectedSensor(row) && (validSignal || gap)) tr.dataset.selectedSensor = '';
+      const label = outage ? outage.alias || null : sensorKind(row) && !signalAlias(row.source) ? null : row.source;
+      if (sensorKind(row) && label) tr.dataset.signalAlias = label;
+      const source = element('td', label ?? pathScope.get(row.scope));
+      if (match) source.replaceChildren(radioButton(match));
+      if (label && (row.scope === 'relay' || row.scope === 'ha_entity')) source.append(Object.assign(element('div', pathScope.get(row.scope)), { className: 'muted' }));
+      if (match) {
+        const levels = {};
+        for (const { key, value } of match.readings) {
+          if (key === 'rssi_dbm') levels.dbm = [value];
+          if (key === 'snr_db') levels.db = [value];
+        }
+        pathReadings.set(tr, levels);
+        const facts = element('div', '');
+        facts.className = 'radio-facts';
+        const values = [...match.channel, ...match.readings.map(reading => reading.text)];
+        if (match.windowLabel) values.push(match.windowLabel);
+        for (const text of values) {
+          facts.append(element('span', text), ' ');
+        }
+        source.append(facts);
+      } else if (!validSignal && !gap) {
+        const guide = element('div', pathGuide(this.#fmt, row, controller, options));
+        guide.className = 'muted path-guide';
+        if (row.kind === 'mesh_cache') this.#appendMeshAction(guide, row, row.state === 'disabled' && options.providers.has(row));
+        source.append(guide);
+      }
+      const evidence = element('td', row.kind === 'mesh_cache' ? meshNames.get(row.family) ?? 'Mesh diagnostics' : pathKind.get(row.kind));
+      let detail = wifiPaths.get(row.method);
+      if (row.kind === 'wifi_interface') {
+        detail = '';
+        const [up, down, unknown] = [row.counts?.up, row.counts?.down, row.counts?.unknown];
+        if (['reported', 'partial'].includes(row.state) && [up, down, unknown].every(n => Number.isSafeInteger(n) && n >= 0)) {
+          detail = `${this.#fmt.num(up)} up · ${this.#fmt.num(down)} down${unknown ? ` · ${this.#fmt.num(unknown)} unreadable` : ''}`;
+        }
+      }
+      if (validSignal) {
+        pathReadings.set(tr, { [isDbSensor(row) ? 'db' : 'dbm']: [sensorLevel(row)] });
+        evidence.replaceChildren(Object.assign(element('span', evidence.textContent), { className: 'signal-shared' }));
+        tr.dataset.currentSignal = row.source;
+        tr.setAttribute('aria-describedby', 'paths-note');
+        tr.dataset.reportAt = String(row.at);
+      }
+      if (sensorKind(row)) detail = validSignal ? sensorValue(this.#fmt, row, sensorLevel(row)) : '';
+      if (row.kind === 'ble_scanner') {
+        tr.className = 'scanner-row';
+        if (label) tr.dataset.scannerAlias = label;
+        if (scannerStopped(row)) tr.dataset.scannerStopped = '';
+        if (scannerActivity(row)) tr.dataset.scannerActivity = row.scan_state;
+        const mode = runningScanMode(row);
+        if (mode) tr.dataset.scanMode = mode;
+        detail = '';
+        if (model.readings) {
+          if (group && row.source && row.scope === 'ha') tr.dataset.scannerGroup = '';
+          if (scannerTx(row)) tr.dataset.scannerTx = '';
+          setScannerFilters(tr, row, kind);
+          const type = bleTypes.get(row.scanner_type);
+          if (row.scanner_type === 'remote') evidence.textContent = type;
+          else if (type) evidence.append(' · ' + type);
+          const readings = model.readings;
+          if (readings.signalGap) tr.dataset.scannerGap = '';
+          const details = scannerDetails(row, readings);
+          if (details.childElementCount) evidence.append(details);
+        }
+      }
+      if (row.kind === 'radio_metrics') detail = row.medium;
+      if (row.kind === 'mesh_cache') {
+        if (currentMesh(this.#fmt, row, controller)) tr.dataset.currentMesh = '';
+        if (meshSetup(this.#fmt, row)) tr.dataset.meshSetup = '';
+        if (meshLimit(row)) tr.dataset.meshLimit = '';
+        if (outage) tr.dataset.meshOutage = outage.key;
+        if (meshEntryGap(row)) tr.dataset.meshEntry = '';
+        if (row.family === 'zwave') {
+          evidence.classList.add('controller-report', 'mesh-evidence');
+          appendControllerReport(evidence, this.#fmt, row, controller);
+          const channels = controller.find(group => group.kind === 'background')?.slots;
+          if (row.scope === 'ha_mesh' && channels) pathReadings.set(tr, { channels });
+        } else if (['zigbee', 'matter_thread', 'matter_wifi', 'matter_ethernet'].includes(row.family)) {
+          const readings = meshMeasurements(this.#fmt, row);
+          if (row.scope === 'ha_mesh') {
+            const matter = readings.find(item => item.term === 'channel');
+            const zigbee = zigbeeNetworkChannel(row);
+            const channels = zigbee === undefined ? matter?.channels : [zigbee];
+            const signals = matter?.distribution?.signals;
+            const dbm = readings.some(item => item.term === 'signal') ? [...row.rssi_dbm] : undefined;
+            for (const match of signals?.values() ?? []) dbm.push(...match.range);
+            if (channels || dbm) pathReadings.set(tr, { dbm, channels, signals });
+          }
+          if (readings.length) {
+            const list = element('ul', '');
+            list.className = 'mesh-readings';
+            list.setAttribute('role', 'list');
+            appendMeshReadings(list, this.#fmt, readings);
+            evidence.classList.add('mesh-evidence');
+            evidence.append(list);
+          }
+          if (row.family === 'zigbee') {
+            detail = [...zigbeeRoleSummary(this.#fmt, row), ...zigbeeSettings(this.#fmt, row)].join(' · ');
+          }
+        } else detail = meshReadings(this.#fmt, row).join(' · ');
+      }
+      if (row.kind === 'rf_power' && row.state === 'reported' && Number.isFinite(row.start_hz) && Number.isFinite(row.end_hz)) {
+        detail = `${this.#fmt.mhz(row.start_hz)} – ${this.#fmt.mhz(row.end_hz)} · ${row.unit}`;
+      }
+      if (row.kind === 'rf_survey') {
+        detail = surveyName(row.method);
+        if (row.state === 'reported' && Number.isFinite(row.covered_hz)) detail += ` · ${this.#fmt.mhz(row.covered_hz)} measured`;
+      }
+      if (detail) evidence.append(Object.assign(element('div', detail), { className: 'muted' }));
+      if (change) {
+        const comparison = comparisons.get(row);
+        const previous = element('div', '');
+        previous.className = 'signal-comparison';
+        previous.append(element('span', change));
+        if (comparison) {
+          tr.dataset.previousAt = String(comparison.at);
+          const report = element('div', '');
+          const title = element('span', 'Previous');
+          title.append(Object.assign(element('span', ' report'), { className: 'signal-shared' }));
+          const detail = element('span', '');
+          const value = element('span', comparison.value);
+          value.className = 'signal-prior-value';
+          const elapsed = element('span', comparison.age);
+          elapsed.className = 'signal-prior-age';
+          detail.append(value, ' · ', elapsed);
+          report.append(title, ' ', detail);
+          previous.append(report);
+        }
+        evidence.append(previous);
+      }
+      const status = element('td', invalidSignal ? 'Reading unavailable' : disabledSignal(row) ? 'Disabled sensor found'
+        : gap?.status ?? pathState.get(row.state) ?? 'Unknown');
+      if (gap) status.append(Object.assign(element('div', gap.guide), { className: 'muted path-guide' }));
+      if (group && !group.partial && row.kind === 'ble_scanner' && row.scope === 'ha' && row.source === null) {
+        status.textContent = group.label;
+      }
+      if (row.kind === 'mesh_cache') {
+        if (partialMesh(row) && ['reported', 'loaded'].includes(row.state)) status.textContent = 'Partial coverage';
+        if (outage) status.textContent = outage.reason;
+        if (meshLimit(row)) status.append(element('div', meshLimit(row)));
+        if (partialMesh(row)) status.append(element('div', entryProgress(this.#fmt, row)));
+        for (const pair of entryStates(row)) {
+          const line = element('div', entryLabel(this.#fmt, pair));
+          if (entryErrors.has(pair[0])) {
+            tr.dataset.meshFailed = '';
+            line.className = 'entry-error';
+          }
+          status.append(line);
+        }
+      }
+      const time = element('td', when);
+      if (gap && row.state === 'waiting') time.dataset.noReport = '';
+      if (splitTime) {
+        const prefix = element('span', basis + ' ');
+        prefix.className = 'signal-received';
+        const elapsed = element('span', when.slice(basis.length + 1));
+        elapsed.className = gap ? 'signal-gap-age' : 'signal-current-age';
+        time.replaceChildren(prefix, elapsed);
+      }
+      tr.append(source, evidence, status, time);
+      if (validSignal) this.#enableSignalTimes(tr);
+      labelTableRow(tr, headers);
+      return tr;
+    }
+
     #receiverPaths({ paths, options, radio, comparisons, scanners }, now, online, reportVisible) {
       const { group, review, emptyRoster } = online ? scanners : {};
       const kind = review && this.#fmt.stamp(now, this.#fmt.dated, '') ? review : undefined;
@@ -13372,199 +13631,38 @@
       empty.hidden = searchable;
       this.#text('paths-empty', searchable ? '' : emptyText);
       const headers = table.querySelectorAll('th');
-      // Preserve the actual links, including disabled settings in the
-      // offline exercises, across a full rebuild of the report rows.
-      for (const link of table.querySelectorAll('.sensor-action')) this.$('sensor-actions').append(link);
+      const body = this.$('coverage-rows');
+      const context = { headers, options, radio, comparisons, now, kind, group, coverage, fmt: this.#fmt,
+        signalRevision: this.#data.receiver_paths?.signal_revision,
+        scannerRevision: this.#data.ble.scanner_revision };
       let hasChannels = false, hasChannelSignals = false;
-      this.$('coverage-rows').replaceChildren(...rows.map(row => {
-        const tr = element('tr', '');
-        tr.dataset.pathKind = row.kind;
-        const outage = meshOutage(row);
-        const controller = row.kind === 'mesh_cache' && row.family === 'zwave' ? controllerGroups(this.#fmt, row) : undefined;
-        const validSignal = currentSignal(row);
-        const gap = sensorGapDetail(row);
-        if (gap) tr.dataset.signalGap = '';
-        if (gap?.action) tr.dataset.sensorAction = gap.action;
-        if (disabledSignal(row)) tr.dataset.sensorAction = 'entities';
-        if (gap && row.state === 'waiting' && row.waiting_reason === 'missing') tr.dataset.missingSensor = '';
-        if (selectedSensor(row) && (validSignal || gap)) tr.dataset.selectedSensor = '';
-        const label = outage ? outage.alias || null : sensorKind(row) && !signalAlias(row.source) ? null : row.source;
-        if (sensorKind(row) && label) tr.dataset.signalAlias = label;
-        const source = element('td', label ?? pathScope.get(row.scope));
-        // A shared alias alone cannot identify a radio sample in this snapshot.
-        const match = row.kind === 'radio_metrics' && row.scope === 'relay' &&
-          row.state === 'reported' && row.basis === 'sample' && radio.find(report =>
-            report.id === row.source && report.medium === row.medium && report.measuredAt === row.at);
-        if (match) source.replaceChildren(radioButton(match));
-        if (label && (row.scope === 'relay' || row.scope === 'ha_entity')) source.append(Object.assign(element('div', pathScope.get(row.scope)), { className: 'muted' }));
-        if (match) {
-          const levels = {};
-          for (const { key, value } of match.readings) {
-            if (key === 'rssi_dbm') levels.dbm = [value];
-            if (key === 'snr_db') levels.db = [value];
-          }
-          pathReadings.set(tr, levels);
-          const facts = element('div', '');
-          facts.className = 'radio-facts';
-          const values = [...match.channel, ...match.readings.map(reading => reading.text)];
-          if (match.windowLabel) values.push(match.windowLabel);
-          for (const text of values) {
-            facts.append(element('span', text), ' ');
-          }
-          source.append(facts);
-        } else if (!validSignal && !gap) {
-          const guide = element('div', pathGuide(this.#fmt, row, controller, options));
-          guide.className = 'muted path-guide';
-          if (row.kind === 'mesh_cache') this.#appendMeshAction(guide, row, row.state === 'disabled' && options.providers.has(row));
-          source.append(guide);
+      const next = rows.map((row, index) => {
+        const model = reportModel(row, context);
+        const signature = reportKey(row, context, model);
+        const previous = body.children[index];
+        const cached = reportKeys.get(previous);
+        let tr;
+        if (signature && cached?.signature === signature && cached.format === this.#fmt.short) {
+          tr = previous;
+          refreshReportTime(tr, model, comparisons.get(row));
+        } else {
+          tr = this.#createReport(row, context, model);
+          if (signature) reportKeys.set(tr, { signature, format: this.#fmt.short });
         }
-        const evidence = element('td', row.kind === 'mesh_cache' ? meshNames.get(row.family) ?? 'Mesh diagnostics' : pathKind.get(row.kind));
-        let detail = wifiPaths.get(row.method);
-        if (row.kind === 'wifi_interface') {
-          detail = '';
-          const [up, down, unknown] = [row.counts?.up, row.counts?.down, row.counts?.unknown];
-          if (['reported', 'partial'].includes(row.state) && [up, down, unknown].every(n => Number.isSafeInteger(n) && n >= 0)) {
-            detail = `${this.#fmt.num(up)} up · ${this.#fmt.num(down)} down${unknown ? ` · ${this.#fmt.num(unknown)} unreadable` : ''}`;
-          }
+        if (row.kind === 'ble_scanner' && row.scope === 'ha' && row.source) {
+          types?.set(row.source, scannerTypes.get(row.scanner_type));
         }
-        if (validSignal) {
-          pathReadings.set(tr, { [isDbSensor(row) ? 'db' : 'dbm']: [sensorLevel(row)] });
-          evidence.replaceChildren(Object.assign(element('span', evidence.textContent), { className: 'signal-shared' }));
-          tr.dataset.currentSignal = row.source;
-          tr.setAttribute('aria-describedby', 'paths-note');
-          tr.dataset.reportAt = String(row.at);
-        }
-        if (sensorKind(row)) detail = validSignal ? sensorValue(this.#fmt, row, sensorLevel(row)) : '';
-        if (row.kind === 'ble_scanner') {
-          tr.className = 'scanner-row';
-          if (row.scope === 'ha' && row.source) types?.set(row.source, scannerTypes.get(row.scanner_type));
-          if (label) tr.dataset.scannerAlias = label;
-          if (scannerStopped(row)) tr.dataset.scannerStopped = '';
-          if (scannerActivity(row)) tr.dataset.scannerActivity = row.scan_state;
-          const mode = runningScanMode(row);
-          if (mode) tr.dataset.scanMode = mode;
-          detail = '';
-          if (['reported', 'no_selected', 'partial'].includes(row.state)) {
-            if (group && row.source && row.scope === 'ha') tr.dataset.scannerGroup = '';
-            if (scannerTx(row)) tr.dataset.scannerTx = '';
-            setScannerFilters(tr, row, kind);
-            const type = bleTypes.get(row.scanner_type);
-            if (row.scanner_type === 'remote') evidence.textContent = type;
-            else if (type) evidence.append(' · ' + type);
-            const readings = scannerReadings(this.#fmt, row, false, coverage);
-            if (readings.signalGap) tr.dataset.scannerGap = '';
-            const details = scannerDetails(row, readings);
-            if (details.childElementCount) evidence.append(details);
-          }
-        }
-        if (row.kind === 'radio_metrics') detail = row.medium;
-        if (row.kind === 'mesh_cache') {
-          if (currentMesh(this.#fmt, row, controller)) tr.dataset.currentMesh = '';
-          if (meshSetup(this.#fmt, row)) tr.dataset.meshSetup = '';
-          if (meshLimit(row)) tr.dataset.meshLimit = '';
-          if (outage) tr.dataset.meshOutage = outage.key;
-          if (meshEntryGap(row)) tr.dataset.meshEntry = '';
-          if (row.family === 'zwave') {
-            evidence.classList.add('controller-report', 'mesh-evidence');
-            appendControllerReport(evidence, this.#fmt, row, controller);
-            const channels = controller.find(group => group.kind === 'background')?.slots;
-            if (row.scope === 'ha_mesh' && channels) pathReadings.set(tr, { channels });
-          } else if (['zigbee', 'matter_thread', 'matter_wifi', 'matter_ethernet'].includes(row.family)) {
-            const readings = meshMeasurements(this.#fmt, row);
-            if (row.scope === 'ha_mesh') {
-              const matter = readings.find(item => item.term === 'channel');
-              const zigbee = zigbeeNetworkChannel(row);
-              const channels = zigbee === undefined ? matter?.channels : [zigbee];
-              const signals = matter?.distribution?.signals;
-              const dbm = readings.some(item => item.term === 'signal') ? [...row.rssi_dbm] : undefined;
-              for (const match of signals?.values() ?? []) dbm.push(...match.range);
-              if (channels || dbm) pathReadings.set(tr, { dbm, channels, signals });
-            }
-            if (readings.length) {
-              const list = element('ul', '');
-              list.className = 'mesh-readings';
-              list.setAttribute('role', 'list');
-              appendMeshReadings(list, this.#fmt, readings);
-              evidence.classList.add('mesh-evidence');
-              evidence.append(list);
-            }
-            if (row.family === 'zigbee') {
-              detail = [...zigbeeRoleSummary(this.#fmt, row), ...zigbeeSettings(this.#fmt, row)].join(' · ');
-            }
-          } else detail = meshReadings(this.#fmt, row).join(' · ');
-          const measurements = pathReadings.get(tr);
-          if (measurements?.channels) hasChannels = true;
-          if (measurements?.signals?.size) hasChannelSignals = true;
-        }
-        if (row.kind === 'rf_power' && row.state === 'reported' && Number.isFinite(row.start_hz) && Number.isFinite(row.end_hz)) {
-          detail = `${this.#fmt.mhz(row.start_hz)} – ${this.#fmt.mhz(row.end_hz)} · ${row.unit}`;
-        }
-        if (row.kind === 'rf_survey') {
-          detail = surveyName(row.method);
-          if (row.state === 'reported' && Number.isFinite(row.covered_hz)) detail += ` · ${this.#fmt.mhz(row.covered_hz)} measured`;
-        }
-        if (detail) evidence.append(Object.assign(element('div', detail), { className: 'muted' }));
-        const change = validSignal && comparisonLabel(row, comparisons);
-        if (change) {
-          const comparison = comparisons.get(row);
-          const previous = element('div', '');
-          previous.className = 'signal-comparison';
-          previous.append(element('span', change));
-          if (comparison) {
-            tr.dataset.previousAt = String(comparison.at);
-            const report = element('div', '');
-            const title = element('span', 'Previous');
-            title.append(Object.assign(element('span', ' report'), { className: 'signal-shared' }));
-            const detail = element('span', '');
-            const value = element('span', comparison.value);
-            value.className = 'signal-prior-value';
-            const elapsed = element('span', comparison.age);
-            elapsed.className = 'signal-prior-age';
-            detail.append(value, ' · ', elapsed);
-            report.append(title, ' ', detail);
-            previous.append(report);
-          }
-          evidence.append(previous);
-        }
-        const invalidSignal = sensorKind(row) && row.state === 'reported' && !validSignal;
-        const basis = invalidSignal ? null : gap ? 'Last valid report' : pathTime.get(row.basis);
-        const checked = ['ble_scanner', 'mesh_cache'].includes(row.kind) && row.check_age_s !== undefined;
-        const when = checked ? age(0, row.check_age_s >= 0 ? row.check_age_s : null, basis ?? 'Checked')
-          : basis && Number.isFinite(row.at) ? age(row.at, now, basis) : '—';
-        const status = element('td', invalidSignal ? 'Reading unavailable' : disabledSignal(row) ? 'Disabled sensor found'
-          : gap?.status ?? pathState.get(row.state) ?? 'Unknown');
-        if (gap) status.append(Object.assign(element('div', gap.guide), { className: 'muted path-guide' }));
-        if (group && !group.partial && row.kind === 'ble_scanner' && row.scope === 'ha' && row.source === null) {
-          status.textContent = group.label;
-        }
-        if (row.kind === 'mesh_cache') {
-          if (partialMesh(row) && ['reported', 'loaded'].includes(row.state)) status.textContent = 'Partial coverage';
-          if (outage) status.textContent = outage.reason;
-          if (meshLimit(row)) status.append(element('div', meshLimit(row)));
-          if (partialMesh(row)) status.append(element('div', entryProgress(this.#fmt, row)));
-          for (const pair of entryStates(row)) {
-            const line = element('div', entryLabel(this.#fmt, pair));
-            if (entryErrors.has(pair[0])) {
-              tr.dataset.meshFailed = '';
-              line.className = 'entry-error';
-            }
-            status.append(line);
-          }
-        }
-        const time = element('td', when);
-        if (gap && row.state === 'waiting') time.dataset.noReport = '';
-        if ((validSignal || gap) && when.startsWith(basis + ' ')) {
-          const prefix = element('span', basis + ' ');
-          prefix.className = 'signal-received';
-          const elapsed = element('span', when.slice(basis.length + 1));
-          elapsed.className = gap ? 'signal-gap-age' : 'signal-current-age';
-          time.replaceChildren(prefix, elapsed);
-        }
-        tr.append(source, evidence, status, time);
-        if (validSignal) this.#enableSignalTimes(tr);
-        labelTableRow(tr, headers);
+        const measurements = pathReadings.get(tr);
+        if (measurements?.channels) hasChannels = true;
+        if (measurements?.signals?.size) hasChannelSignals = true;
         return tr;
-      }));
+      });
+      // Preserve the real HA settings links before retiring their parent rows.
+      for (const link of table.querySelectorAll('.sensor-action')) {
+        const parent = link.closest('tr');
+        if (parent !== next[parent.sectionRowIndex]) this.$('sensor-actions').append(link);
+      }
+      orderRows(body, next);
       this.$('ble-signal-gap-link').hidden = this.$('ble-signal-coverage').hidden || !table.querySelector('[data-scanner-gap]');
       const channelTip = this.$('path-channel-tip');
       channelTip.hidden = !hasChannels;
@@ -13591,11 +13689,12 @@
       // Rebuild open details only from the latest visible reports. Aliases never supply readings.
       for (const previous of expanded) {
         const row = this.#signalRow(previous.dataset.currentSignal);
-        if (row && !row.hidden && row.querySelector('.signal-time-toggle')) this.#showSignalTimes(row, true);
+        if (row && row !== previous && !row.hidden && row.querySelector('.signal-time-toggle')) this.#showSignalTimes(row, true);
       }
       if (selected) {
         const same = this.#signalRow(selected.dataset.signalAlias, selected.hasAttribute('data-signal-gap'));
-        const back = same && !same.hidden ? this.#markSignalRow(same) : null;
+        const back = !same || same.hidden ? null
+          : same === selected ? same.querySelector('.sensor-back') : this.#markSignalRow(same);
         if (!back) this.#signalOrigin = undefined;
         if (restoreSignal) {
           restoreReportFocus(back && active === selected ? same : back, fallback, table, reportVisible);

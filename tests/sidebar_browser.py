@@ -2179,10 +2179,21 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   await frame();
   const table = get('paths-table'), notice = get('mesh-change');
   const selected = () => table.querySelector('[data-mesh-outage][aria-current]');
+  const held = selected();
   get('refresh').click();
   await frame();
-  if (!notice.hidden || root.activeElement !== table || !selected() || !original.isConnected)
+  if (!notice.hidden || root.activeElement !== table || !held || selected() !== held || !original.isConnected)
     return 'Ordinary refresh lost the warning';
+  const link = held.querySelector('.mesh-action');
+  let lostFocus = false;
+  link.focus();
+  link.addEventListener('blur', () => { lostFocus = true; }, {once: true});
+  scenario.checkAge = 8;
+  get('refresh').click();
+  await frame();
+  await frame();
+  if (lostFocus || root.activeElement !== link || selected() !== held || !held.cells[3].textContent.includes('8 s ago'))
+    return 'Refreshing the age interrupted the focused Matter link';
   scenario.revision = '2222222222222222';
   get('refresh').click();
   await frame();
@@ -2195,7 +2206,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   const first = reports.find(row => row.getBoundingClientRect().bottom > top + 1).getBoundingClientRect();
   if (first.top < top - 1 || name.top < top - 1 || name.bottom > Math.min(innerHeight, viewport.bottom) + 1)
     return {first, name, top, viewport, scroll:table.scrollTop};
-  if (selected() || original.isConnected || !sibling.isConnected ||
+  if (selected() || held.isConnected || original.isConnected || !sibling.isConnected ||
       root.activeElement !== notice || notice.hidden || !notice.innerText.includes('Matter server 2') ||
       box.top < document.querySelector('.fixture').getBoundingClientRect().bottom + 5 ||
       box.bottom > Math.min(innerHeight, table.getBoundingClientRect().top) - 5 ||
@@ -3120,10 +3131,14 @@ def check_sensor_reload(post, width, capture=None):
                 back().scrollIntoView({block:'center', behavior:'instant'});
                 const previous = table.scrollTop;
                 if (innerWidth === 320 && previous < 30) return 'Expected a scrolled report';
+                const focusedBack = back(), times = root.querySelector('.sensor-at');
+                let lostFocus = false;
+                focusedBack.addEventListener('blur', () => { lostFocus = true; }, {once: true});
                 get('refresh').click();
                 await frame();
                 const notice = get('signal-change');
-                if (!notice.hidden || root.activeElement !== back() || !root.querySelector('.sensor-at') ||
+                if (!notice.hidden || root.activeElement !== focusedBack || lostFocus ||
+                    !times || times !== root.querySelector('.sensor-at') ||
                     Math.abs(table.scrollTop - previous) > 1)
                   return 'Ordinary refresh closed the report';
                 scenario.revision = '2222222222222222';
@@ -3143,7 +3158,7 @@ def check_sensor_reload(post, width, capture=None):
                 if (innerWidth === 320 && (relative.getBoundingClientRect().bottom > viewport.bottom + 1 ||
                     first.cells[1].getBoundingClientRect().top < name.bottom - 1))
                   return 'The first three sensor summaries should fit without overlap';
-                if (notice.hidden || root.activeElement !== notice || button.isConnected ||
+                if (notice.hidden || root.activeElement !== notice || button.isConnected || focusedBack.isConnected ||
                     back() || root.querySelector('.sensor-at, [data-signal-alias][aria-current]') ||
                     box.top < document.querySelector('.fixture').getBoundingClientRect().bottom + 5 ||
                     box.bottom > innerHeight - 5 || box.left < 5 || box.right > innerWidth - 5 ||

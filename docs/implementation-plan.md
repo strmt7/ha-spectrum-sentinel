@@ -175,9 +175,18 @@ once and drops the index with the row. Across four paired local runs
 median edit time fell from 5.52 to 3.51 ms. Refresh timings overlapped.
 Two runs used more peak memory. Retained heap was similar.
 
-Next, review the cost of replacing rows when only the report time changes.
-Check keyboard selection, expanded details, changed permissions, locale
-and stale readings before deciding whether any rows can safely be reused.
+**Report refresh after [5fbff60](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52350546951).**
+The first hosted 89-row run took 95 ms per refresh on AMD64 and 152 ms
+on ARM64 at the median in jsdom. Changing one scanner used to replace
+the whole table. The [workload](verification.md#receiver-report-refresh)
+now checks that the other 88 rows stay connected. The [refresh tests](../tests/panel/report-refresh.mjs)
+compare updated and freshly rendered reports, including stale data and
+changes of ownership. A retained mesh link could move offscreen during
+a poll. Check its position when it had visible focus before the poll.
+
+Next, review the path from the Overview sensor list into a report and
+back when another sensor starts or stops reporting. Check whether the
+overview rebuilds unchanged controls, and measure that cost separately.
 Keep the observed UX-1 study separate from browser fixtures.
 
 **Decision after review.** Keep REL-2 on hold until the review and
