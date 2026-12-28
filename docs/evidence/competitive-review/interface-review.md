@@ -4,6 +4,46 @@ A person opening Overview should be able to answer three questions.
 What can I see now? Which adapter supplied that value? Am I looking at a
 past sample? The tests for these tasks use synthetic data.
 
+## Setup and navigation
+
+In an isolated Home Assistant Core 2026.12.2 installation, 990 integrations
+had English setup text across 2,436 steps. Count each key under
+`config.step` in the packaged `components/*/translations/en.json` once.
+Of those integrations, 881 included a `user` step. A separate exercise
+opened initial forms or menus for 21 built-in integrations via Core's
+config flow API with networking disabled. For example, Group first asks
+for a type. Its binary sensor form then asks for the name and members.
+Filter puts the entity and filter on one form. That distinction matters
+here. A user can choose existing data sources in one step and leave
+sender credentials inside a collapsed section.
+
+The comparison also covered these installed files in a disposable workspace.
+Third-party code was inspected without activating integrations or pairing
+devices. The counts above exclude these packages.
+
+* **Integration forms and panels.** Bermuda 0.8.7, BLE Monitor 14.13.0,
+  Adaptive Lighting 1.35.1, Browser Mod 3.6.0, Pyscript 3.0.1, Places 3.1.1,
+  LocalTuya 5.2.5, HACS 2.0.5, [HA-SDR 0.3.0](https://github.com/8408323/ha-sdr/tree/v0.3.0)
+  and [hasdr 0.3.2](https://github.com/gigabytegrove/hasdr/tree/0.3.2).
+  HA-SDR names the operation in **Start sweep**. Our sample only reveals
+  a simulated chart, so the button says **Show sample**.
+* **Editor and device menus.** Installed [Node-RED editor](https://nodered.org/docs/user-guide/editor/sidebar/)
+  5.0.12 and [Zigbee2MQTT frontend](https://www.zigbee2mqtt.io/guide/configuration/all-settings.html)
+  0.9.21. Also inspected unpacked WindFront 2.15.6, Node-RED Dashboard 3.6.6,
+  FlowFuse Dashboard 1.41.0 and Z-Wave JS UI 11.28.1. Short destinations
+  such as Devices and Groups leave space for the task below the tab.
+  **Spectrum** and **Sources** keep the subject visible on narrow screens.
+
+Home Assistant's [UI text](https://contributors.home-assistant.io/design/ui-text/),
+[buttons](https://contributors.home-assistant.io/design/components/button/)
+and [empty states](https://contributors.home-assistant.io/design/patterns/empty-states/)
+guidance informed the change to Events. Keep one reason and a way forward.
+When reports are off, **View sources** works with existing devices.
+**Receiver settings** opens the integration page for administrators.
+When reports resume, keyboard focus moves from the disappearing link to
+**Open spectrum** or to the event list if readings arrived with an event.
+These checks do not establish how easily a new user will find the right action.
+
 ## Decisions
 
 * **Start with the reading.** On Overview, Wi-Fi busy time and noise link
@@ -18,7 +58,7 @@ past sample? The tests for these tasks use synthetic data.
   [disclosure](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/).
   Only a request for the full report changes workspaces. This lets a
   user check the channel with the most results while keeping another
-  adapter selected in Radio sources.
+  adapter selected in Sources.
 * **Keep time next to the values.** Nearby activity labels the latest or
   selected sample and shows both counts above the plot. A gap in one line
   leaves the other count intact. Select **Show latest** to resume following

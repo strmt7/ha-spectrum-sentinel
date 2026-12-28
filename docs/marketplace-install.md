@@ -21,7 +21,7 @@ Follow the setup prompt for **Spectrum Observatory**, or add it under **Settings
 → Devices & services** if you closed the prompt. Follow any restart notice
 shown by Marketplace; installing a new integration and updating an already
 loaded one are different.[1] Open **Spectrum Observatory** in the sidebar.
-**Overview** charts existing Wi-Fi and Bluetooth reports; **Radio sources**
+**Overview** charts existing Wi-Fi and Bluetooth reports; **Sources**
 shows access points by channel and any driver inventory. New Linux installs
 default to passive local Wi-Fi; an update preserves your saved choices.
 

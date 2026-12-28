@@ -1,6 +1,6 @@
 # Receiver reports
 
-As an administrator, open **Radio sources → Receiver reports** to see
+As an administrator, open **Sources → Receiver reports** to see
 what each source last reported. A receiver can appear more than once.
 For example, one Wi-Fi adapter can report both connection statistics and
 a channel survey. The Bluetooth summary combines saved reports from Home

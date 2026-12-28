@@ -226,7 +226,7 @@
     ['ble_scanner', 'The selected report can be older than the scanner check.'],
     ['mesh_cache', 'Home Assistant checked for updates. Device readings can be older.'],
     ['radio_metrics', 'No matching readings are available for this report.'],
-    ['rf_power', 'Look for gaps in the measured band on Live spectrum.'],
+    ['rf_power', 'Open Spectrum to check for gaps in the measured band.'],
     ['rf_survey', 'Open Surveys to see gaps in the recording or sweep.'],
   ]);
   function pathGuide(fmt, row, controller) {
@@ -1135,8 +1135,10 @@
       button:enabled:hover, select:enabled:hover, .action:hover { background-color: var(--wash); cursor: pointer; }
       button:disabled, select:disabled { cursor: default; opacity: .7; }
       #refresh:disabled { cursor: wait; }
-      #rf-sources, #receiver-other, #sweep-other, #go-spectrum[data-live='true'] { color: var(--panel); background: var(--wave); border-color: var(--wave); }
-      #rf-sources:hover, #receiver-other:hover, #sweep-other:hover, #go-spectrum[data-live='true']:hover { background: color-mix(in srgb, var(--wave) 88%, var(--ink)); }
+      #rf-sources, #receiver-other, #sweep-other, #events-next, #go-spectrum[data-live='true'] { color: var(--panel); background: var(--wave); border-color: var(--wave); }
+      #rf-sources:hover, #receiver-other:hover, #sweep-other:hover, #events-next:hover, #go-spectrum[data-live='true']:hover { background: color-mix(in srgb, var(--wave) 88%, var(--ink)); }
+      #go-spectrum[data-live='false'], #events-settings { color: var(--wave); background: transparent; }
+      #go-spectrum[data-live='false']:hover, #events-settings:hover { background: var(--wash); }
       main { padding-bottom: 44px; min-width: 0; }
       .nav-icon { inline-size: 20px; block-size: 20px; margin-inline-end: 9px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
       .app-actions :is(.action, button) { color: var(--ink); background: transparent; border-color: transparent; padding-inline: 10px; }
@@ -1161,7 +1163,7 @@
         align-items: center; padding: 10px 12px; text-align: start; border: 0; background: transparent;
       }
       #view-list svg { grid-row: span 2; margin: 0; }
-      #view-list small { grid-column: 2; color: var(--muted); font-size: var(--note); font-weight: 400; line-height: 1.4; }
+      #view-list small { grid-column: 2; color: var(--muted); font-size: var(--caption); font-weight: 400; line-height: 1.4; }
       #view-list button:is(:hover, [aria-current]) { background: var(--wash); }
       #view-list button[aria-current] { color: var(--wave); }
       #view-list button[aria-current]::after {
@@ -2529,6 +2531,7 @@
       }
       .evidence-tools a:hover { background: color-mix(in srgb, var(--wave) 85%, var(--ink)); }
       #rises-empty { margin: 8px 0 16px; max-width: 56ch; overflow-wrap: anywhere; }
+      .event-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
       #rises-table td { overflow-wrap: anywhere; }
       #review-close { margin-top: 12px; }
       #context-review .chart-module { margin: 0; }
@@ -2787,9 +2790,9 @@
       <div id="view-scroll">
       <div id="workspaces" hidden class="workspaces" role="tablist" aria-label="Spectrum Observatory views">
         <button type="button" role="tab" id="tab-overview" aria-controls="page-overview" aria-selected="true" data-page="overview"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 11 12 3l10 8M5 10v11h5v-6h4v6h5V10"/></svg>Overview</button>
-        <button type="button" role="tab" id="tab-spectrum" aria-controls="page-spectrum" aria-selected="false" tabindex="-1" data-page="spectrum"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M1 12h6l3-9 4 18 3-9h6"/></svg>Live spectrum</button>
+        <button type="button" role="tab" id="tab-spectrum" aria-controls="page-spectrum" aria-selected="false" tabindex="-1" data-page="spectrum"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M1 12h6l3-9 4 18 3-9h6"/></svg>Spectrum</button>
         <button type="button" role="tab" id="tab-surveys" aria-controls="page-surveys" aria-selected="false" tabindex="-1" data-page="surveys"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>Surveys</button>
-        <button type="button" role="tab" id="tab-sources" aria-controls="page-sources" aria-selected="false" tabindex="-1" data-page="sources"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 21l4-13 4 13M9 18h6M8 5a5 5 0 0 0 0 6m8-6a5 5 0 0 1 0 6M5 2a9 9 0 0 0 0 12M19 2a9 9 0 0 1 0 12"/></svg>Radio sources</button>
+        <button type="button" role="tab" id="tab-sources" aria-controls="page-sources" aria-selected="false" tabindex="-1" data-page="sources"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 21l4-13 4 13M9 18h6M8 5a5 5 0 0 0 0 6m8-6a5 5 0 0 1 0 6M5 2a9 9 0 0 0 0 12M19 2a9 9 0 0 1 0 12"/></svg>Sources</button>
         <button type="button" role="tab" id="tab-events" aria-controls="page-events" aria-selected="false" tabindex="-1" data-page="events"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16v16H4zM4 10h16M8 3v4m8-4v4M8 15h3"/></svg>Events</button>
       </div>
       </div>
@@ -2813,7 +2816,7 @@
       <div id="readings">
       <div id="page-overview" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
         <div class="intro">
-          <h1>Radio overview</h1>
+          <h1>Overview</h1>
           <button id="go-sources" class="secondary" type="button" data-target="coverage-title">View data sources</button>
         </div>
         <div class="overview-layout">
@@ -2959,29 +2962,29 @@
         </div>
         <section class="sheet next-step" aria-labelledby="next-step-title">
           <svg viewBox="0 0 28 28" aria-hidden="true" focusable="false"><path d="M4 22h20M6 19v-5m4 5V9m4 10V4m4 15V7m4 12v-7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-          <div><h2 id="next-step-title">Want to see the spectrum?</h2><p id="next-step-detail" class="muted">Live power needs a compatible receiver.</p></div>
-          <button id="go-spectrum" type="button">Explore live spectrum</button>
+          <div><h2 id="next-step-title">Spectrum receiver</h2><p id="next-step-detail" class="muted">Live power needs a compatible receiver.</p></div>
+          <button id="go-spectrum" type="button">Open spectrum</button>
           <ul id="power-coverage" aria-label="Inspect receiver coverage" hidden></ul>
         </section>
       </div>
       <div id="page-spectrum" role="tabpanel" aria-labelledby="tab-spectrum" tabindex="0" hidden>
       <section class="sheet" aria-labelledby="rf-title">
         <div class="section-top">
-          <div><h1 id="rf-title">Live spectrum</h1><p id="trace-guide" class="muted" hidden>Each point shows average power in one frequency bin. Select a point for details.</p></div>
+          <div><h1 id="rf-title">Spectrum</h1><p id="trace-guide" class="muted" hidden>Select a frequency to see the average power in that bin.</p></div>
           <label class="control" id="receiver-control" hidden>Receiver<select id="receiver"></select></label>
         </div>
         <div id="rf-welcome" class="empty receiver-empty">
           <h2 id="rf-empty-title">Live spectrum needs a receiver</h2>
           <p id="rf-empty" role="status" class="muted">Waiting for a receiver report.</p>
           <div class="inline-actions">
-            <button id="receiver-auto" type="button" hidden>Use auto mode</button>
-            <button id="rf-sources" type="button" hidden>Browse radio sources</button>
-            <button id="example-toggle" type="button" aria-controls="example-spectrum" aria-expanded="false" hidden>Try a sample</button>
+            <button id="receiver-auto" type="button" hidden>Select automatically</button>
+            <button id="rf-sources" type="button" hidden>View sources</button>
+            <button id="example-toggle" type="button" aria-controls="example-spectrum" aria-expanded="false" hidden>Show sample</button>
           </div>
           <figure id="example-spectrum" class="chart-module" hidden>
             <figcaption id="example-note">
               <strong>Sample spectrum</strong>
-              <span>These simulated readings are not from your radios. They won’t be saved or trigger alerts.</span>
+              <span>Simulated readings are not from your radios. They won’t be saved or trigger alerts.</span>
             </figcaption>
             <svg id="example-trace" class="plot" role="img" aria-label="Simulated power by frequency compared with an example baseline"></svg>
             <div class="sample-key">
@@ -3004,10 +3007,10 @@
             <button type="button" id="example-peak">Back to peak</button>
           </figure>
           <details id="rf-setup" hidden>
-            <summary>How to get live power readings</summary>
-            <p class="muted">A sender runs on a computer connected to a spectrum receiver. It sends power readings to Home Assistant.</p>
-            <p class="muted">In <strong>External receivers</strong>, allow reports and set an access key. Use the same key on the sender. Home Assistant won’t install or start it.</p>
-            <a href="/config/integrations/integration/spectrum_observatory">Open Spectrum Observatory settings</a>
+            <summary>Connect a spectrum receiver</summary>
+            <p class="muted">Run a sender on the computer connected to your receiver. It sends power readings to Home Assistant.</p>
+            <p class="muted">In <strong>External receivers</strong>, turn on reports and enter the same access key as the sender. Home Assistant won’t start the sender for you.</p>
+            <a href="/config/integrations/integration/spectrum_observatory">Receiver settings</a>
           </details>
         </div>
         <div id="rf-body" hidden>
@@ -3061,12 +3064,12 @@
       <div id="page-surveys" role="tabpanel" aria-labelledby="tab-surveys" tabindex="0" hidden>
       <section class="sheet sweep-sheet" aria-labelledby="sweep-title">
         <div class="section-top">
-          <div><h2 id="sweep-title">Recorded surveys</h2><p class="muted"><span id="sweep-guide" hidden></span>Surveys show past measurements and won’t trigger live alerts.</p></div>
+          <div><h2 id="sweep-title">Spectrum surveys</h2><p class="muted"><span id="sweep-guide" hidden></span>Recorded surveys don’t trigger live alerts.</p></div>
           <div class="sweep-pickers"><label id="sweep-source-control" class="control" hidden>Survey receiver<select id="sweep-source"></select></label><label id="sweep-band-control" class="control" hidden>Frequency range<select id="sweep-band"></select></label></div>
         </div>
-        <p id="sweep-empty" class="empty muted" role="status">Your first survey will appear here when a receiver sends a capture or sweep.</p>
+        <p id="sweep-empty" class="empty muted" role="status">Waiting for a capture or sweep.</p>
         <div class="inline-actions" id="sweep-actions" hidden>
-          <button id="sweep-newest" type="button" hidden>Follow newest</button>
+          <button id="sweep-newest" type="button" hidden>Follow latest</button>
         </div>
         <div id="sweep-body" hidden>
           <dl class="metrics numeric"><div><dt>Measured</dt><dd id="sweep-width">—</dd></div><div><dt>Full span</dt><dd id="sweep-span">—</dd></div><div><dt>Peak in view</dt><dd><button id="sweep-peak" type="button" title="Move to the peak in this view">—</button></dd></div><div><dt>Bins</dt><dd id="sweep-bins">—</dd></div></dl>
@@ -3092,8 +3095,8 @@
       <div id="page-sources" class="source-page" role="tabpanel" aria-labelledby="tab-sources" tabindex="0" hidden>
       <nav id="source-nav" aria-label="Radio source sections">
         <div class="intro">
-          <h1>Radio sources</h1>
-          <button type="button" id="source-nav-toggle" aria-expanded="false" aria-controls="source-sections">Jump to section</button>
+          <h1>Sources</h1>
+          <button type="button" id="source-nav-toggle" aria-expanded="false" aria-controls="source-sections">Jump to</button>
         </div>
         <div id="source-sections" hidden></div>
       </nav>
@@ -3460,7 +3463,7 @@
                   <button type="button" value="&lt; -70 dBm">Below −70&nbsp;dBm</button>
                   <button type="button" value="≥ 10 dB">At least 10&nbsp;dB</button>
                 </div>
-                <p>Search by name or edit a limit. Try <strong>Bluetooth &lt; -70 dBm</strong>.</p>
+                <p>Combine a name and a limit, like <strong>Bluetooth &lt; -70 dBm</strong>.</p>
                 <p class="muted">Use dBm for power and dB for differences.</p>
                 <p id="path-channel-tip" hidden>Try <strong>channel 6</strong> for mesh reports.<span hidden> For Matter Wi-Fi, use <strong>channel 6 &lt; -70 dBm</strong> to check its signal.</span></p>
               </section>
@@ -3485,7 +3488,7 @@
             <span id="scanner-search-change" role="status" aria-atomic="true"></span>
             <button type="button" id="scanner-search-dismiss" aria-label="Dismiss scanner list change" hidden>Dismiss</button>
           </div>
-          <p class="subtle" id="signal-change" role="status" tabindex="-1" hidden>Sensor numbers may have changed. Check the list before comparing readings.</p>
+          <p class="subtle" id="signal-change" role="status" tabindex="-1" hidden>Sensor numbers may have changed. Check them before comparing readings.</p>
           <span class="subtle" id="mesh-change" role="status" tabindex="-1" hidden></span>
           <p class="muted subtle" id="paths-note" hidden></p>
           <div id="sensor-actions" hidden>
@@ -3510,7 +3513,7 @@
       </div>
       <div id="page-events" role="tabpanel" aria-labelledby="tab-events" tabindex="0" hidden>
       <section class="sheet coverage" aria-labelledby="rises-title">
-        <h2 id="rises-title">Sustained increases in power</h2>
+        <h2 id="rises-title">Power events</h2>
         <p id="rises-guide" class="muted subtle" hidden>Related reports overlap in time and frequency. They can’t tell you what caused the increase. Reloading the integration clears this list.</p>
         <div id="evidence-tools" class="evidence-tools" hidden>
           <div><p id="evidence-privacy" class="muted subtle">Keep the JSON file private. It includes receiver labels and timestamps.</p>
@@ -3523,7 +3526,10 @@
         <section id="context-review" aria-label="Event review" hidden></section>
         <button id="review-close" type="button" hidden>Close review</button>
         <p id="rises-empty" class="muted" tabindex="-1"></p>
-        <button id="events-next" type="button" aria-describedby="rises-empty" hidden>Open Live spectrum</button>
+        <div class="event-actions">
+          <button id="events-next" type="button" aria-describedby="rises-empty" hidden>Open spectrum</button>
+          <a id="events-settings" class="action" href="/config/integrations/integration/spectrum_observatory" hidden>Receiver settings</a>
+        </div>
         <div class="scroller" id="rises-table" role="region" tabindex="0" aria-labelledby="rises-title" hidden>
           <table role="table">
             <thead role="rowgroup"><tr role="row">
@@ -4688,7 +4694,7 @@
   const inventoryScale = rows => rows.reduce((largest, row) => Math.max(largest, row.reported), 0);
   const frequencyCount = (fmt, count) => fmt.num(count) + (count === 1 ? ' frequency' : ' frequencies');
   const inventoryKeyText = rows => rows.some(row => row.disabled)
-    ? 'Stripes mark disabled frequencies. Only the total includes them.'
+    ? 'Striped sections show disabled frequencies. Only the total includes them.'
     : 'None of the frequencies shown are disabled.';
   function inventoryMeters(fmt, rows, max, { filtered = false } = {}) {
     return rows.map(row => {
@@ -6453,7 +6459,7 @@
   function activityMessage(online, model, ble, cache) {
     if (!online) return ['Waiting for readings', 'The chart will return when the panel receives new readings.'];
     if (model.wifi.length || Number.isFinite(model.bleCount)) {
-      return ['Waiting for activity history', 'Check Radio sources for the latest count. The chart fills in as readings arrive.'];
+      return ['Waiting for activity history', 'Check Sources for the latest count. The chart fills in as readings arrive.'];
     }
     if (model.observers.radioSource || model.surveySource || model.linkSignal || model.station.detail || model.observers.settingsSource || model.observers.queueSource) {
       return ['No activity history yet', 'History starts when Home Assistant has Wi-Fi results or Bluetooth addresses to count.'];
@@ -6469,20 +6475,20 @@
     if (cache === 'no_interface') {
       const checked = model.station.rows.some(row => row.relay === null);
       return ['No local channel results', checked
-        ? 'Open Radio sources to check the local Wi-Fi links.'
+        ? 'Open Sources to check the local Wi-Fi links.'
         : 'Check that Home Assistant can see your Wi-Fi adapter and that Wi-Fi is on.'];
     }
     if (cache === 'no_iw') return ['Wi-Fi reader unavailable', 'Home Assistant couldn’t use the Linux driver directly. The fallback tool, iw, is missing.'];
     if (cache === 'unsupported') return ['Local Wi-Fi needs Linux', 'Home Assistant can still display Wi-Fi reports from a relay.'];
     if (cache === 'stale' || cache === 'unavailable') {
-      return ['No recent Wi-Fi count', 'Open Radio sources to check when Home Assistant last read the Wi-Fi results.'];
+      return ['No recent Wi-Fi count', 'Open Sources to check when Home Assistant last read the Wi-Fi results.'];
     }
     if (model.inventory.primary && !cache) {
       return ['No recent counts', 'The driver lists what each adapter supports. Activity history needs saved Wi-Fi results or a Bluetooth count.'];
     }
     if (ble.state === 'no_scanner') return ['No Bluetooth scanner', 'Check your adapters or proxies under Settings → Connectivity → Bluetooth → Adapters.'];
     if (ble.state !== 'disabled') return ['No recent counts', bluetoothStatus(ble)];
-    return ['No recent counts', 'Open Radio sources to check Wi-Fi, or turn on Nearby Bluetooth in Settings.'];
+    return ['No recent counts', 'Open Sources to check Wi-Fi, or turn on Nearby Bluetooth in Settings.'];
   }
 
   const wifiResultCount = (fmt, count) => fmt.num(count) + (count === 1 ? ' saved Wi-Fi result' : ' saved Wi-Fi results');
@@ -6613,7 +6619,7 @@
     if (data.ble.state === 'disabled' && model.localWifi === 'disabled') {
       return ['Nearby monitoring is off', 'You can still view reports from receivers and relays.', 'quiet'];
     }
-    return ['No recent radio readings', 'Check Radio sources to see what Home Assistant can read.', 'quiet'];
+    return ['No recent radio readings', 'Check Sources to see what Home Assistant can read.', 'quiet'];
   }
   // Compare with the snapshot, never the browser clock. Check ages can also
   // come directly from Home Assistant's monotonic clock.
@@ -6914,13 +6920,13 @@
 
   function emptyEvents(data, sources) {
     if (data.alarm === true) return 'Power is elevated now. There’s no saved event to review.';
-    if (data.alarm === false) return 'No sustained increases recorded since startup. Only frequencies your receivers monitor are covered.';
-    if (sources.some(row => row.state === 'learning')) return 'Your receiver is learning the usual power level. It needs that baseline before it can detect an increase.';
-    if (data.feed_enabled === false) return 'External reports are off. Events need power readings from a spectrum receiver. You can still check Wi-Fi and Bluetooth.';
+    if (data.alarm === false) return 'No sustained increases since startup on the frequencies your receivers monitor.';
+    if (sources.some(row => row.state === 'learning')) return 'Your receiver is learning the usual power level before it can detect an increase.';
+    if (data.feed_enabled === false) return 'External reports are off. Connect a spectrum receiver to record sustained increases in power.';
     const pending = pendingReceiver(sources);
     if (pending) return receiverAdvice(pending);
     if (sources.some(row => row.state === 'stale')) return 'Power readings are out of date. Check that the receiver is connected and its sender is running.';
-    if (data.feed_enabled) return 'Waiting for power readings. Check the sender on the device connected to your receiver.';
+    if (data.feed_enabled) return 'Waiting for power readings. Check that your sender is running.';
     return 'No recent power readings. Receiver status is unknown.';
   }
 
@@ -6957,7 +6963,7 @@
     if (enabled) {
       return { title: 'Waiting for the first reading', message: 'Check that your sender uses the Home Assistant address and access key you set up.', preview: true };
     }
-    return { title: 'Explore your radio sources', message: 'Check Wi-Fi, Bluetooth and sensor readings in Home Assistant without a spectrum receiver.', preview: true, setup: true };
+    return { title: enabled === false ? 'Receiver reports are off' : 'No live readings yet', message: 'You can still check Wi-Fi, Bluetooth and sensor readings without a spectrum receiver.', preview: true, setup: true };
   }
 
   function receiverOptions(sources, pinned, labels) {
@@ -7002,7 +7008,7 @@
     } else if (sources.some(row => row.state === 'stale')) {
       message = 'The last survey is out of date.';
     } else if (enabled) {
-      message = 'Waiting for a SigMF capture, a sweep or a survey from your receiver.';
+      message = 'Waiting for your receiver to send a SigMF capture, sweep or survey.';
     } else {
       message = 'To receive surveys, turn on “Allow external receiver reports” in Settings.';
     }
@@ -7915,11 +7921,11 @@
 
     #open() {
       const hints = {
-        overview: 'Current readings and recent activity',
-        spectrum: 'Live readings or a sample chart',
-        surveys: 'Recorded frequency ranges',
-        sources: 'Wi-Fi, Bluetooth, mesh and receiver reports',
-        events: 'Sustained rises in power',
+        overview: 'Activity and signals',
+        spectrum: 'Live power or a sample chart',
+        surveys: 'Recorded spectrum',
+        sources: 'Adapters and reports',
+        events: 'Power increases',
       };
       const buttons = Array.from(this.tabs.children, tab => {
         const button = element('button', '');
@@ -8670,7 +8676,7 @@
       if (open && this.$('example-toggle').closest('[hidden]')) return;
       this.$('example-spectrum').hidden = !open;
       this.$('example-toggle').setAttribute('aria-expanded', String(open));
-      this.#text('example-toggle', open ? 'Hide sample' : 'Try a sample');
+      this.#text('example-toggle', open ? 'Hide sample' : 'Show sample');
       const bin = this.$('example-bin');
       if (!open) {
         this.#example = undefined;
@@ -8966,13 +8972,13 @@
       }
       if (this.#hass?.connected === false) {
         this.#text('signal-status', 'Disconnected from Home Assistant');
-        this.#text('signal-detail', 'This tab will update automatically when Home Assistant reconnects.');
+        this.#text('signal-detail', 'Readings will update automatically when Home Assistant reconnects.');
         return;
       }
       const waiting = message && this.#transport.inFlight >= MAX_CALLS;
       const title = waiting ? connectionWait : message ? 'Readings unavailable' : 'Updating readings…';
-      const detail = waiting ? 'Earlier requests are still pending. The panel will retry automatically.'
-        : message ? message + ' The panel will try again automatically.'
+      const detail = message
+        ? (waiting ? 'Earlier requests are still open.' : message) + ' The panel will try again automatically.'
         : 'Waiting for the latest readings from Home Assistant.';
       this.#text('signal-status', title);
       this.#text('signal-detail', detail);
@@ -9042,7 +9048,7 @@
       const selected = online ? this.#selected : '';
       const options = receiverOptions(sources, selected, watchOptionLabels);
       this.$('receiver-control').hidden = !options.length;
-      this.#select(this.$('receiver'), [['', 'Automatic (rises first)'], ...options], selected);
+      this.#select(this.$('receiver'), [['', 'Automatic (power rises first)'], ...options], selected);
       const frame = data.power;
       this.$('rf-empty').hidden = !!frame;
       this.$('rf-welcome').hidden = !!frame;
@@ -9963,7 +9969,7 @@
       if (!this.$('page-events').hidden) {
         return ['No recent power readings', this.#data.recent_rises?.length
           ? 'You can still review past events. New alerts need live readings.'
-          : 'Wi-Fi and Bluetooth activity alone can’t trigger power alerts.', 'quiet'];
+          : '', 'quiet'];
       }
       if (!this.$('page-surveys').hidden) {
         const fresh = this.#data.sweep_sources?.filter(row => row.state === 'fresh') ?? [];
@@ -9982,7 +9988,7 @@
           : ['No recent survey', 'Surveys show recorded power across a range of frequencies.', 'quiet'];
       }
       if (!this.$('page-spectrum').hidden) {
-        return ['No recent power readings', 'Live spectrum needs a receiver that measures power across frequencies.', 'quiet'];
+        return ['No recent power readings', 'Live readings need a receiver that measures power across frequencies.', 'quiet'];
       }
       return activity;
     }
@@ -10210,7 +10216,7 @@
       this.$('overview-sensor-row').hidden = !tracked && !disabled;
       const meshSummary = this.#hass?.user && !this.#evidenceViewer ? 'Administrator access required'
         : !online || !paths ? 'Unavailable' : status.message;
-      this.#sourceCount('mesh', status.reports || meshSummary, status.reports && 'View all mesh reports', status.message);
+      this.#sourceCount('mesh', status.reports || meshSummary, status.reports && 'View mesh reports', status.message);
       const showGaps = online && !hasChart && target === 'sensor-gap' && model.selectedGaps.length > 0;
       this.#sensorOutages(showGaps ? model.selectedGaps : []);
       const [activityTitle, activityDetail, offerSettings] = showGaps
@@ -10228,20 +10234,20 @@
       }
       this.#text('trend-empty-title', activityTitle);
       this.#text('trend-empty-detail', this.$('link-preview').hidden ? activityDetail
-        : 'The activity chart needs saved Wi-Fi results or a Bluetooth count.');
+        : 'Activity appears when saved Wi-Fi results or Bluetooth counts arrive.');
       this.$('go-spectrum').dataset.live = String(hasPower);
       this.#powerCoverage(online ? model.receivers : [], data.at);
       const multiple = online && model.receivers.length > 1;
       const pending = pendingReceiver(model.receivers);
-      this.#text('next-step-title', multiple || pending ? 'Receiver coverage' : hasPower ? 'A receiver is measuring live power' : data.feed_enabled ? 'Waiting for receiver data' : 'Want to see the spectrum?');
+      this.#text('next-step-title', multiple || pending ? 'Receiver coverage' : hasPower ? 'Live power' : data.feed_enabled ? 'Waiting for receiver data' : 'Spectrum receiver');
       this.#text('next-step-detail', !online ? 'Receiver status is unknown.'
-        : multiple && hasPower ? 'Choose a receiver to see its readings. Ranges show the first and last frequencies measured.'
-        : hasPower ? 'Open Live spectrum to see power by frequency. The sender runs separately on the device connected to your receiver.'
+        : multiple && hasPower ? 'Select a receiver. Each range runs from the first to the last frequency measured.'
+        : hasPower ? 'View power by frequency. The sender runs on the device connected to your receiver.'
         : pending ? receiverAdvice(pending)
-        : data.receiver_health?.state === 'disabled' ? 'Reports are paused. The sender may still be running on the device connected to your receiver.'
-        : data.power_sources.some(row => row.state === 'stale') ? 'The last power reading is out of date. Check that the sender is running on the device connected to your receiver.'
-        : data.feed_enabled ? 'On the device running the sender, check the Home Assistant address and access key.'
-        : 'Try a sample, or connect a separate spectrum receiver for live readings.');
+        : data.receiver_health?.state === 'disabled' ? 'Reports are paused. Your sender may still be running.'
+        : data.power_sources.some(row => row.state === 'stale') ? 'The last reading is out of date. Check that the sender is running on the device connected to your receiver.'
+        : data.feed_enabled ? 'Check the Home Assistant address and access key on your sender.'
+        : 'Live readings need a separate spectrum receiver. A sample chart is available.');
     }
 
     #sensorOutages(rows) {
@@ -12034,7 +12040,8 @@
       const showExport = !!this.#evidenceViewer && rows.some(hasEvidence);
       const message = !available ? 'Recent events are unavailable.' : rows.length ? '' : emptyEvents(data, sources);
       const action = data.feed_enabled === false ? 'sources' : 'spectrum';
-      const key = JSON.stringify([available, showExport, rows, message, action]);
+      const setup = available && !rows.length && action === 'sources' && !!this.#evidenceViewer;
+      const key = JSON.stringify([available, showExport, rows, message, action, setup]);
       if (this.#risesKey === key) return;
       this.#risesKey = key;
       const table = this.$('rises-table');
@@ -12045,7 +12052,8 @@
       const active = this.shadowRoot.activeElement;
       const fromTable = table.contains(active);
       const shortcut = this.$('events-next');
-      const fromEmpty = active === empty || active === shortcut;
+      const settings = this.$('events-settings');
+      const fromEmpty = active === empty || active === shortcut || active === settings;
       const focused = fromTable ? active.closest('details')?.dataset.riseKey : null;
       const focusedEvidence = fromTable ? active.dataset.evidenceId : null;
       const clearExport = this.#exportState && (!showExport || !rows.some(row => row.evidence_id === this.#exportState.id));
@@ -12053,6 +12061,8 @@
       if (clearExport) this.#clearExport();
       this.$('evidence-tools').hidden = !showExport;
       this.$('evidence-column').hidden = !showExport;
+      this.#text('rises-title', available && !rows.length ? 'No events yet' : 'Power events');
+      settings.hidden = !setup;
       table.hidden = !rows.length;
       empty.hidden = !!rows.length;
       empty.textContent = message;
@@ -12060,7 +12070,7 @@
       this.$('rises-limit').hidden = !rows.length;
       shortcut.hidden = !!rows.length || !available;
       shortcut.value = action;
-      shortcut.textContent = action === 'sources' ? 'View radio sources' : 'Open Live spectrum';
+      shortcut.textContent = action === 'sources' ? 'View sources' : 'Open spectrum';
       let restoreFocus;
       body.replaceChildren(...rows.map(row => {
         const tr = element('tr', '');
@@ -12108,7 +12118,8 @@
         return tr;
       }));
       if (showExport) this.#reviewActions();
-      if (!rows.length && (fromTable || lostReview || (active === shortcut && shortcut.hidden))) empty.focus({ preventScroll: true });
+      if (!rows.length && active === settings && settings.hidden) (shortcut.hidden ? empty : shortcut).focus({ preventScroll: true });
+      else if (!rows.length && (fromTable || lostReview || (active === shortcut && shortcut.hidden))) empty.focus({ preventScroll: true });
       else if (rows.length && (focused || focusedEvidence || fromEmpty || lostReview)) (restoreFocus ?? table).focus({ preventScroll: true });
     }
 
@@ -13029,7 +13040,7 @@
       this.#heatClock = this.#fmt.historyClock(rows.at(-1)?.at, rows[0]?.at, this.#data.at).format;
       const options = rows.map((row, i) => [String(row.at), `${i + 1} · ${this.#heatClock(row.at)}`]);
       if (pinned && !options.some(([id]) => id === pinned)) options.unshift([pinned, 'Report expired']);
-      this.#select(report, [['', 'Follow newest'], ...options], pinned);
+      this.#select(report, [['', 'Follow latest'], ...options], pinned);
       const hi = Math.ceil(Math.max(...rows.map(row => Math.max(...row.values_db))) / 5) * 5;
       const lo = hi - 50;
       const columns = Math.min(frame.values_db.length, MAX_HEAT_COLUMNS);
@@ -13234,8 +13245,8 @@
       const sourceChange = series.includes(wifiActivity) && rows.some(row => row.wifi_changed === true);
       const guidance = compare ? 'Each count covers up to a minute.' : 'Up to 20 minutes.';
       this.#text('trend-note', sensorOnly ? '' : guidance + ' Gaps mark missing readings.' +
-        (sourceChange ? ' The Wi-Fi line also breaks when a source changes or starts reporting again.' : '') +
-        (rows.length > 1 ? ' Select a time on the chart or slider.' : ''));
+        (sourceChange ? ' The Wi-Fi line also breaks when a source changes or resumes reporting.' : '') +
+        (rows.length > 1 ? ' Select a time to see the readings.' : ''));
       body.hidden = !valid;
       if (!valid) return this.#activity.clear();
       // Keep every check on the time axis, including gaps in the selected line.
@@ -13295,7 +13306,7 @@
             ? 'Gaps mark missing readings or scanner coverage changes.'
             : 'Higher values mean stronger signals. Gaps mark missing readings.') +
           (readings.some(unmatchedSignal) ? ' Diamonds mark checks with unmatched reports.' : '') +
-          (rows.length > 1 ? ' Select a time on the chart or slider.' : '')
+          (rows.length > 1 ? ' Select a time to see the readings.' : '')
         : 'Waiting for a new signal reading.';
       if (!readings.length) return this.#signals.clear();
       const weakest = Math.min(...readings.map(row => row.median_dbm));

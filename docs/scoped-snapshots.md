@@ -14,8 +14,8 @@ current match. Unknown views and mismatched selectors are rejected.
 
 | Workspace | View | Optional selector | Detail key |
 | --- | --- | --- | --- |
-| Overview, Radio sources, Events | summary | None | Neither |
-| Live spectrum | power | source | power |
+| Overview, Sources, Events | summary | None | Neither |
+| Spectrum | power | source | power |
 | Surveys | survey | sweep_source | sweep |
 
 API-1 (`b3d9143`) projects existing caches at one clock pair. All views
@@ -106,9 +106,9 @@ first two values on Windows. The calls are always 1/1 for legacy,
 | Full survey | 26494 / 659 | 1572 / 495 | 1583 / 497 | 26497 / 660 |
 | Combined | 195818 / 2498 | 14454 / 1487 | 170907 / 2355 | 39379 / 1722 |
 
-For the combined case, opening Overview, switching to Live spectrum, then
+For the combined case, opening Overview, switching to Spectrum, then
 Surveys, then Events requests 14,454, 170,907, 39,379 and 14,454 bytes
-respectively. Moving from Events to Radio sources before the next poll
+respectively. Moving from Events to Sources before the next poll
 adds zero requests. These are fixture payloads without protocol framing.
 A single 512-bin track with 48 constant rows shrinks by 99.0% uncompressed
 in summary. Repetition compresses exceptionally well. Empty and passive

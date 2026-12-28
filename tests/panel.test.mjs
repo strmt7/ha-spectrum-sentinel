@@ -442,7 +442,7 @@ test('tab status separates nearby activity, saved events and live power without 
   assert.equal(requests.length, 1);
   get('tab-spectrum').click();
   await tick();
-  assert.match(get('signal-detail').textContent, /Live spectrum needs a receiver/);
+  assert.match(get('signal-detail').textContent, /Live readings need a receiver/);
   get('tab-surveys').click();
   await tick();
   assert.equal(get('signal-status').textContent, 'No recent survey');
@@ -518,7 +518,7 @@ test('opens an overview and navigates the five workspaces by keyboard with coale
   const { dom, root, requests } = mount(t, () => live);
   await tick();
   const tabs = Array.from(root.querySelectorAll('[role="tab"]'));
-  assert.deepEqual(tabs.map(tab => tab.textContent.trim()), ['Overview', 'Live spectrum', 'Surveys', 'Radio sources', 'Events']);
+  assert.deepEqual(tabs.map(tab => tab.textContent.trim()), ['Overview', 'Spectrum', 'Surveys', 'Sources', 'Events']);
   const visible = () => Array.from(root.querySelectorAll('[role="tabpanel"]')).filter(page => !page.hidden);
   assert.equal(visible().length, 1);
   assert.match(visible()[0].textContent, /Nearby activity/);
@@ -1444,10 +1444,10 @@ test('overview distinguishes a quiet receiver, delayed reports, paused intake an
   const get = id => root.getElementById(id);
   await tick();
   assert.match(get('signal-status').textContent, /no sustained rise/i);
-  assert.match(get('next-step-title').textContent, /measuring live power/i);
+  assert.match(get('next-step-title').textContent, /Live power/i);
   for (const [data, explanation] of [
     [{ feed_enabled: true, power_sources: [{ id: 'one', state: 'stale' }] }, /out of date.*sender is running.*device connected to your receiver/],
-    [{ feed_enabled: true }, /device running the sender.*Home Assistant address and access key/],
+    [{ feed_enabled: true }, /Home Assistant address and access key.*sender/],
     [{ receiver_health: { state: 'disabled', expected: 1 } }, /paused.*sender/i],
     [{}, /separate spectrum receiver/],
   ]) {
@@ -2918,8 +2918,8 @@ test('empty activity follows local checks and gives current counts priority over
   assert.match(get('trend-empty-detail').textContent, /turn on Nearby Wi-Fi or Nearby Bluetooth/);
   for (const [state, expected] of [
     ['waiting', /checked for saved Wi-Fi results/], ['no_recent', /without starting a scan/],
-    ['no_interface', /can see your Wi-Fi adapter/], ['stale', /Radio sources/],
-    ['unavailable', /Radio sources/],
+    ['no_interface', /can see your Wi-Fi adapter/], ['stale', /Sources/],
+    ['unavailable', /Sources/],
   ]) {
     snapshot = { ...empty, receiver_paths: pathView(relay, local(state)) };
     get('refresh').click();
@@ -4149,7 +4149,7 @@ test('a change of Wi-Fi interfaces keeps both readings and the Bluetooth line', 
   assert.deepEqual(commands('wifi'), ['M', 'M', 'M', 'L']);
   assert.deepEqual(commands('ble'), ['M', 'L', 'L', 'L']);
   assert.equal(root.querySelectorAll('#trend circle[r="3"]').length, 2);
-  assert.match(root.getElementById('trend-note').textContent, /a source changes or starts reporting again/);
+  assert.match(root.getElementById('trend-note').textContent, /a source changes or resumes reporting/);
   const control = root.getElementById('trend-cursor');
   control.value = '1';
   control.dispatchEvent(new dom.window.Event('input'));
@@ -8543,7 +8543,7 @@ test('Wi-Fi plots driver inventory even when the cache is empty and removes it w
   await tick();
   const overview = root.querySelector('#overview-wifi-plot');
   assert.equal(overview.hidden, false);
-  assert.match(overview.textContent, /Wi-Fi bands.*Stripes mark disabled frequencies.*0 to 8 frequencies/i);
+  assert.match(overview.textContent, /Wi-Fi bands.*Striped sections show disabled frequencies.*0 to 8 frequencies/i);
   assert.match(root.querySelector('#signal-detail').textContent, /don’t show channel activity.*transmit/);
   assert.equal(overview.querySelector('meter').value, 6);
   assert.equal(overview.querySelector('meter').max, 8);
@@ -8664,7 +8664,7 @@ test('Overview pages through every adapter band without reloading or rescaling',
   assert.equal(root.activeElement,next);
   assert.equal(range.textContent,'Rows 4–6 of 7');
   assert.deepEqual(buttons().map(b => b.dataset.radio),['3','4','5']);
-  assert.equal(note(), 'Stripes mark disabled frequencies. Only the total includes them. Bars run from 0 to 24 frequencies.');
+  assert.equal(note(), 'Striped sections show disabled frequencies. Only the total includes them. Bars run from 0 to 24 frequencies.');
   assert.deepEqual([...bars.querySelectorAll('meter')].map(m => [m.value,m.max]),[[6,24],[5,24],[6,24]]);
   next.click();
   assert.equal(next.getAttribute('aria-disabled'),'true');
@@ -10012,8 +10012,8 @@ test('live spectrum distinguishes setup, a delayed first report and an interrupt
   const { root, setViewer } = mount(t, () => snapshot, {}, false, 'spectrum');
   const get = id => root.getElementById(id);
   await tick();
-  assert.equal(get('rf-empty-title').textContent, 'Explore your radio sources');
-  assert.match(get('signal-detail').textContent, /Live spectrum needs a receiver that measures power across frequencies/);
+  assert.equal(get('rf-empty-title').textContent, 'Receiver reports are off');
+  assert.match(get('signal-detail').textContent, /Live readings need a receiver that measures power across frequencies/);
   assert.match(get('rf-empty').textContent, /without a spectrum receiver/);
   assert.ok(get('trace-guide').hidden);
   snapshot = { ...empty, feed_enabled: true };
@@ -10033,6 +10033,50 @@ test('live spectrum distinguishes setup, a delayed first report and an interrupt
   assert.equal(get('rf-empty').textContent, 'Administrator access required');
 });
 
+test('first-use navigation names the destination and offers receiver setup only where needed', async t => {
+  const timers = controlTimers(t);
+  let data = { ...empty, recent_rises: [] };
+  const { root, requests, setViewer } = mount(t, () => data);
+  const get = id => root.getElementById(id);
+  await tick();
+  assert.deepEqual([...get('workspaces').children].map(el => el.textContent.trim()),
+    ['Overview', 'Spectrum', 'Surveys', 'Sources', 'Events']);
+  assert.equal(get('go-spectrum').textContent, 'Open spectrum');
+  assert.equal(get('next-step-title').textContent, 'Spectrum receiver');
+  get('tab-events').click();
+  assert.equal(get('rises-title').textContent, 'No events yet');
+  const settings = get('events-settings');
+  assert.equal(settings.closest('[hidden]'), null);
+  assert.equal(settings.getAttribute('href'), get('settings-link').getAttribute('href'));
+  assert.equal(settings.textContent, 'Receiver settings');
+  assert.equal(requests.length, 1);
+  settings.focus();
+  data = { ...data, feed_enabled: true };
+  await timers.advance(1);
+  assert.ok(settings.hidden);
+  assert.equal(root.activeElement?.id, 'events-next');
+  data = { ...data, recent_rises: [exportRise] };
+  await timers.advance(1);
+  assert.equal(get('rises-title').textContent, 'Power events');
+  assert.ok(settings.hidden);
+  data = { ...empty, recent_rises: [], feed_enabled: undefined };
+  await timers.advance(1);
+  assert.ok(settings.hidden);
+  data = { ...empty, recent_rises: [] };
+  await timers.advance(1);
+  settings.focus();
+  data = { ...data, feed_enabled: true, recent_rises: [exportRise] };
+  await timers.advance(1);
+  assert.equal(root.activeElement?.id, 'rises-table');
+  assert.ok(settings.hidden);
+  data = { ...empty, recent_rises: [] };
+  await timers.advance(1);
+  settings.focus();
+  setViewer({ id:'guest', is_admin:false });
+  assert.ok(settings.hidden);
+  assert.equal(root.activeElement?.id, 'signal-status');
+});
+
 test('the sample spectrum is opt-in and never replaces missing measurements or events', async t => {
   const { root, requests } = mount(t, () => empty);
   await tick();
@@ -10046,7 +10090,7 @@ test('the sample spectrum is opt-in and never replaces missing measurements or e
   button.click();
   assert.equal(button.getAttribute('aria-expanded'), 'true');
   assert.equal(demo.hidden, false);
-  assert.match(demo.textContent, /simulated readings.*not from your radios/s);
+  assert.match(demo.textContent, /Simulated readings.*not from your radios/s);
   const output = root.getElementById('example-reading');
   assert.match(output.textContent, /^Simulated · /);
   assert.equal(root.getElementById('example-bin').getAttribute('aria-valuetext'), output.textContent);
@@ -11863,7 +11907,7 @@ test('draws only measured sweep intervals and can zoom to a band', async t => {
   select.dispatchEvent(new dom.window.Event('change'));
   assert.equal((trace().match(/M/g) ?? []).length, 1);
   assert.equal(root.querySelector('#signal-status').textContent, '1 receiver has a recent survey');
-  assert.match(root.querySelector('#page-surveys').textContent, /won’t trigger live alerts/);
+  assert.match(root.querySelector('#page-surveys').textContent, /Recorded surveys don’t trigger live alerts/);
 });
 
 test('live power explains the reported scale and preserves narrow bin spacing', async t => {
@@ -12231,7 +12275,7 @@ test('labels SigMF capture power as an imported survey rather than live monitori
   assert.match(root.querySelector('#sweep-time').textContent, /SigMF recording/);
   assert.match(root.querySelector('#coverage-rows').textContent, /portable.*SigMF recording/);
   assert.equal(root.querySelector('#signal-status').textContent, '1 receiver has a recent survey');
-  assert.match(root.querySelector('#page-surveys').textContent, /won’t trigger live alerts/);
+  assert.match(root.querySelector('#page-surveys').textContent, /Recorded surveys don’t trigger live alerts/);
   assert.ok(root.querySelector('#sweep-chart .sweep-trace'));
 });
 
@@ -12260,7 +12304,7 @@ test('labels chipset FFT imports as recordings and not live RF measurements', as
   assert.match(root.querySelector('#coverage-rows').textContent, /wifi-fft.*ath10k FFT recording/);
   assert.match(root.querySelector('#sweep-unit').textContent, /relative to the strongest bin in this sample\. Frequency in MHz\./);
   assert.equal(root.querySelector('#signal-status').textContent, '1 receiver has a recent survey');
-  assert.match(root.querySelector('#page-surveys').textContent, /won’t trigger live alerts/);
+  assert.match(root.querySelector('#page-surveys').textContent, /Recorded surveys don’t trigger live alerts/);
   assert.ok(root.querySelector('#sweep-chart .sweep-trace'));
   activity = { wifi_sources: live.wifi_sources, ble: live.ble };
   root.querySelector('#refresh').click();
@@ -12462,7 +12506,7 @@ test('survey setup names the switch in Home Assistant and stops prompting once e
   assert.match(status.textContent, /“Allow external receiver reports” in Settings/);
   enabled = true;
   await timers.advance(1);
-  assert.match(status.textContent, /^Waiting for a SigMF capture/);
+  assert.match(status.textContent, /^Waiting for your receiver to send a SigMF capture/);
   assert.doesNotMatch(status.textContent, /Settings/);
   enabled = false;
   setViewer({ id: 'guest', is_admin: false });
@@ -16378,6 +16422,8 @@ for (const connection of [{}, null]) {
     }
     const current = start();
     assert.equal(calls.length, 2);
+    assert.match(current.root.getElementById('signal-detail').textContent,
+      /Earlier requests are still open.*try again automatically/);
     assert.equal(polls.size, 1);
     assert.equal(deadlines.size, 0);
     calls[0]({ ...live, receiver_paths: pathView(powerPath('obsolete', 5)) });
@@ -16612,7 +16658,7 @@ test('empty Events explains coverage changes and only opens receiver details on 
   assert.equal(get('rises-guide').hidden, true);
   assert.equal(get('rises-limit').hidden, true);
   assert.equal(shortcut.hidden, false);
-  assert.equal(shortcut.textContent, 'View radio sources');
+  assert.equal(shortcut.textContent, 'View sources');
   shortcut.click();
   assert.equal(root.activeElement, get('tab-sources'));
   assert.equal(requests.length, 1);
@@ -16650,7 +16696,7 @@ test('empty Events explains coverage changes and only opens receiver details on 
   assert.match(notice.textContent, /unavailable/);
   snapshot = { ...empty, feed_enabled: true, recent_rises: [] };
   await timers.advance(1);
-  assert.equal(shortcut.textContent, 'Open Live spectrum');
+  assert.equal(shortcut.textContent, 'Open spectrum');
   assert.ok(requests.every(row => row.view === 'summary'));
   shortcut.click();
   await tick();
@@ -18570,7 +18616,7 @@ test('Overview shows comparable Wi-Fi readings from one link without inventing s
   assert.equal(get('measure-signal').textContent,'No report');
   assert.equal(get('measure-power').textContent,'No report');
   assert.ok(get('trend-empty-title').hidden);
-  assert.match(get('trend-empty-detail').textContent,/chart needs saved Wi-Fi results or a Bluetooth count/);
+  assert.match(get('trend-empty-detail').textContent,/Activity appears when saved Wi-Fi results or Bluetooth counts arrive/);
   assert.equal(preview.querySelector('p').textContent,'Relay studio · radio-3');
   assert.equal(preview.querySelector('strong').textContent,'Over 20 s');
   assert.deepEqual([...preview.querySelectorAll('dl > div')].map(node => node.textContent),
@@ -18595,7 +18641,7 @@ test('Overview shows comparable Wi-Fi readings from one link without inventing s
   assert.equal(get('go-sources').textContent,'View data sources');
   assert.equal(get('trend-title').textContent,'Nearby activity');
   assert.ok(!get('trend-empty-title').hidden);
-  assert.doesNotMatch(get('trend-empty-detail').textContent,/chart needs/);
+  assert.doesNotMatch(get('trend-empty-detail').textContent,/Activity appears when/);
   relay.station.state = 'checked';
   await timers.advance(1);
   assert.match(preview.textContent,/studio/);

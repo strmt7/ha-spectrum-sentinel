@@ -19,7 +19,7 @@ and timestamps remain in the file.
 
 **Spectrum at detection** uses the saved mean and reference arrays. The
 cursor starts at the reported event frequency. It moves independently of
-Live spectrum and never consults a newer reading. The chart is omitted
+Spectrum and never consults a newer reading. The chart is omitted
 if the saved grid, units, event bin or power values disagree. Earlier files
 without review data remain downloadable.
 

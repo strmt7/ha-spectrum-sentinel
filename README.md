@@ -11,8 +11,11 @@ On a narrow screen, select the list icon to the right of the tabs.
 **All views** shows what’s on each page. Choose a view to go straight
 there, or press Escape to keep reading the current page.
 
-If you haven’t set up a spectrum receiver, choose **Browse radio sources**
-under **Live spectrum** to see what Home Assistant can read. **Try a sample**
+Open **Sources** to see what Home Assistant can read without a spectrum
+receiver. On **Events**, choose **Receiver settings** to open the integration
+page if external reports are off.
+
+On **Spectrum**, **Show sample**
 opens a simulated chart. Tap a point or move the slider to compare the
 power at that frequency with the baseline. Choose **Set marker**, then
 move to another point to compare the two. **Back to peak** selects the
@@ -43,7 +46,7 @@ With only Bluetooth history, the comparison opens automatically.
 open its report. A Home Assistant sensor, a saved access point reading,
 a Wi-Fi link and a Bluetooth scanner can each have a row. If several
 sources of the same kind report, the row shows the first with a usable
-reading. Open **Radio sources** for the others.
+reading. Open **Sources** for the others.
 
 **By channel** opens the adapter’s results by frequency. **dBm and score**
 means that the adapter reported two different scales for one frequency.
@@ -105,7 +108,7 @@ Several results can come from one access point. The counts alone can’t
 tell you how busy a channel is.
 
 If no channel counts are available, the preview can show adapter busy
-time or the local driver's frequency inventory. **Radio sources**
+time or the local driver's frequency inventory. **Sources**
 shows Wi-Fi access points by channel, adapter busy time when reported, and
 driver-listed bands even when the Wi-Fi cache is empty. **Bluetooth nearby**
 charts the median and strongest signal from new Bluetooth reports. Move its
@@ -129,7 +132,7 @@ channel activity. Look under **Wi-Fi channel settings** or **Channel
 and transmit power** for the limit at each link’s control frequency.
 For example, a 12.5 dBm setting and a 17.5 dBm limit can both be correct.
 
-With one Wi-Fi source, **Radio sources** shows its name without a menu.
+With one Wi-Fi source, **Sources** shows its name without a menu.
 If the selected source disappears, its readings disappear too. Choose
 another source or wait for the same source and interface to return. **Overview** continues to show available readings.
 
@@ -143,13 +146,13 @@ Both shortcuts filter the menu when there are several matches and other
 sources to hide. **Clear filter** brings back the full list and keeps
 your selection.
 
-**Live spectrum** shows measured power, a locally learned baseline, peak hold
+**Spectrum** shows measured power, a locally learned baseline, peak hold
 and a waterfall when a compatible receiver reports. **Surveys** shows recorded
 measurements. **Events** explains recent changes and offers an evidence export.
 Automations can use the frequency and size of a sustained rise. The integration
 ID remains `spectrum_observatory`.
 
-**Live spectrum** automatically prioritizes a sustained rise, then a possible
+**Spectrum** automatically prioritizes a sustained rise, then a possible
 rise, monitoring and baseline learning. Choose a receiver to follow its source
 ID. If it stops reporting, the trace and waterfall clear until it returns.
 **Use automatic selection** switches back when another receiver is reporting.
@@ -171,7 +174,7 @@ the diamond and leaves the cursor where it is.
 To read an earlier value, choose a **Report time** under **Power over time**.
 The dot marks the selected row and column. The mean is for your exact
 frequency bin. A column can contain several bins, so its color follows
-the column maximum. Choose **Follow newest** to resume tracking incoming
+the column maximum. Choose **Follow latest** to resume tracking incoming
 reports. The upper trace always shows the latest report.
 
 **This is not an alarm system or a jammer detector.** A sustained rise is
@@ -208,22 +211,22 @@ scanner. A connection can temporarily pause scanning while earlier
 advertisements remain visible.
 
 To see which scanners were set to ask for more details, choose
-**Active** under **Radio sources → Bluetooth nearby**. Choose **Passive**
+**Active** under **Sources → Bluetooth nearby**. Choose **Passive**
 for a scanner that was only listening. These [scan mode links](docs/bluetooth-scanner-paths.md#requested-and-current-scanning-modes)
 open reports without changing how Home Assistant scans.
 
-In **Radio sources → Bluetooth nearby**, the chart shows the signal strength
+In **Sources → Bluetooth nearby**, the chart shows the signal strength
 of new reports at each check. A gap can appear while the one-minute count
 still includes earlier reports. If the latest check has no new signal,
 choose **Last reading** to see the most recent signal in the chart.
 **Show latest** returns to the newest check, even when it’s a gap.
 
 To find a Bluetooth adapter or proxy with room for another connection,
-open **Radio sources → Receiver reports → Review scanners**. With three
+open **Sources → Receiver reports → Review scanners**. With three
 or more matches, [Free slots first](docs/bluetooth-scanner-paths.md#read-a-group-before-it-changes)
 can move scanners with space to the top. Slot counts reflect the last check.
 
-In **Radio sources → Receiver reports**, a Bluetooth scanner can also show
+In **Sources → Receiver reports**, a Bluetooth scanner can also show
 **Cached advertiser TX power**. This optional value describes what the
 remote device advertised. Its update time is unknown. Use the separate
 received signal reading for RSSI. Neither value measures spectrum power.
@@ -235,7 +238,7 @@ existing sensors without opening a device or assuming what medium they observed.
 [Mesh diagnostics](docs/mesh-diagnostics.md) read existing ZHA Zigbee and
 Z-Wave JS caches, Matter's Thread/Wi-Fi/Ethernet diagnostic attributes, and
 Thread border-router integration state. They don't start new radio work.
-In **Radio sources → Mesh availability**, choose **Previous change** to
+In **Sources → Mesh availability**, choose **Previous change** to
 see which rows changed together. **Show latest** follows new checks.
 
 See [release verification](docs/release-readiness.md) for reproducible source
@@ -347,7 +350,7 @@ Assistant instance:
 
 ## Local driver channel inventory
 
-In **Radio sources**, **Compare by band** filters the local Wi-Fi chart and
+In **Sources**, **Compare by band** filters the local Wi-Fi chart and
 frequency table when the driver lists more than one group. The antenna
 table still covers all local radios. A reading of **13 of 14** means the
 driver lists 14 frequencies and marks one disabled. The bars share a count
@@ -471,7 +474,7 @@ sensor, Overview shows the first three current reports. Choose a source
 name to open its row in the table. Select **Show all** to see up to eight
 current reports. Neither action asks a radio for new data.
 
-In **Radio sources → Radio readings**, open **What do these readings mean?**
+In **Sources → Radio readings**, open **What do these readings mean?**
 for an explanation of the numbers on screen. **Radio label** is the name
 the sender supplies in `medium`. Check **Last report** for the time window
 behind each percentage. The reported channel and its width don’t measure
@@ -829,7 +832,7 @@ intrusion.
 
 Choose **Check receiver** in the warning above the current view. If you
 watch several receivers, choose **Check** next to the ID you want to inspect.
-**Live spectrum** opens that receiver, even when another device is still
+**Spectrum** opens that receiver, even when another device is still
 reporting. Check the last measurement time or compare the sender’s ID
 with the one Home Assistant expects. **Use automatic selection** returns
 to a reporting receiver when one is available.
@@ -985,7 +988,7 @@ You can send [noise levels](docs/observation-continuity.md#noise-by-channel)
 in `noise_by_channel`, [busy intervals](docs/observation-continuity.md#busy-time-by-channel)
 in `busy_by_channel` and [airtime](docs/observation-continuity.md#airtime-by-channel)
 in `airtime_by_channel`. Each list can stand alone. Include the same
-frequencies in every list you send. In **Radio sources → Wi-Fi channels**,
+frequencies in every list you send. In **Sources → Wi-Fi channels**,
 choose a frequency under **Airtime by channel**. Each bar uses the time
 the adapter spent on that frequency.
 
@@ -1025,7 +1028,7 @@ latest sweep per source.
 In **Surveys**, **Newest survey** follows the latest current report. Choose a
 receiver to stay with its source ID. If it stops reporting or disappears,
 the chart clears until that source reports again. When another receiver has
-a current survey, **Follow newest** switches back to automatic selection.
+a current survey, **Follow latest** switches back to automatic selection.
 The selection is local to the panel and resets on viewer or connection change.
 
 Choose a frequency range to see its peak, bin count and

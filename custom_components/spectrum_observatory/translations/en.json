@@ -2,24 +2,24 @@
   "config": {
     "step": {
       "user": {
-        "title": "Choose your data sources",
-        "description": "Start with the devices you already use in Home Assistant. You can change these settings later.",
+        "title": "Choose data sources",
+        "description": "You can change these settings later.",
         "data": {
           "use_bluetooth": "Nearby Bluetooth",
           "use_local_wifi": "Nearby Wi-Fi",
-          "use_ha_signal_strength": "Signal strength from Home Assistant sensors",
+          "use_ha_signal_strength": "Signal strength sensors",
           "use_mesh_diagnostics": "Mesh and Matter diagnostics"
         },
         "data_description": {
-          "use_bluetooth": "See how many devices your Home Assistant scanners detected recently.",
-          "use_local_wifi": "Use saved results from Wi-Fi adapters Home Assistant can access on Linux. This won’t start a scan.",
-          "use_ha_signal_strength": "Use the readings your sensors already send. Home Assistant won’t request extra readings.",
-          "use_mesh_diagnostics": "See available readings from Zigbee, Z-Wave, Thread and Matter."
+          "use_bluetooth": "Count nearby devices seen by Home Assistant’s Bluetooth scanners.",
+          "use_local_wifi": "Show saved results from Linux Wi-Fi adapters available to Home Assistant. This won’t start a scan.",
+          "use_ha_signal_strength": "Use readings already in Home Assistant without polling your sensors.",
+          "use_mesh_diagnostics": "Show available readings from Zigbee, Z-Wave, Thread and Matter."
         },
         "sections": {
           "external_receivers": {
             "name": "External receivers (optional)",
-            "description": "Already have a sender? Connect it here or come back later. These settings won’t install or start a sender.",
+            "description": "Skip this section unless you run a sender. Home Assistant won’t install or start one.",
             "data": {
               "collector_enabled": "Allow external receiver reports",
               "collector_key": "Receiver access key",
@@ -27,8 +27,8 @@
             },
             "data_description": {
               "collector_enabled": "Accept readings from senders that have your access key.",
-              "collector_key": "Use the same randomly generated key here and on your senders. Keep it private.",
-              "expected_receivers": "Get a warning when a fixed-band receiver stops reporting. Enter up to eight IDs separated by commas, like “attic, Studio_2”. Match the capitalization exactly."
+              "collector_key": "Use the same random key here and on every sender. Keep it private.",
+              "expected_receivers": "Get a warning if a fixed-band receiver stops reporting. Enter up to eight IDs separated by commas, like “attic, Studio_2”. IDs are case-sensitive."
             }
           }
         }
@@ -36,12 +36,12 @@
     },
     "error": {
       "input_disabled": "Turn on “Allow external receiver reports” or clear the access key.",
-      "missing_key": "Enter an access key to allow external receiver reports.",
+      "missing_key": "Enter an access key to accept receiver reports.",
       "invalid_key": "Generate a random key of 32–128 characters using English letters, digits, underscores or hyphens.",
-      "invalid_receivers": "Use 320 characters or fewer for the whole list, including spaces and commas.",
+      "invalid_receivers": "Use at most 320 characters, including spaces and commas.",
       "too_many_receivers": "Enter up to eight receiver IDs.",
       "empty_receiver_id": "Enter the missing receiver ID or remove the extra comma.",
-      "invalid_receiver_id": "Use 1–32 characters per ID. Start with an English letter or digit. You can also use underscores and hyphens after the first character.",
+      "invalid_receiver_id": "Start each ID with an English letter or digit. You can then use letters, digits, underscores and hyphens. Use 1–32 characters in total.",
       "duplicate_receiver_id": "Enter each receiver ID only once."
     },
     "abort": {
@@ -52,37 +52,37 @@
     "step": {
       "init": {
         "title": "Data sources",
-        "description": "Choose which readings to show. If a device stops reporting, its readings will appear as unavailable.",
+        "description": "Choose which readings to show. If a device stops reporting, its readings become unavailable.",
         "data": {
           "use_bluetooth": "Nearby Bluetooth",
           "use_local_wifi": "Nearby Wi-Fi",
-          "use_ha_signal_strength": "Signal strength from Home Assistant sensors",
+          "use_ha_signal_strength": "Signal strength sensors",
           "use_mesh_diagnostics": "Mesh and Matter diagnostics"
         },
         "data_description": {
-          "use_bluetooth": "See how many devices your Home Assistant scanners detected recently.",
-          "use_local_wifi": "Use saved results from Wi-Fi adapters Home Assistant can access on Linux. This won’t start a scan.",
-          "use_ha_signal_strength": "Use the readings your sensors already send. Home Assistant won’t request extra readings.",
-          "use_mesh_diagnostics": "See available readings from Zigbee, Z-Wave, Thread and Matter."
+          "use_bluetooth": "Count nearby devices seen by Home Assistant’s Bluetooth scanners.",
+          "use_local_wifi": "Show saved results from Linux Wi-Fi adapters available to Home Assistant. This won’t start a scan.",
+          "use_ha_signal_strength": "Use readings already in Home Assistant without polling your sensors.",
+          "use_mesh_diagnostics": "Show available readings from Zigbee, Z-Wave, Thread and Matter."
         },
         "sections": {
           "signal_selection": {
             "name": "Signal sensors",
-            "description": "Spectrum Observatory picks up to eight sensors automatically. Choose your own to keep the same numbers in the panel.",
+            "description": "Home Assistant picks up to eight sensors. Choose your own to keep their numbers fixed in the panel.",
             "data": {
               "signal_entities": "Sensors in panel order",
               "remove_missing_signals": "Close gaps in the panel",
               "automatic_signals": "Clear my list and choose automatically"
             },
             "data_description": {
-              "signal_entities": "Choose up to eight sensors that report dBm or dB. Changing the list renumbers the sensors in the order shown.",
+              "signal_entities": "Choose up to eight sensors that report dBm or dB. Changing the list renumbers them in the order shown.",
               "remove_missing_signals": "Home Assistant can’t find {missing_positions}. Close the gaps and renumber the remaining sensors.",
-              "automatic_signals": "This ignores the list above. Turning off signal strength instead keeps your list for later."
+              "automatic_signals": "This clears the list above. To keep it for later, turn off Signal strength sensors instead."
             }
           },
           "external_receivers": {
             "name": "External receivers (optional)",
-            "description": "Turning off reports revokes the access key for every sender. To stop a sender, turn it off on the device where it runs.",
+            "description": "Turning off reports revokes the key for all senders. Stop each sender on the device where it runs.",
             "data": {
               "collector_enabled": "Allow external receiver reports",
               "collector_key": "New receiver access key",
@@ -90,10 +90,10 @@
               "clear_receiver_watch": "Stop watching all receiver IDs"
             },
             "data_description": {
-              "collector_enabled": "If you turn reports off with an invalid list of IDs, your saved list stays in place unless you clear it.",
-              "collector_key": "Enter a key to turn reports on. Leave this blank to keep an active key. If you change it, update each sender too.",
-              "expected_receivers": "Get a warning when a fixed-band receiver stops reporting. Enter up to eight IDs separated by commas, like “attic, Studio_2”. Match the capitalization exactly.",
-              "clear_receiver_watch": "Ignore the list above and remove all saved IDs. This stops missing-report warnings. It won’t turn off reports or stop your senders."
+              "collector_enabled": "If you turn reports off with an invalid list of IDs, the saved list stays in place unless you clear it.",
+              "collector_key": "Enter a key to enable reports. Leave blank to keep the current key. If you change it, update each sender.",
+              "expected_receivers": "Get a warning if a fixed-band receiver stops reporting. Enter up to eight IDs separated by commas, like “attic, Studio_2”. IDs are case-sensitive.",
+              "clear_receiver_watch": "Clear all saved IDs and stop missing-report warnings. This ignores the list above. This won’t stop reports or senders."
             }
           }
         }
@@ -101,12 +101,12 @@
     },
     "error": {
       "input_disabled": "Turn on “Allow external receiver reports” or clear the access key.",
-      "missing_key": "Enter an access key to allow external receiver reports.",
+      "missing_key": "Enter an access key to accept receiver reports.",
       "invalid_key": "Generate a random key of 32–128 characters using English letters, digits, underscores or hyphens.",
-      "invalid_receivers": "Use 320 characters or fewer for the whole list, including spaces and commas.",
+      "invalid_receivers": "Use at most 320 characters, including spaces and commas.",
       "too_many_receivers": "Enter up to eight receiver IDs.",
       "empty_receiver_id": "Enter the missing receiver ID or remove the extra comma.",
-      "invalid_receiver_id": "Use 1–32 characters per ID. Start with an English letter or digit. You can also use underscores and hyphens after the first character.",
+      "invalid_receiver_id": "Start each ID with an English letter or digit. You can then use letters, digits, underscores and hyphens. Use 1–32 characters in total.",
       "duplicate_receiver_id": "Enter each receiver ID only once.",
       "choose_automatic": "Choose a sensor or select “Clear my list and choose automatically”.",
       "too_many_signals": "Choose up to eight signal sensors.",
@@ -114,7 +114,7 @@
       "invalid_signal": "Choose an enabled signal strength sensor that reports dBm or dB. If a sensor changed, reopen settings and choose it again."
     },
     "abort": {
-      "options_changed": "These settings changed while the form was open. Your edits weren’t saved. Reopen the settings to review the changes and try again."
+      "options_changed": "These settings changed while the form was open. Your edits weren’t saved. Reopen settings and try again."
     }
   }
 }

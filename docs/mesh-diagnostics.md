@@ -147,7 +147,7 @@ them. See [entry states and guidance](evidence/mesh-setup/README.md).
 ### Reading the availability chart
 
 Choose **View mesh history** on Overview to jump to the time slider.
-Under **Radio sources**, **Mesh availability** appears after two checks
+Under **Sources**, **Mesh availability** appears after two checks
 when at least one family was configured or had a check failure. Select a mark
 on any row to see how all networks looked at that check. The oldest check
 comes first. Use the arrow keys to move one check at a time. **Previous change** skips

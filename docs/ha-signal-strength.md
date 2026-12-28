@@ -3,7 +3,7 @@
 **Overview** shows up to three recent reports at first. If more are available,
 select **Show all** to compare up to eight sensors. Expanding the list keeps
 the same scale. The numbers in labels such as **HA signal 1** match those
-in **Radio sources**. The panel keeps entity names private.
+in **Sources**. The panel keeps entity names private.
 
 Times show when Home Assistant received each report. A sensor can repeat
 an older reading. Open **About these readings** below the sensors for
@@ -33,7 +33,7 @@ why the panel shows these readings separately.
 
 ## When did the report arrive?
 
-In **Radio sources → Receiver reports**, search for a sensor such as
+In **Sources → Receiver reports**, search for a sensor such as
 **HA signal 4**. Select its age, for example **28 s ago**, to see when
 Home Assistant received the latest report and the previous one, if
 available. You can keep several reports open at once. Select

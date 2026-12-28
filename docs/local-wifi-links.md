@@ -167,7 +167,7 @@ performance.
 
 ## Traffic and estimated throughput
 
-Open **Radio sources** and find **Wi-Fi links**. Check the source and
+Open **Sources** and find **Wi-Fi links**. Check the source and
 radio number. The same radio number can appear on several hosts.
 
 - **Estimated throughput** is how much data the adapter expects it can
@@ -270,7 +270,7 @@ reports a delivery error locally. JSON output to the terminal is unchanged.
 
 ## Wi-Fi link rates
 
-Open **Radio sources** and find **Wi-Fi links** or **Local Wi-Fi links**.
+Open **Sources** and find **Wi-Fi links** or **Local Wi-Fi links**.
 The first column shows the adapter and any link rates it reported.
 When a link is the main reading on **Overview**, its rates appear there
 too. An adapter may report one direction, both or neither.
@@ -414,7 +414,7 @@ counts must agree on the elapsed time whenever they include changes.
 ## Wi-Fi beacons
 
 An access point sends regular announcements called beacons. Open
-**Radio sources** and find your Wi-Fi link. If the driver reports its
+**Sources** and find your Wi-Fi link. If the driver reports its
 [beacon schedule](https://wireless.docs.kernel.org/en/latest/en/developers/documentation/ieee80211/power-savings.html),
 you can compare two settings across links.
 
@@ -764,7 +764,7 @@ as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).
 
 ## Saved access point
 
-Under **Radio sources → Wi-Fi links**, look for **Saved access point**.
+Under **Sources → Wi-Fi links**, look for **Saved access point**.
 A radio can have a saved reading for the access point you’re connected
 to even if the driver leaves out **Last packet**. In a comparison, the
 saved readings have their own [table and caption](https://www.w3.org/WAI/tutorials/tables/caption-summary/).
@@ -855,7 +855,7 @@ The overall link reading stays independent. The panel never fills it
 by averaging the chains.
 
 On a system with only a local link reading, use **Inspect local link**
-on the overview. **Radio sources** shows the first signal-bearing row
+on the overview. **Sources** shows the first signal-bearing row
 even when an earlier adapter is unassociated. **Last** and **Avg** are
 driver reports in dBm. The average period and sample time are unknown.
 At 40 seconds without a refreshed check, the table clears.

@@ -832,7 +832,7 @@ const root = loadFixture('partial-cache', false).shadowRoot;
   const bars = [...root.querySelectorAll('#overview-wifi-bars li')];
   const segments = key => root.querySelector('#trend .trend-' + key).getAttribute('d').match(/M/g).length;
   if (segments('wifi') !== 3 || segments('ble') !== 1 ||
-      !root.querySelector('#trend-note').textContent.includes('a source changes or starts reporting again'))
+      !root.querySelector('#trend-note').textContent.includes('a source changes or resumes reporting'))
     return next('Wi-Fi history should split at a missing reading and a change of interfaces');
   const previous = root.querySelector('#trend-previous');
   if (previous.hidden || previous.disabled) return next('Missing Wi-Fi change button');
@@ -5052,7 +5052,7 @@ def check_keyboard_path(post, code):
           B: text.includes('HA signal 1') && text.includes('-62 dBm'),
           C: text.includes('Setup failed (1)') && text.includes('1 of 2 entries loaded') && text.includes('Signal -77 to -52 dBm'),
           D: target.value === 13 && root.querySelector('#wifi-hardware-status').textContent.includes('don’t show channel activity'),
-          E: text.includes('dBFS') && root.querySelector('#next-step-detail').textContent.includes('sender runs separately on the device connected to your receiver'),
+          E: text.includes('dBFS') && root.querySelector('#next-step-detail').textContent.includes('sender runs on the device connected to your receiver'),
         };
         done(valid[code] ? 'ok' : 'Missing scenario detail: ' + text.slice(0, 150));
       }));
@@ -12097,9 +12097,14 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
   button.focus();
   const box = button.getBoundingClientRect();
   const copy = root.querySelector('#rises-empty').getBoundingClientRect();
+  const settings = root.querySelector('#events-settings');
+  const link = settings.getBoundingClientRect();
   done(root.activeElement === button && box.height >= 44 && box.bottom <= innerHeight &&
     root.querySelector('#signal-status').textContent === 'No recent power readings' &&
-    box.top - copy.bottom >= 12 && button.textContent === 'View radio sources' &&
+    box.top - copy.bottom >= 12 && button.textContent === 'View sources' &&
+    settings.textContent === 'Receiver settings' && settings.href === root.querySelector('#settings-link').href &&
+    link.height >= 44 && link.left >= 0 && link.right <= innerWidth && link.bottom <= innerHeight &&
+    (link.top >= box.bottom + 7 || link.left >= box.right + 7) &&
     box.left >= 0 && box.right <= innerWidth && root.querySelector('#rises-guide').hidden &&
     root.querySelector('#rises-empty').textContent.includes('External reports are off'));
 }));

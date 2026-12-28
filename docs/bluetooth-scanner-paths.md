@@ -221,7 +221,7 @@ so one device can count twice in a minute. Home Assistant sends the panel
 the count without the addresses. The **Recent Bluetooth advertisers** sensor
 keeps its existing name and reports the same count.
 
-In **Radio sources → Bluetooth nearby**, the numbers above the chart describe
+In **Sources → Bluetooth nearby**, the numbers above the chart describe
 Home Assistant's selected records from the last minute. The chart answers
 **How strong were the new reports since the last check?**
 Use **Previous change** to find an earlier change in scanner coverage.
@@ -378,7 +378,7 @@ This product includes software developed by UncleCode (https://x.com/unclecode) 
 
 ## Registered connection support
 
-In **Radio sources → Bluetooth nearby**, administrators can see how many
+In **Sources → Bluetooth nearby**, administrators can see how many
 scanners Home Assistant registers as able to connect. The count appears
 only for a complete, current list with a boolean `connectable` flag on
 every scanner. If one flag is unknown, the other scanners keep their
@@ -410,7 +410,7 @@ These checks do not qualify physical adapters or establish connection success.
 
 ## Bluetooth connection slots
 
-In **Radio sources → Bluetooth nearby**, select **View connection slots**
+In **Sources → Bluetooth nearby**, select **View connection slots**
 to find a scanner that reported a free slot. The shortcut prefers a
 matching scanner in your filtered results. If none reported a free slot,
 it opens a scanner with a count. If the shortcut clears your search,
@@ -452,7 +452,7 @@ no effect on the signal chart, sensors or alarms.
 
 ## Connection attempts
 
-In **Radio sources → Receiver reports**, look for **Connection attempts
+In **Sources → Receiver reports**, look for **Connection attempts
 in progress**. A **2** means Home Assistant had two connection attempts
 underway through that scanner at the last check. Both attempts could be
 for the same device. **0** means the scanner reported no attempts in
@@ -480,7 +480,7 @@ connection, reserves a slot or changes the scan mode.
 
 ## Cached advertiser TX power
 
-In **Radio sources → Receiver reports**, **Received signal** is what the scanner
+In **Sources → Receiver reports**, **Received signal** is what the scanner
 heard. **Device TX power** is the transmit power the other device reported
 in a Bluetooth advertisement. **Report received** shows how long ago Home
 Assistant received the selected report. The saved power may be older.
@@ -550,7 +550,7 @@ if the disappearing shortcut had focus. A single check cannot establish a
 hardware fault. No action on this panel starts or restarts scanning.
 
 If every scanner is listed but only some report activity, open
-**Radio sources → Bluetooth nearby** and select **Activity** under
+**Sources → Bluetooth nearby** and select **Activity** under
 **Scanners reporting**. A count of **1 of 2** means one scanner reported
 its state. It could be
 scanning, paused while connecting or not scanning. The shortcut prefers
@@ -717,7 +717,7 @@ See the [source receipts](evidence/bleexpiry/receipts.json).
 
 ## Requested and current scanning modes
 
-In **Radio sources → Bluetooth nearby**, look under **Scanning at last
+In **Sources → Bluetooth nearby**, look under **Scanning at last
 check**. Choose **Active** to see a scanner set to request extra
 details, or **Passive** for one that was listening. The number beside
 each link counts scanners. For example, **Active · 1** and **Passive · 2**

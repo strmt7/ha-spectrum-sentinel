@@ -359,8 +359,8 @@ legacy request before removing server support for the new field.
 ### UI-2: Request only what is visible
 
 **Frontend, after UI-1 and API-1.** Make `#showPage`, `#refresh` and the
-request identity agree on the workspace and source. Overview, Radio sources
-and Events request summary. Live spectrum and Surveys request only their
+request identity agree on the workspace and source. Overview, Sources
+and Events request summary. Spectrum and Surveys request only their
 own detail. Preserve the separate, explicit export action. Show waiting,
 not an empty chart or a false alarm transition, until a fresh detail arrives.
 
@@ -747,7 +747,7 @@ widths. Core checks the snapshot, the panel test keeps focus between
 identical polls and the 320 CSS pixel browser fixture checks that the
 column headings and each number with its MHz unit stay together at 125% text size.
 
-**Supported Wi-Fi roles.** [Radio sources](observation-continuity.md#supported-wi-fi-roles)
+**Supported Wi-Fi roles.** [Sources](observation-continuity.md#supported-wi-fi-roles)
 lists the roles Linux reports for each adapter, even without band data.
 The [driver review](evidence/device-compatibility/linux-wireless.md#interface-roles)
 explains why this uses the current inventory. Fixtures cover 14 roles,
@@ -1404,6 +1404,16 @@ image; never change the working integration to mask an image failure.
 
 ### UX-1: Keep advanced hardware optional
 
+**First use and recovery.** The [interface review](evidence/competitive-review/interface-review.md#setup-and-navigation)
+compares installed forms, menus and empty states. Use **Spectrum** and
+**Sources** for the tabs previously called Live spectrum and Radio sources.
+On **Events**, an administrator with reports off can now open receiver
+settings or view existing sources. Check the keyboard handoff as reports
+resume in [panel tests](../tests/panel.test.mjs) and both actions in
+`events-empty-phone.png` from the hosted sidebar job. In the next
+[observed session](evidence/ux-1/README.md), ask what the person would
+do with no receiver. Record where they go without naming the controls.
+
 Setup and options distinguish missing, malformed and unused receiver keys.
 If validation fails, Core suggests the previous **Stop watching all receiver IDs**
 choice. Omitting that checkbox on retry does not authorize removal. The
@@ -1517,7 +1527,7 @@ opens the fourth sensor's times by keyboard and pointer and closes them
 with Escape at 320 and 1360 CSS pixels. At 320 pixels the eighth sensor
 also checks minutes and seconds at 125% text. Measure the sensor name on
 one line, clear of the arrow and focus outline. In a follow-up to exercise F,
-ask a participant to find when both reports arrived from Radio sources.
+ask a participant to find when both reports arrived from Sources.
 
 **Missing signal readings.** In a mixed set, Overview counts each
 tracked sensor once. Follow **Check missing readings** to the first
@@ -1709,7 +1719,7 @@ numbers, adapter names and frequencies, plus [signal group alignment](../DESIGN.
 The mixed scales are a synthetic test case. Hardware qualification and
 observed first use remain open.
 
-**Finding a report.** On Radio sources, **Jump to section** follows the
+**Finding a report.** On Sources, **Jump to** follows the
 headings present in the current snapshot. If a report disappears while
 its shortcut has focus, focus returns to the button. Tests cover a held
 link, access changes and keyboard navigation at 320 px with enlarged text.
@@ -1766,7 +1776,7 @@ working report heading back to the original Overview shortcut.
 
 **Wi-Fi without saved results.** Show [one connection](local-wifi-links.md)
 when a link is the main action and no chart or other report fills Overview.
-Use the same validated rows as Radio sources. Prefer signal, then a link
+Use the same validated rows as Sources. Prefer signal, then a link
 with a comparable interval, then totals, then a link rate, then idle time. Keep a separate
 shortcut when another source has priority. The preview follows
 [summary list guidance](https://design-system.service.gov.uk/components/summary-list/).
@@ -1938,7 +1948,7 @@ test checks focus recovery when readings expire.
 
 The Overview status explains the readings a user has. A zero count,
 a Bluetooth reset, idle scanners and disabled monitoring get distinct
-messages. The receiver setup card and Live spectrum still explain the
+messages. The receiver setup card and Spectrum still explain the
 hardware requirement. Power alerts take priority over nearby activity.
 This follows [Home Assistant’s writing guidance](https://contributors.home-assistant.io/writing/reference/style/)
 and [Microsoft’s advice on relevant UI content](https://learn.microsoft.com/en-us/power-platform/well-architected/experience-optimization/user-interface-content).
@@ -2166,7 +2176,7 @@ The [hosted resize check](../tests/sidebar_browser.py) visits each tab
 at 320 px with [200% text](https://www.w3.org/WAI/WCAG22/Understanding/resize-text.html).
 It then widens the panel to 600 px at default text size, checks all five
 names and presses Enter after focus moves from the disappearing arrow
-to Radio sources. Inspect `workspace-tabs-compact.png` and the
+to Sources. Inspect `workspace-tabs-compact.png` and the
 [source records](evidence/workspace-navigation/receipts.json).
 
 **Going straight to a view.** At 320 px with enlarged text, only one
@@ -2188,7 +2198,7 @@ and events already handled by the host alone. Test both focus and the
 requested data so navigating browser history cannot trigger a view change
 in the panel.
 
-Live spectrum, Surveys and Events keep their own status when nearby
+Spectrum, Surveys and Events keep their own status when nearby
 Wi-Fi or Bluetooth results arrive. Past events can still be reviewed
 without a current power reading. The Surveys tab counts receivers with
 recent recordings and explains whether the view follows the newest recording
@@ -2321,7 +2331,7 @@ reordering and clears on return, removal or a manual tab change.
 On phones, the explanation below each source uses the full row. The large-text
 browser check verifies that the field label leaves room for the explanation.
 
-Compare the [check and report times](receiver-paths.md) on Radio sources.
+Compare the [check and report times](receiver-paths.md) on Sources.
 A new check can still show an older reading. Home Assistant's
 [last reported time](https://www.home-assistant.io/docs/configuration/state_object/)
 records a state write, even if the value stayed the same. For saved Wi-Fi
@@ -2706,7 +2716,7 @@ Wi-Fi busy time and noise link directly to their contributing adapters.
 A single Wi-Fi source needs only a name. Keep the **Source** menu if the
 selected radio disappears so the user can choose the remaining radio.
 **Compare by band** keeps one zero-based count scale for Overview and
-Radio sources, including when a filter hides the largest row. Bar length
+Sources, including when a filter hides the largest row. Bar length
 shows the number of frequencies the driver lists. A [striped segment](https://www.w3.org/WAI/WCAG21/Techniques/general/G111)
 marks disabled frequencies. The remaining axis stays blank. Radar and
 transmission restrictions can overlap, so they stay outside the
@@ -2714,7 +2724,7 @@ transmission restrictions can overlap, so they stay outside the
 
 **Browse Wi-Fi bands.** The first-use capture at `3e4508e` described
 two adapters as one. Count distinct [Linux wireless devices](https://docs.kernel.org/driver-api/80211/cfg80211.html)
-across the same inventory used by Radio sources. Keep the three-row
+across the same inventory used by Sources. Keep the three-row
 preview and [page controls](https://design-system.service.gov.uk/components/pagination/)
 for longer lists. Like [WiFi Explorer’s band filter](https://www.intuitibits.com/2018/04/08/filtering-results-wifi-explorer/),
 the band shortcut narrows the results. Use the existing comparison and
@@ -2752,13 +2762,13 @@ distinguishes individual unmapped centers even if driver band IDs match.
 See the [ONS scale guidance](https://service-manual.ons.gov.uk/data-visualisation/guidance/axes-and-gridlines#consistent-axis-scales)
 and [Linux channel flags](https://docs.kernel.org/driver-api/80211/cfg80211.html).
 Check the DOM tests and the hosted activity cursor exercise at both widths.
-Live spectrum compares the selected mean with the baseline for that bin.
+Spectrum compares the selected mean with the baseline for that bin.
 The hosted keyboard exercise returns to the peak frequency while keeping
 the historical report pinned. No comparison is applied to an older report.
 The receiver warning opens the exact missing or overdue ID from any tab.
-Live spectrum keeps shortcuts for other affected receivers only.
+Spectrum keeps shortcuts for other affected receivers only.
 The hosted keyboard check opens **Studio** while **studio** is reporting,
-then switches to an overdue receiver without leaving **Live spectrum**.
+then switches to an overdue receiver without leaving **Spectrum**.
 The [status message](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)
 names unavailable IDs separately from the action buttons.
 The receiver view distinguishes first setup, waiting for a first report,
@@ -2806,7 +2816,7 @@ retain their original values.
 An empty Events list explains whether readings are missing, the receiver
 is learning a baseline or monitoring is active. With external reports off,
 **View radio sources** opens the existing summary without requesting new
-measurements. Otherwise **Open Live spectrum** requests receiver details
+measurements. Otherwise **Open spectrum** requests receiver details
 on demand. A missing event list is shown
 as unavailable. See the [PatternFly empty state guidelines](https://www.patternfly.org/components/empty-state/design-guidelines/).
 
@@ -2925,7 +2935,7 @@ range and pairs striped gaps with text. See the [keyboard and visual checks](evi
 An explicit survey source remains selected through expiry and removal.
 [Recovery checks](evidence/ux-1/README.md#survey-source-recovery) exercise
 a returning source, keyboard switching and viewer isolation.
-**View** keeps the named survey receiver selected. **Follow newest** allows
+**View** keeps the named survey receiver selected. **Follow latest** allows
 the receiver to change. The shortcut uses the same measurement time and
 case-sensitive ID ordering as `SweepFeed.detail`. The two recovery views
 share [focus handling](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/)
@@ -2942,12 +2952,12 @@ at 125% text size and keeps the peak frequency below the power reading.
 keeps the selected trace separate from the overall rise indication. Overview
 prioritizes the same power source as the automatic Core selection.
 When readings stop, the [named action](https://design-system.service.gov.uk/components/button/)
-opens one receiver. **Use auto mode** lets the panel follow future rises.
+opens one receiver. **Select automatically** lets the panel follow future rises.
 If a refresh replaces the named action while it has focus, [keyboard focus](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html)
 returns to the receiver picker. The next keypress cannot activate the replacement.
 [Baseline learning](evidence/ux-1/README.md#baseline-learning) explains why
 the selected receiver needs comparable reports before checking for rises.
-Live spectrum and Overview share a labelled progress bar. At narrow widths,
+Spectrum and Overview share a labelled progress bar. At narrow widths,
 the [measurement summary](https://design-system.service.gov.uk/components/summary-list/)
 places each value opposite its label. The phone fixture checks the right
 edges, unbroken readings and the keyboard shortcut to the peak. See
@@ -3001,7 +3011,7 @@ returns to the report picker when the shortcut becomes unavailable.
 When bins tie, the lower frequency wins. A grouped column shows the maximum
 separately only if it differs at the displayed precision. Smaller differences
 are labeled as less than 0.1 dB. Selecting a frequency on the live
-trace keeps that report pinned. **Follow newest** resumes live updates.
+trace keeps that report pinned. **Follow latest** resumes live updates.
 The [browser test](../tests/sidebar_browser.py) checks a two-bin column with
 touch and mouse input. See [Keysight’s trace time markers](https://helpfiles.keysight.com/csg/89600B/Webhelp/Subsystems/gui/content/markers_position_tracetime.htm).
 [Power references and bin widths](evidence/ux-1/README.md#power-references-and-bin-widths)
@@ -3038,8 +3048,8 @@ coverage in one sentence and show a useful passive chart first. Advanced
 receiver setup stays collapsed unless selected. Keep a synthetic example
 visibly labeled, with no path into events or stored measurements.
 
-**In development.** Without a receiver, Live spectrum now leads to the
-section list in Radio sources. An optional simulated trace shows how
+**In development.** Without a receiver, Spectrum now leads to the
+section list in Sources. An optional simulated trace shows how
 to read a peak and its baseline. Opening it or expanding setup makes no
 request. The [Home Assistant empty state guidance](https://contributors.home-assistant.io/design/patterns/empty-states/)
 informed the primary action. The [slider pattern](https://www.w3.org/WAI/ARIA/apg/patterns/slider/)
@@ -3049,7 +3059,7 @@ informed the keyboard and point controls. See the [nine source receipts](evidenc
 access loss and replacement by a live frame. The [browser fixture](../tests/sidebar_browser.py)
 adds the expanded sample and setup at 14 panel widths and two text sizes.
 At 320 px with 125% text, it checks Home, End, Back to peak, setting and
-returning to a sample marker, Escape and the trip to Radio sources.
+returning to a sample marker, Escape and the trip to Sources.
 The sample and live chart use separate instances of the same marker
 control. Routine polls leave the illustration intact. Returning from a
 hidden panel redraws it with the current number format. See

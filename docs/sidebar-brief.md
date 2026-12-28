@@ -22,7 +22,7 @@ phones the roster stacks below the chart and the tabs remain reachable.
 
 **FORM:** Status desk, code-led. Surface seed `681a3ab9`, candidate six. A
 single cursor reads both observation counts at the chosen instant, without
-creating observations between missing samples. Live spectrum has its own
+creating observations between missing samples. Spectrum has its own
 cursor and waterfall. An on-demand example is explicitly simulated and is
 never part of monitoring or history.
 

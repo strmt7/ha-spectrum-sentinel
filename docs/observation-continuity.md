@@ -381,7 +381,7 @@ as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).
 
 ## Adapter airtime
 
-**Radio sources → Wi-Fi channel observations** shows receive and transmit
+**Sources → Wi-Fi channel observations** shows receive and transmit
 time when reported by the selected adapter. Each bar uses the same
 driver-reported active time on the operating channel. An interval can
 include 0 ms of reception. An absent direction has no bar. When there
@@ -429,7 +429,7 @@ as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).
 
 ## Airtime by channel
 
-Open **Radio sources → Wi-Fi channels**. Under **Airtime by channel**,
+Open **Sources → Wi-Fi channels**. Under **Airtime by channel**,
 choose a frequency to see the activities the driver timed. The first
 view uses the lowest frequency with an interval. A missing reading
 clears the bars. If a refresh drops the selected frequency, choose
@@ -517,7 +517,7 @@ counters on a physical radio.
 
 ## Wi-Fi operating channels
 
-In **Radio sources → Wi-Fi channels**, select an interface to see its
+In **Sources → Wi-Fi channels**, select an interface to see its
 control frequency and channel width when the driver supplies them.
 For example, a control frequency of 5180 MHz can belong to a wider channel
 centered at 5210 MHz. A width of 80 + 80 MHz means two separate segments.
@@ -597,7 +597,7 @@ operating width. Each link can have only one layout across
 
 ## Wi-Fi transmit queues
 
-In **Radio sources → Wi-Fi channels**, select an interface. When the
+In **Sources → Wi-Fi channels**, select an interface. When the
 driver supplies queue statistics, **At last check** shows how many
 packets or bytes were waiting to leave the queue. **Between checks**
 shows changes over the displayed interval. A queue can be empty now
@@ -652,7 +652,7 @@ never change the adapter settings or trigger a scan.
 
 ## Wi-Fi transmit power
 
-Open **Radio sources → Wi-Fi channels** and choose a source. If the driver
+Open **Sources → Wi-Fi channels** and choose a source. If the driver
 reports transmit power, the panel shows its setting in dBm. Multi-link
 devices can have different settings for each link. A zero is a reading.
 A missing value leaves the setting out. The driver setting cannot tell
@@ -762,7 +762,7 @@ elapsed interval. Times may overlap and shared radios can appear under
 multiple interfaces. Do not sum them or infer channel occupancy, interference,
 power or who initiated a scan.
 
-Overview and Radio sources use the same [chart labels](https://service-manual.ons.gov.uk/data-visualisation/guidance/chart-text).
+Overview and Sources use the same [chart labels](https://service-manual.ons.gov.uk/data-visualisation/guidance/chart-text).
 Durations of at least one second use [seconds](https://learn.microsoft.com/en-us/style-guide/a-z-word-list-term-collections/term-collections/date-time-terms)
 with millisecond precision. For example, 4,213 ms appears as 4.213 s in
 English. A positive scan duration means the driver recorded time spent
@@ -1002,7 +1002,7 @@ on twelve. The bar still shows 18 centers without a disabled flag. You
 cannot subtract twelve again to infer which channels are usable. The
 sets can overlap, and other restrictions may apply.
 
-On Radio sources, each local band reports two additional counts from the
+On Sources, each local band reports two additional counts from the
 existing Linux inventory. Each physical center contributes at most once
 to each count, even across split replies or different driver band IDs.
 
@@ -1030,7 +1030,7 @@ omit metadata or report different restrictions with another firmware build.
 
 ### Physical radios inside an adapter
 
-In **Radio sources**, open **Local Wi-Fi adapters**. If the driver
+In **Sources**, open **Local Wi-Fi adapters**. If the driver
 describes the radios separately, **Radios by adapter** shows each one
 with its frequency ranges and connected antenna count when available.
 For example, Adapter 8 might have a 2.4 GHz radio and a second radio
@@ -1074,7 +1074,7 @@ never infers permission from a link number or frequency range.
 
 ### From a Wi-Fi interface to its adapter
 
-In **Radio sources**, choose a local source under **Wi-Fi channels**.
+In **Sources**, choose a local source under **Wi-Fi channels**.
 Use **View Adapter** to see its bands and antennas. For example, an
 interface called `radio-17` can belong to **Adapter 8**. The first
 number is an interface index. The second identifies the Linux
@@ -1128,7 +1128,7 @@ These controls use the latest report without asking the radio to scan.
 
 ### Filter by adapter
 
-Open **Radio sources** and choose an **Adapter** to see its frequencies,
+Open **Sources** and choose an **Adapter** to see its frequencies,
 stream counts, power limits and antennas together. The selector appears
 when Home Assistant lists two or more local Wi-Fi adapters or you've
 selected one. An adapter can appear even if all it reports is a list of
@@ -1166,7 +1166,7 @@ and band pairs. It never uses the position in the list to match a radio.
 
 ### Wi-Fi 4 and 5 spatial streams
 
-Open **Radio sources** and expand **Streams by mode** under a
+Open **Sources** and expand **Streams by mode** under a
 band. If Wi-Fi 4 shows **2** under **Receive** and a dash under **Send**,
 the driver lists two receive streams and leaves the send limit unknown.
 These counts can vary with channel width. The driver reports them for
@@ -1184,7 +1184,7 @@ nor a particular channel width is inferred.
 
 ### Wi-Fi 7 spatial streams
 
-In **Radio sources**, expand **Wi-Fi 7 spatial streams** for a band.
+In **Sources**, expand **Wi-Fi 7 spatial streams** for a band.
 A radio can support four streams at 80 MHz and two at 320 MHz.
 Each column shows the highest count the driver reports across data
 rates for that width. The two peaks can occur at different rates.
@@ -1206,7 +1206,7 @@ values. It uses the same inventory read for both generations.
 
 ### Wi-Fi 6 spatial streams
 
-In **Radio sources**, find a Wi-Fi band and expand **Wi-Fi 6 spatial
+In **Sources**, find a Wi-Fi band and expand **Wi-Fi 6 spatial
 streams**. A client with **2** under **Receive** and **1** under **Send**
 can receive two streams at once but send only one. A wider channel can
 have a different limit. **80+80 MHz** uses two separate 80 MHz blocks.
@@ -1224,7 +1224,7 @@ the row disappears. This uses the existing inventory read.
 
 ### Supported Wi-Fi roles
 
-Open **Radio sources → Local Wi-Fi adapters → Supported Wi-Fi roles**.
+Open **Sources → Local Wi-Fi adapters → Supported Wi-Fi roles**.
 Choose an adapter to see whether Linux lists it as a client, an access
 point, a mesh node or another type of interface. **Software** means
 Linux manages that role in software. A missing label leaves that detail
@@ -1246,7 +1246,7 @@ supported roles visible. The lists expire with the adapter inventory.
 
 ### Wi-Fi modes by role
 
-Open **Radio sources** and choose a band under **Local Wi-Fi adapters**.
+Open **Sources** and choose a band under **Local Wi-Fi adapters**.
 A radio might list Wi-Fi 6 and Wi-Fi 7 as a client but only Wi-Fi 6 as
 an access point. The table shows what the driver reports for each role.
 It can't tell you which mode your connection uses or whether two roles
@@ -1278,7 +1278,7 @@ scans or interface changes are needed.
 
 ### Wi-Fi HaLow
 
-Open **Radio sources** and choose **Sub-1 GHz** under **Compare by band**.
+Open **Sources** and choose **Sub-1 GHz** under **Compare by band**.
 With a single band, scroll to the adapter’s frequencies. **Wi-Fi HaLow
 (802.11ah)** appears only when the driver supplies the matching capability
 report. A frequency below 1 GHz alone cannot identify the radio mode.
@@ -1312,7 +1312,7 @@ remains available. No raw capability bytes enter the snapshot.
 
 ### 60 GHz Wi-Fi
 
-Under **Radio sources**, select **60 GHz** to see a radio’s 802.11ay
+Under **Sources**, select **60 GHz** to see a radio’s 802.11ay
 options when available. A single 4.32 GHz block spans adjacent channels.
 Two 2.16 GHz blocks can be separate. The driver reports these options
 for the whole band. Its channel map can include disabled frequencies.
@@ -1334,7 +1334,7 @@ frequency list intact. No additional device request is needed.
 
 ### Radar checks (DFS)
 
-In **Radio sources**, choose a band under **Local Wi-Fi adapters**.
+In **Sources**, choose a band under **Local Wi-Fi adapters**.
 When the driver reports dynamic frequency selection (DFS) data, you can
 see how many frequencies need a check, are unavailable or have passed
 a check. These counts exclude disabled frequencies. “Status unknown”
@@ -1387,7 +1387,7 @@ The panel never extrapolates the timer or infers a radar event.
 
 ### Narrow channel widths
 
-In **Radio sources**, open the local Wi-Fi band list. Under **Channel
+In **Sources**, open the local Wi-Fi band list. Under **Channel
 widths reported by the driver**, “2 MHz · 12 of 24” means the driver
 listed 2 MHz on twelve of the 24 frequencies it didn't disable. One
 frequency can list several widths. Open **Widths by frequency** to see
@@ -1448,7 +1448,7 @@ for their scope.
 
 ## Wi-Fi power spectral density limits
 
-**Radio sources** shows a regulatory power spectral density limit when
+**Sources** shows a regulatory power spectral density limit when
 the Linux driver inventory provides it. A range of −5 to 0 dBm for 4 of
 18 frequencies means four non-disabled centers supplied consistent limits.
 The comparison covers only those four centers. A missing value leaves
@@ -1547,7 +1547,7 @@ Reuse of all three identifiers between checks can go undetected.
 For a band with just one listed frequency, the panel accepts a single
 validated limit. It never substitutes a band range for a missing reading.
 
-On Radio sources, a range of 17 to 23 dBm for 16 of 18 frequencies means
+On Sources, a range of 17 to 23 dBm for 16 of 18 frequencies means
 that 16 centers supplied consistent limits. The range describes the lowest
 and highest of those limits. The other two have no usable limit in this
 report. The denominator excludes disabled centers. Other restrictions
@@ -1603,7 +1603,7 @@ synthetic cases cannot establish a particular adapter's calibration.
 ## Wi-Fi inventory after suspend
 
 A host can sleep through a radio change while its monotonic clock advances
-only a few seconds. After a detected resume, Radio sources clears the old
+only a few seconds. After a detected resume, Sources clears the old
 frequency groups, transmit limits, restrictions and interface counts.
 Both inventory paths become stale. The last completed check time remains
 available. A failed or interrupted refresh cannot give old values a new
@@ -1721,7 +1721,7 @@ triggering another read or hiding the registered scanners.
 
 ## Wi-Fi antenna configuration
 
-On Radio sources, **2 of 3** under Receive means the driver allows two
+On Sources, **2 of 3** under Receive means the driver allows two
 of the three antennas it lists for receive configuration. **2 listed**
 means only the available count is reliable. A dash means that direction
 has no usable availability count. Receive and transmit can differ.
@@ -1759,7 +1759,7 @@ identify the source pages. Physical antenna wiring remains unverified.
 
 ## Missing operating-channel surveys
 
-On Radio sources, choose a Wi-Fi observer to see why its current check
+On Sources, choose a Wi-Fi observer to see why its current check
 has no channel survey. A working access-point cache can coexist with
 any of these results. The next valid survey replaces the explanation.
 The first counter observation after a gap establishes a new baseline.

@@ -102,7 +102,7 @@ doesn't give away how to get there.
   the participant distinguishes the two cases.
 
 Optional follow-up to F, after recording the first attempt separately.
-Start on **Radio sources** and ask when the two reports for HA signal 4
+Start on **Sources** and ask when the two reports for HA signal 4
 arrived. Can the participant find both times and return to the filtered
 list? Look for the report age in the matching row. Check the displayed
 offset before comparing local times. In UTC the latest report arrived
@@ -176,7 +176,7 @@ sticky label. Check keyboard focus manually as well, especially with
 
 ## Multiple Wi-Fi adapters
 
-An inspection choice in Radio sources used to change the Overview chart.
+An inspection choice in Sources used to change the Overview chart.
 Selecting an idle interface could hide another adapter's live data.
 Overview now chooses the first adapter with usable cached channel counts,
 then falls back to busy time, RX or TX airtime, and finally noise. The first
@@ -242,7 +242,7 @@ inspection action. Opening either view reuses the Home Assistant snapshot.
 With several matches, either shortcut narrows **Source** to the affected
 interfaces or stale hosts. **Clear filter** appears only when the menu
 omits other entries. It returns focus to the same selection in the full
-list. The filter also clears on leaving Radio sources, losing the current
+list. The filter also clears on leaving Sources, losing the current
 snapshot, recovery of the selected entry or fewer than two matches.
 The DOM tests use three missing lists among 36 interfaces and two stale
 hosts, one with an older report. The hosted keyboard check opens both
@@ -400,7 +400,7 @@ The panel keeps a manually selected source ID when a sweep expires or leaves
 the bounded cache. It clears the trace, readings and cursor. The empty state
 distinguishes a stale report from a missing source. The usual polling interval
 continues. When another receiver has a current survey, **View** followed
-by its ID keeps that receiver selected. **Follow newest** switches to
+by its ID keeps that receiver selected. **Follow latest** switches to
 automatic selection and can change receivers as new reports arrive.
 Both actions return focus to the selector. If the named action changes
 while focused, focus returns to the selector before the old button disappears.
@@ -409,7 +409,7 @@ An ID may be reused by a collector, so this choice cannot prove physical identit
 The DOM test covers a mismatched reply, eviction, return, switching and
 viewer change. The isolated Core check requests a missing ID alongside a
 current survey. The hosted `survey-stale-phone.png` fixture tests expiry with
-another receiver present. Enter on **Follow newest** must restore automatic
+another receiver present. Enter on **Follow latest** must restore automatic
 selection. Enter on **View studio** must select `studio` and show all its bands.
 
 Design references include W3C guidance on [status messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html),
@@ -529,9 +529,9 @@ Overview uses a [labelled progress bar](https://developer.mozilla.org/en-US/docs
 for each learning receiver with a valid count and target. It never assumes
 a target for older summaries. The count stays visible in the shortcut and
 updates in place. If the only receiver finishes learning while its shortcut
-has focus, focus moves to the Live spectrum button.
+has focus, focus moves to the Spectrum button.
 
-Live spectrum shows the same progress for the selected receiver. When
+Spectrum shows the same progress for the selected receiver. When
 automatic selection changes receivers, the label, count and target follow
 the new reading. Missing or invalid counts remove the bar. At 320 CSS
 pixels and 125% text, the hosted check verifies the alignment of the four
@@ -553,7 +553,7 @@ The panel keeps an explicit power source ID through stale readings and
 removal, within the current viewer and connection. A stale selection clears
 the trace, peak, cursor and waterfall. When another receiver reports, the
 panel offers two choices. **View** followed by a receiver ID keeps that
-receiver selected across updates. **Use auto mode** follows the
+receiver selected across updates. **Select automatically** follows the
 current priority, starting with sustained rises. If a new report replaces
 the focused shortcut, focus returns to the receiver picker. The overall rise indication still reflects
 all monitored receivers. It names a single elevated source or reports the
@@ -573,7 +573,7 @@ before and after the switch.
 
 ### Live frequency comparison
 
-Without a receiver, open **Try a sample** and set a marker on the peak.
+Without a receiver, open **Show sample** and set a marker on the peak.
 Press Home. In the example the first bin is 12.9 MHz lower and 27.2 dB
 weaker. Check that the simulation label stays visible and that Escape
 clears the marker. With a receiver, check the following separately.
@@ -605,7 +605,7 @@ Select a frequency, then choose a timestamp under Power over time.
 Row 1 is newest. The selection follows the measurement timestamp through
 incoming reports. If that timestamp disappears, the reading and dot
 disappear and the selector offers recovery. A receiver, grid or unit
-change restores **Follow newest**. The live trace continues independently.
+change restores **Follow latest**. The live trace continues independently.
 Press Tab from a pinned report, then Enter on **Show latest**. The report
 picker should regain focus and the frequency should stay put, even if the
 selected report has expired. The shortcut reads the existing history and

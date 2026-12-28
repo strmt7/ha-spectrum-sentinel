@@ -29,7 +29,7 @@ See the [source records](docs/evidence/dark-panel/receipts.json).
 
 ## Report navigation
 
-**Jump to section** lists visible reports on Radio sources. Enter moves
+**Jump to** lists visible reports on Sources. Enter moves
 focus to the selected heading. Press Escape in the list to close it.
 At a report heading, use **Sections** or Escape to reopen the list
 at the original shortcut. A report opened from Overview has an **Overview**
@@ -54,9 +54,9 @@ Check both edges of the scroll area and the space below the sticky header.
 | View | Primary question | Primary output |
 | --- | --- | --- |
 | Overview | What's reporting? | Nearby activity, signal readings and a shortcut to the source |
-| Live spectrum | What's being measured? | Trace, baseline and waterfall |
+| Spectrum | What's being measured? | Trace, baseline and waterfall |
 | Surveys | What did we record? | Measured bins, times and gaps |
-| Radio sources | What's available? | Channel, link, Bluetooth, mesh and receiver reports |
+| Sources | What's available? | Channel, link, Bluetooth, mesh and receiver reports |
 | Events | What changed? | Measured rises and related reports |
 
 The [tab list](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/) is a single
@@ -73,8 +73,8 @@ mark the current page with a check. Escape returns to **All views**.
 Choosing a view moves focus to its tab. If all tabs fit after a resize,
 close the list and move focus from a disappearing control to that tab.
 
-Overview, Radio sources and Events share a summary. Moving between them
-reuses that snapshot. Entering Live spectrum or Surveys requests only
+Overview, Sources and Events share a summary. Moving between them
+reuses that snapshot. Entering Spectrum or Surveys requests only
 the matching detail. Returning to a summary requests no measurement arrays.
 A scope change hides the previous chart until the new reply arrives.
 Hidden documents stop polling. A server explicitly rejecting the view field
@@ -178,7 +178,7 @@ later cannot explain what was known at detection.
   counts. A solid plum median and dashed strongest signal show only new
   selected reports at each check. Isolated readings are dots. The keyboard
   cursor follows its selected timestamp until that check leaves the window.
-- **Radio sources** shows a ranked channel-count view and a separate meter for
+- **Sources** shows a ranked channel-count view and a separate meter for
   driver-reported busy time. If there is no cached access-point observation,
   any valid local driver inventory still shows as a separate chart. Its meter
   is the share of listed centers not marked disabled, not airtime or measured
@@ -195,8 +195,8 @@ later cannot explain what was known at detection.
   moves the slider to the strongest visible bin. Keep the return action
   beside the readout and include the segment number for overlaps. Chipset FFT
   surveys use a relative scale. Each ath9k HT40 half has its own reference.
-- With no spectrum receiver configured, lead with **Browse radio sources**
-  and keep setup collapsed. **Try a sample** draws a labeled simulation
+- With no spectrum receiver configured, lead with **View sources**
+  and keep setup collapsed. **Show sample** draws a labeled simulation
   locally. It shares the live chart renderer and keeps its cursor separate.
   It never reaches Events. Live data replaces it, moving focus from the
   sample to the real frequency slider. Keep **Simulated** beside the
