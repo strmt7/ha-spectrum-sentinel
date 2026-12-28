@@ -816,6 +816,13 @@
     const related = { id: 'Bridge 1', medium: 'FSK', measured_at: now - 8, window_s: 10,
       center_hz: 2437000000, bandwidth_hz: 2000000, metrics: { snr_db: 14 } };
     if (mode === 'review') data.recent_rises = [{ ...rise, radio_context: [related] }];
+    if (mode === 'review' && scenario.multiple) {
+      const source = 'upstairs-' + 'x'.repeat(22) + 'b';
+      data.recent_rises.push(
+        { ...rise, source, measured_at: now - 60, received_at: now - 59, evidence_id: 'b'.repeat(32) },
+        { ...rise, source: source.toUpperCase(), measured_at: now - 80, received_at: now - 79, evidence_id: 'c'.repeat(32) },
+      );
+    }
     // HA theme tokens and browser preferences can disagree. Neither should
     // change the panel's palette, including native inputs and disabled states.
     document.body.style.setProperty('--primary-background-color', dark ? '#212121' : '#fafafa');

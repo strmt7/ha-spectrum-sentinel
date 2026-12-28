@@ -510,11 +510,17 @@ mean a channel is clear.
 
 ### Export one RF rise
 
-In **Events**, choose **Review event**. The chart opens at the frequency
+In **Events**, use **Receiver** to narrow the list when several receivers
+have reported a rise. Names are case-sensitive. **Show all** brings back
+the other events. Filtering only changes this list. It leaves the receiver
+watch and live spectrum alone.
+
+Choose **Review event**. The chart opens at the frequency
 that triggered the event. Move the slider to compare the recorded power
-with the baseline at other frequencies. **Event frequency** takes you back.
+with the baseline at other frequencies. **Back to event frequency** takes you back.
 The chart uses the report from detection and stays fixed as new reports
-arrive. **Save JSON** downloads the file if you want a copy.
+arrive. **Refresh review** checks for related reports that arrived later.
+**Save JSON** downloads the file if you want a copy.
 Home Assistant admins can export one of the latest 24 rises kept in memory.
 Reloading the integration clears that history. Preparing a file reads only
 existing data: there is no additional sampling, server file, or cloud upload.

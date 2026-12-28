@@ -2820,8 +2820,21 @@ The [status message](https://www.w3.org/WAI/WCAG22/Understanding/status-messages
 names unavailable IDs separately from the action buttons.
 The receiver view distinguishes first setup, waiting for a first report,
 interrupted readings and loss of administrator access.
-Events stacks the fields for each reading on small screens. **Close review**
-revokes the local download link and returns to the same event after a refresh.
+Events stacks the fields for each reading on small screens. Like
+[Home Assistant Activity](https://www.home-assistant.io/integrations/logbook/),
+it lets people narrow a list to one source. **Receiver** filters the
+retained events by exact ID. **Show all** restores the list. Neither
+operation requests data or changes the live receiver. Hiding an event
+closes its review, revokes its download and retires any pending reply.
+The [browser test](../tests/sidebar_browser.py) checks keyboard selection
+between two 32-character IDs at 320 px with enlarged text. See
+`event-filter-phone.png` and the [review guide](incident-review.md).
+In UX-1, show a new user events from two similarly named receivers. Ask
+them to review the older event, then show all events without replacing
+the file.
+
+**Close review** revokes the local download link and returns to the same
+event after a refresh.
 It appears beside **Save JSON** and below the review. While a request is
 pending, the selected row says **Opening review**. A failed request leaves
 the [message](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)

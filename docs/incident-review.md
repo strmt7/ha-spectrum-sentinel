@@ -3,14 +3,21 @@
 OBS-3 development record for the telemetry maintainer, 18 December 2026.
 [Changes from 7e0d29c through 1315a52](https://github.com/strmt7/ha-spectrum-sentinel/compare/7e0d29c...1315a52).
 
-Choose **Events → Review event** for one rise. The review describes the
-prepared file even if the table refreshes. Prepare again for a new check.
+Open **Events**. When the history includes several receivers, choose a
+**Receiver** to see its events. The count shows how many are still in the
+list. If the last match drops out while other events remain, the filter
+stays in place. Choose **Show all** to see the rest.
+
+Choose **Review event** for one rise. The review describes the prepared
+file even if the table refreshes. **Refresh review** replaces it with a
+new check for related reports. The recorded spectrum stays the same.
 If the request fails, look under the event’s button for the next step.
 You can close a review beside **Save JSON** or at the end of the report.
 With the keyboard, press Escape from the review to return to the same event.
 The browser makes one existing admin export request. It clears the review
-and revokes the file link when you select **Close review**, the event leaves
-history, the session ends or the viewer changes. Keep downloads private. Existing receiver labels
+and revokes the file link when you select **Close review**, the filter
+excludes that event, the event leaves history, the session ends or the
+viewer changes. Keep downloads private. Existing receiver labels
 and timestamps remain in the file.
 
 ![Synthetic phone review with a late report and an unknown band](evidence/obs-3/review-phone.png)

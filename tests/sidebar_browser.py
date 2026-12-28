@@ -4689,6 +4689,76 @@ def check_event_list(post, width, font):
         raise AssertionError(f"Clipped event or missing label at {width}px: {result}")
 
 
+def check_event_filter(root, session, post, output):
+    """Choose one of two long receiver IDs and return to the whole list."""
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[arguments.length - 1];
+const root = loadFixture('review', true, {multiple:true}).shadowRoot;
+const get = id => root.getElementById(id);
+requestAnimationFrame(() => {
+  get('tab-events').click();
+  requestAnimationFrame(() => {
+    const picker = get('event-receiver');
+    picker.focus();
+    get('rises-title').scrollIntoView({block:'start',behavior:'instant'});
+    window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
+    done(root.activeElement === picker && picker.options.length === 4 &&
+      get('event-count').textContent === '3 events' && get('evidence-privacy').hidden);
+  });
+});
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Missing receiver picker for three event sources")
+    press_key(post, "\ue010")  # End selects the lowercase receiver.
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById(id);
+const picker = get('event-receiver'), label = picker.nextElementSibling;
+const rows = get('rises-rows').children, reset = get('events-all');
+return root.activeElement === picker && picker.value === 'upstairs-' + 'x'.repeat(22) + 'b' &&
+  label.textContent === picker.value && label.scrollWidth <= label.clientWidth + 1 &&
+  label.getBoundingClientRect().height >= 44 && reset.getBoundingClientRect().height >= 44 &&
+  get('event-count').textContent === '1 of 3 events' &&
+  rows.length === 1 && rows[0].cells[1].textContent === picker.value &&
+  !get('rises-guide').textContent.includes('Related reports') &&
+  document.documentElement.scrollWidth <= innerWidth + 1;
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Event filter clipped or mixed long receiver IDs")
+    save_capture(
+        output / "event-filter-phone.png", screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue004")  # Tab to Show all.
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById(id);
+return root.activeElement === get('event-receiver') && !get('event-receiver').value &&
+  get('events-all').hidden && get('rises-rows').childElementCount === 3 &&
+  get('rises-guide').textContent.includes('Related reports');
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Show all lost focus or left events out")
+    print(
+        "PASS: keyboard event filtering by exact receiver at 320px with enlarged text"
+    )
+
+
 def check_review_actions(root, session, post, output):
     """Follow a failed review through retry, then close from beside the download."""
     result = post(
@@ -4750,6 +4820,7 @@ def check_review_actions(root, session, post, output):
         done(root.activeElement === save && visible(save) && visible(close) &&
           (a.right + 6 <= b.left || a.bottom + 6 <= b.top) &&
           !get('context-review').hidden && root.querySelector('.review-issue').hidden &&
+          !get('evidence-privacy').hidden && root.querySelector('.prepare-evidence').textContent === 'Refresh review' &&
           get('evidence-tools').scrollWidth <= get('evidence-tools').clientWidth + 1 &&
           document.documentElement.scrollWidth <= innerWidth + 1);
       });
@@ -12296,6 +12367,7 @@ requestAnimationFrame(() => {
     save_capture(
         output / "events-large-text-phone.png", screenshot(root, session, 320, 1080)
     )
+    check_event_filter(root, session, post, output)
     check_review_actions(root, session, post, output)
     check_sample_spectrum(root, session, post, output, phone_height)
 

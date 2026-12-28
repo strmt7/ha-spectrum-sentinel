@@ -17098,6 +17098,135 @@ const exportRise = { evidence_id: exportId, source: 'receiver-1', measured_at: e
 const exportFile = { kind: 'rf_rise_evidence', version: 1, evidence_id: exportId, rise: exportRise,
   spectrum: { start_hz: 2440000000, step_hz: 10000, unit: 'dBFS', values_db: [-43, -41], reference_db: [-67, -67] }, radio_context: [] };
 
+test('event receiver filter keeps exact IDs through reorder, eviction and return without fetching', async t => {
+  const { advance } = controlTimers(t);
+  const other = { ...exportRise, evidence_id: 'b'.repeat(32), source: 'Receiver-1' };
+  const older = { ...exportRise, evidence_id: 'c'.repeat(32), measured_at: empty.at - 60 };
+  let events = [other, exportRise, older];
+  const { root, requests, setViewer } = mount(t, () => ({ ...empty, recent_rises: events }), {}, false, 'events');
+  await tick();
+  const get = id => root.getElementById(id);
+  const picker = get('event-receiver'), reset = get('events-all'), rows = get('rises-rows');
+  const select = id => {
+    picker.focus();
+    picker.value = id;
+    picker.dispatchEvent(new dom.window.Event('change'));
+  };
+  const ids = () => [...rows.querySelectorAll('button')].map(button => button.dataset.evidenceId);
+  assert.equal(picker.options.length, 3);
+  assert.equal(picker.nextElementSibling.textContent, 'All receivers');
+  assert.equal(get('event-count').textContent, '3 events');
+  assert.ok(reset.hidden && get('evidence-privacy').hidden);
+  select(exportRise.source);
+  assert.equal(root.activeElement, picker);
+  assert.equal(picker.nextElementSibling.textContent, exportRise.source);
+  assert.equal(get('event-count').textContent, '2 of 3 events');
+  assert.deepEqual(ids(), [exportId, older.evidence_id]);
+  assert.equal(requests.length, 1);
+  events = [older, other, exportRise];
+  await advance(1);
+  assert.deepEqual(ids(), [older.evidence_id, exportId]);
+  rows.querySelector('button').focus();
+  events = [other];
+  await advance(1);
+  assert.equal(root.activeElement, picker);
+  assert.equal(picker.value, exportRise.source);
+  assert.deepEqual(ids(), []);
+  assert.ok(get('rises-table').hidden && get('events-next').hidden && get('events-settings').hidden);
+  assert.equal(get('rises-empty').textContent, 'No saved events from this receiver.');
+  assert.equal(get('rises-title').textContent, 'Power events');
+  assert.ok(!reset.hidden);
+  events = [other, exportRise];
+  await advance(1);
+  assert.deepEqual(ids(), [exportId]);
+  const before = requests.length;
+  reset.focus();
+  reset.click();
+  assert.equal(root.activeElement, picker);
+  assert.deepEqual(ids(), [other.evidence_id, exportId]);
+  assert.equal(requests.length, before);
+  select(other.source);
+  setViewer({ id: 'guest', is_admin: false });
+  await tick();
+  assert.ok(get('event-filter').hidden);
+  assert.equal(picker.options.length, 0);
+  assert.equal(picker.nextElementSibling.textContent, '');
+  assert.equal(get('event-count').textContent, '');
+  setViewer(adminViewer);
+  await tick();
+  assert.equal(picker.value, '');
+  assert.deepEqual(ids(), [other.evidence_id, exportId]);
+});
+
+test('filtering a full event history keeps older rows without downloads and recovers when the picker closes', async t => {
+  const { advance } = controlTimers(t);
+  const legacy = { ...exportRise, source: 'old', evidence_id: undefined, measured_at: empty.at - 500 };
+  let events = Array.from({ length: 23 }, (_, i) => ({
+    ...exportRise, measured_at: empty.at - i * 10, evidence_id: i.toString(16).padStart(32, '0'),
+  }));
+  events.push(legacy);
+  const { root, requests } = mount(t, () => ({ ...empty, recent_rises: events }), {}, false, 'events');
+  await tick();
+  const get = id => root.getElementById(id);
+  const picker = get('event-receiver');
+  picker.value = 'old';
+  picker.dispatchEvent(new dom.window.Event('change'));
+  assert.equal(get('event-count').textContent, '1 of 24 events');
+  assert.equal(get('rises-rows').firstElementChild.cells[1].textContent, 'old');
+  assert.ok(get('evidence-column').hidden && get('evidence-tools').hidden);
+  assert.equal(get('rises-rows').querySelector('button'), null);
+  events = [exportRise];
+  await advance(1);
+  get('events-all').focus();
+  get('events-all').click();
+  assert.equal(root.activeElement, get('rises-table'));
+  assert.ok(get('event-filter').hidden);
+  assert.equal(picker.options.length, 0);
+  assert.equal(get('rises-rows').querySelector('button').dataset.evidenceId, exportId);
+  assert.equal(requests.length, 2);
+});
+
+test('event receiver filter retires excluded requests and downloads, preserving a matching review', async t => {
+  const { root, calls } = stalledPanel(t, 'events');
+  const other = { ...exportRise, evidence_id: 'b'.repeat(32), source: 'other' };
+  const get = id => root.getElementById(id);
+  const picker = get('event-receiver');
+  const filter = source => {
+    picker.focus();
+    picker.value = source;
+    picker.dispatchEvent(new dom.window.Event('change'));
+    assert.equal(root.activeElement, picker);
+  };
+  const revoked = [];
+  let created = 0;
+  dom.window.URL.createObjectURL = () => 'blob:event-' + ++created;
+  dom.window.URL.revokeObjectURL = url => revoked.push(url);
+  calls[0].resolve({ ...empty, recent_rises: [exportRise, other] });
+  await tick();
+  get('rises-rows').querySelector('button').click();
+  filter(other.source);
+  calls[1].resolve(exportFile);
+  await tick();
+  assert.equal(created, 0);
+  assert.equal(get('evidence-status').textContent, '');
+  filter(exportRise.source);
+  get('rises-rows').querySelector('button').click();
+  calls[2].resolve({ ...exportFile, context_review: { at_detection: [], at_export: [] } });
+  await tick();
+  assert.equal(get('evidence-privacy').hidden, false);
+  filter('');
+  assert.equal(get('evidence-save').href, 'blob:event-1');
+  const current = get('rises-rows').querySelector('[aria-current="true"]');
+  assert.equal(current.dataset.evidenceId, exportId);
+  assert.equal(current.textContent, 'Refresh review');
+  filter(other.source);
+  assert.deepEqual(revoked, ['blob:event-1']);
+  assert.ok(get('evidence-privacy').hidden && get('context-review').hidden);
+  assert.equal(get('evidence-save').hasAttribute('href'), false);
+  assert.equal(get('rises-rows').querySelector('[aria-current]'), null);
+  assert.equal(calls.length, 3);
+});
+
 test('viewer changes never send the previous viewer receiver selections', async t => {
   const composite = { ...live, sweep_sources: [{ id: 'prior-survey', state: 'fresh' }] };
   const { root, requests, setViewer } = mount(t, () => composite, {}, false, 'spectrum');

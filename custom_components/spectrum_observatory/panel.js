@@ -2527,6 +2527,9 @@
       .scanner-details :is(.report-age, .scanner-earlier) { border-top: 1px solid var(--line); margin-top: .25rem; padding-top: .4rem; }
       .scanner-details .scanner-earlier dd + dd { font-size: var(--note); text-wrap: pretty; }
       .scanner-details strong { color: var(--wave); font-variant-numeric: tabular-nums; }
+      #event-filter { display: flex; flex-wrap: wrap; align-items: end; gap: 4px 16px; margin-block: 12px; }
+      #event-filter .control { width: min(100%, 20rem); }
+      #event-filter .history-time { border: 0; min-height: 44px; font-size: var(--note); }
       #rises-rows details { min-width: 9rem; }
       #rises-rows summary, #context-review summary { cursor: pointer; font-weight: 650; padding-block: .75rem; min-height: 44px; }
       #rises-rows ul { list-style: none; margin: 8px 0 0; padding: 0; overflow-wrap: anywhere; }
@@ -2557,9 +2560,10 @@
       .evidence-tools p { overflow-wrap: anywhere; }
       .review-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
       .review-actions:has(#evidence-save[hidden]) { display: none; }
-      .evidence-tools:has(#evidence-save[hidden]) #evidence-status {
-        position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+      .evidence-tools:has(#evidence-save[hidden]) {
+        position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%);
       }
+      #rises-table .prepare-evidence[aria-current] { color: var(--wave); border-color: currentColor; }
       #rises-table .prepare-evidence[aria-disabled=true] { color: var(--muted); cursor: progress; background: var(--neutral-wash); }
       .review-issue { margin: 6px 0 0; color: var(--alert); font-size: var(--note); max-width: 32ch; }
       .review-issue:not([hidden]) { min-width: min(12rem, 100%); }
@@ -3577,9 +3581,21 @@
       <div id="page-events" role="tabpanel" aria-labelledby="tab-events" tabindex="0" hidden>
       <section class="sheet coverage" aria-labelledby="rises-title">
         <h2 id="rises-title">Power events</h2>
-        <p id="rises-guide" class="muted subtle" hidden>Related reports overlap in time and frequency. They can’t tell you what caused the increase. Reloading the integration clears this list.</p>
+        <p id="rises-guide" class="muted subtle" hidden></p>
+        <div id="event-filter" hidden>
+          <label class="control">Receiver
+            <span class="link-field">
+              <select id="event-receiver" aria-controls="rises-table" aria-describedby="event-count"></select>
+              <span class="link-value" aria-hidden="true"></span>
+            </span>
+          </label>
+          <div class="history-time">
+            <span id="event-count" class="muted" role="status"></span>
+            <button type="button" id="events-all" hidden>Show all</button>
+          </div>
+        </div>
         <div id="evidence-tools" class="evidence-tools" hidden>
-          <div><p id="evidence-privacy" class="muted subtle">Keep the JSON file private. It includes receiver labels and timestamps.</p>
+          <div><p id="evidence-privacy" class="muted subtle" hidden>Keep the JSON file private. It includes receiver labels and timestamps.</p>
           <p id="evidence-status" class="subtle" role="status"></p></div>
           <div class="review-actions">
             <button type="button" id="review-back" hidden>Close review</button>
@@ -8727,6 +8743,20 @@
         report.focus({ preventScroll: true });
       });
       this.$('bin').addEventListener('input', () => this.#cursor());
+      const eventReceiver = this.$('event-receiver');
+      const filterEvents = () => {
+        if (!this.#lastSnapshot || eventReceiver.closest('[hidden]')) return;
+        if (overdue(this.#lastSnapshot)) return this.#holdReadings();
+        this.#rises(this.#data, true, this.#data.power_sources);
+        this.$('rises-table').scrollTop = 0;
+      };
+      eventReceiver.addEventListener('change', filterEvents);
+      this.$('events-all').addEventListener('click', () => {
+        if (this.$('events-all').closest('[hidden]')) return;
+        eventReceiver.value = '';
+        filterEvents();
+        if (!eventReceiver.closest('[hidden]')) eventReceiver.focus();
+      });
       this.$('page-events').addEventListener('keydown', event => {
         if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented ||
             this.$('review-close').hidden || !this.#inReview(event.target)) return;
@@ -12180,10 +12210,14 @@
         const selected = state?.id === button.dataset.evidenceId;
         const opening = selected && state.pending;
         const issue = selected && state.issue;
-        const label = opening ? 'Opening review' : 'Review event';
+        const ready = selected && state.url;
+        const label = opening ? 'Opening review' : ready ? 'Refresh review' : 'Review event';
         button.textContent = label;
         button.setAttribute('aria-label', label + ' for ' + button.dataset.eventLabel);
-        button.setAttribute('aria-describedby', issue ? 'evidence-status evidence-privacy' : 'evidence-privacy');
+        if (ready) button.setAttribute('aria-current', 'true');
+        else button.removeAttribute('aria-current');
+        if (issue) button.setAttribute('aria-describedby', 'evidence-status');
+        else button.removeAttribute('aria-describedby');
         // Keep focus on the initiating button while the single request is in flight.
         if (state?.pending) button.setAttribute('aria-disabled', 'true');
         else button.removeAttribute('aria-disabled');
@@ -12212,6 +12246,7 @@
       }
       const save = this.$('evidence-save');
       save.hidden = true;
+      this.$('evidence-privacy').hidden = true;
       this.$('review-back').hidden = true;
       this.$('review-close').hidden = true;
       this.#reviewActions();
@@ -12254,6 +12289,7 @@
         save.href = state.url;
         save.download = `spectrum-sentinel-rf-rise-${state.id}.json`;
         save.hidden = false;
+        this.$('evidence-privacy').hidden = false;
         this.$('review-back').hidden = this.$('context-review').hidden;
         this.$('review-close').hidden = false;
         this.#reviewTimes();
@@ -12276,14 +12312,32 @@
       }
     }
 
+    #updateEventFilter(all, selected, shown) {
+      // Keep an explicit choice when its last event leaves the bounded history.
+      // New arrivals must not silently switch the user to another receiver.
+      const ids = new Set(all.map(row => row.source));
+      if (selected) ids.add(selected);
+      const hidden = !selected && ids.size < 2;
+      this.$('event-filter').hidden = hidden;
+      const options = hidden ? [] : [['', 'All receivers'], ...[...ids].sort().map(id => [id, id])];
+      this.#select(this.$('event-receiver'), options, selected);
+      this.$('events-all').hidden = !selected;
+      const total = this.#fmt.num(all.length) + (all.length === 1 ? ' event' : ' events');
+      this.#text('event-count', hidden ? '' : selected ? this.#fmt.num(shown) + ' of ' + total : total);
+    }
+
     #rises(data, online, sources) {
       const available = online && Array.isArray(data.recent_rises);
-      const rows = available ? data.recent_rises : [];
+      const all = available ? data.recent_rises : [];
+      const picker = this.$('event-receiver');
+      const selected = all.length ? picker.value : '';
+      const rows = selected ? all.filter(row => row.source === selected) : all;
       const showExport = !!this.#evidenceViewer && rows.some(hasEvidence);
-      const message = !available ? 'Recent events are unavailable.' : rows.length ? '' : emptyEvents(data, sources);
+      const message = !available ? 'Recent events are unavailable.' : rows.length ? '' :
+        selected ? 'No saved events from this receiver.' : emptyEvents(data, sources);
       const action = data.feed_enabled === false ? 'sources' : 'spectrum';
-      const setup = available && !rows.length && action === 'sources' && !!this.#evidenceViewer;
-      const key = JSON.stringify([available, showExport, rows, message, action, setup]);
+      const setup = available && !all.length && action === 'sources' && !!this.#evidenceViewer;
+      const key = JSON.stringify([available, showExport, all, selected, message, action, setup]);
       if (this.#risesKey === key) return;
       this.#risesKey = key;
       const table = this.$('rises-table');
@@ -12293,6 +12347,9 @@
       const open = new Set([...body.querySelectorAll('details[open]')].map(node => node.dataset.riseKey));
       const active = this.shadowRoot.activeElement;
       const fromTable = table.contains(active);
+      const filter = this.$('event-filter');
+      const fromFilter = filter.contains(active);
+      this.#updateEventFilter(all, selected, rows.length);
       const shortcut = this.$('events-next');
       const settings = this.$('events-settings');
       const fromEmpty = active === empty || active === shortcut || active === settings;
@@ -12303,14 +12360,17 @@
       if (clearExport) this.#clearExport();
       this.$('evidence-tools').hidden = !showExport;
       this.$('evidence-column').hidden = !showExport;
-      this.#text('rises-title', available && !rows.length ? 'No events yet' : 'Power events');
+      this.#text('rises-title', available && !all.length ? 'No events yet' : 'Power events');
       settings.hidden = !setup;
       table.hidden = !rows.length;
       empty.hidden = !!rows.length;
       empty.textContent = message;
+      const related = rows.some(row => row.radio_context?.length);
+      this.#text('rises-guide', (related ? 'Related reports overlap in time and frequency. They can’t tell you what caused the increase. ' : '') +
+        'Reloading the integration clears this list.');
       this.$('rises-guide').hidden = !rows.length;
       this.$('rises-limit').hidden = !rows.length;
-      shortcut.hidden = !!rows.length || !available;
+      shortcut.hidden = !!all.length || !available;
       shortcut.value = action;
       shortcut.textContent = action === 'sources' ? 'View sources' : 'Open spectrum';
       let restoreFocus;
@@ -12360,7 +12420,9 @@
         return tr;
       }));
       if (showExport) this.#reviewActions();
-      if (!rows.length && active === settings && settings.hidden) (shortcut.hidden ? empty : shortcut).focus({ preventScroll: true });
+      if (fromFilter && filter.hidden) (rows.length ? table : empty).focus({ preventScroll: true });
+      else if (!rows.length && selected && (fromTable || lostReview)) picker.focus();
+      else if (!rows.length && active === settings && settings.hidden) (shortcut.hidden ? empty : shortcut).focus({ preventScroll: true });
       else if (!rows.length && (fromTable || lostReview || (active === shortcut && shortcut.hidden))) empty.focus({ preventScroll: true });
       else if (rows.length && (focused || focusedEvidence || fromEmpty || lostReview)) (restoreFocus ?? table).focus({ preventScroll: true });
     }
