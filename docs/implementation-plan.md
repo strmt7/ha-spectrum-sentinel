@@ -1413,6 +1413,12 @@ keyboard focus during reordering, recovery and loss of access. Check
 and where the participant would go to investigate. The automated test
 cannot establish that a first-time user understands the distinction.
 
+For [skipped mesh checks](evidence/mesh-setup/README.md#when-a-cache-check-is-skipped),
+the same page now offers a link to the affected Home Assistant integration.
+Verify that Tab reaches Matter then OpenThread Border Router in the hosted
+phone test. In the panel tests, check that filtering preserves one visible
+link per integration and never promotes a stale or unknown limit.
+
 **First use and recovery.** The [interface review](evidence/competitive-review/interface-review.md#setup-and-navigation)
 compares installed forms, menus and empty states. Use **Spectrum** and
 **Sources** for the tabs previously called Live spectrum and Radio sources.

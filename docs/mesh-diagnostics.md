@@ -139,11 +139,12 @@ select the warning again to review the current report. The same applies
 to numbered Z-Wave controllers. A search for a number still matches
 that number.
 
-If setup fails or the server disconnects, select **View ZHA**, **View
-Z-Wave JS**, **View Matter**, or **View OpenThread Border Router** next
-to the report. You can also find the integration under **Settings →
-Devices & services**. Matter reports share one link. If you filter the
-list, the link moves to the first matching report with an error.
+If setup fails, a server disconnects or a check is skipped, select
+**View ZHA**, **View Z-Wave JS**, **View Matter** or **View OpenThread
+Border Router** next to the report. You can also find the integration
+under **Settings → Devices & services**. Matter reports share one link.
+It appears beside a failure or disconnection first. When a filter hides
+those rows, look for the link beside the first skipped check.
 
 When several transports share the same
 integration, their setup counts describe the same entries. Do not sum

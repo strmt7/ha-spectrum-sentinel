@@ -30,7 +30,8 @@ handles [automatic retries](https://developers.home-assistant.io/docs/integratio
 In the hosted [keyboard check](../../../tests/sidebar_browser.py), open
 the second page with Enter. The `setup-pages-phone.png` capture should show
 reports 5–6 of 6, the Matter server whose cache was skipped, and the Thread
-setup failure. Tab must reach the OpenThread Border Router link. The
+setup failure. Tab must reach **View Matter**, then **View OpenThread
+Border Router**. The
 [panel tests](../../../tests/panel.test.mjs) also move a focused report
 across a page boundary. Follow the numbered server while its link is focused
 and return to the Overview shortcut if the controls disappear. This keeps
@@ -161,10 +162,17 @@ attribution below applies.
 ## When a cache check is skipped
 
 Choose **See what was skipped** under **Mesh networks** to jump to the first
-affected row in Receiver paths. Other rows can still report diagnostics.
+affected row in **Receiver reports**. Other rows can still report diagnostics.
 A limit describes what Observatory can read in one check. It says nothing
-about whether a device is online. You can continue to use the companion
-integration in Settings → Devices & services.
+about whether a device is online. Open the integration from that row or
+from **Settings → Devices & services**.
+
+The [panel tests](../../../tests/panel.test.mjs) exercise the four fixed
+integration links, including a Matter server that reached the endpoint
+limit and another with a closed connection. The connection warning gets
+the link while both rows are visible. Filtering to the first server moves
+the link to that row. Recovery, stale checks and loss of administrator
+access remove the shortcut. Unrecognized limit codes never create links.
 
 | Optional `cache_limit` on a partial row | What exceeded the reader's budget |
 | --- | --- |

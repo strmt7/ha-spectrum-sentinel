@@ -15521,8 +15521,53 @@ test('mesh limits distinguish device, gateway and integration entry budgets', as
   for (const [i, reason] of [/256 devices/, /one loaded ZHA gateway/, /256 nodes.*Retry scheduled/, /8 integration entries/, /4 enabled integration entries/].entries()) {
     assert.match(rows[i].textContent, reason);
   }
-  assert.match(root.querySelector('#overview-mesh').textContent, /limit exceeded.*not loaded/);
+  assert.match(root.querySelector('#overview-mesh').textContent, /Some checks were skipped.*not loaded/);
   assert.match(root.querySelector('#trend-note').textContent, /skipped/);
+});
+
+test('skipped checks offer integration links without displacing failures or requesting data', async t => {
+  const timers = controlTimers(t);
+  const row = {kind:'mesh_cache', scope:'ha_mesh', state:'partial'};
+  const skipped = { ...row, family:'matter', source:'Matter server 1', cache_limit:'endpoints' };
+  const closed = { ...row, family:'matter', source:'Matter server 2', state:'unavailable', server_connected:false };
+  let paths = pathView(skipped, closed);
+  const {root, requests, setViewer} = mount(t, () => ({ ...empty, receiver_paths:paths }));
+  const get = id => root.getElementById(id);
+  const links = id => [...get(id).querySelectorAll('.mesh-action:not([hidden])')];
+  await tick();
+  for (const id of ['setup-preview', 'paths-table']) {
+    assert.equal(links(id).length, 1);
+    assert.match(links(id)[0].closest('li, tr').textContent, /Matter server 2/);
+  }
+  get('tab-sources').click();
+  const filter = get('path-filter');
+  for (const [term, server] of [['Matter server 1', 'Matter server 1'], ['', 'Matter server 2']]) {
+    filter.value = term;
+    filter.dispatchEvent(new filter.ownerDocument.defaultView.Event('input'));
+    assert.equal(links('paths-table').length, 1);
+    const [link] = links('paths-table');
+    assert.ok(link.closest('tr').textContent.includes(server));
+    assert.equal(link.getAttribute('href'), '/config/integrations/integration/matter');
+  }
+  assert.equal(requests.length, 1);
+  get('tab-overview').click();
+  paths = pathView(skipped, {...row, family:'zigbee', cache_limit:'gateways'},
+    {...row, family:'zwave', cache_limit:'registry'}, {...row, family:'thread_router', cache_limit:'enabled_entries'});
+  await timers.advance(1);
+  for (const id of ['setup-preview', 'paths-table']) {
+    assert.deepEqual(links(id).map(link => link.getAttribute('href')),
+      ['matter','zha','zwave_js','otbr'].map(domain => '/config/integrations/integration/' + domain));
+  }
+  links('setup-preview')[0].focus();
+  paths = pathView({ ...skipped, state:'stale' });
+  await timers.advance(1);
+  assert.equal(root.activeElement, get('go-sources'));
+  assert.equal(links('setup-preview').length + links('paths-table').length, 0);
+  paths = pathView(skipped);
+  await timers.advance(1);
+  assert.equal(links('setup-preview').length, 1);
+  setViewer({id:'limited',is_admin:false});
+  assert.equal(links('setup-preview').length + links('paths-table').length, 0);
 });
 
 test('mesh limit notices reject unrelated and stale codes', async t => {
@@ -15532,6 +15577,7 @@ test('mesh limit notices reject unrelated and stale codes', async t => {
     {...row, cache_limit:'nodes', state:'stale'}, {...row, cache_limit:['nodes']}) }));
   await tick();
   assert.equal(root.querySelector('#mesh-limit-link').hidden, true);
+  assert.equal(root.querySelector('#coverage-rows .mesh-action'), null);
   assert.doesNotMatch(root.querySelector('#coverage-rows').textContent, /private|256 devices|endpoints/);
 });
 

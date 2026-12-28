@@ -4601,7 +4601,7 @@ def check_setup_pages(root, session, post, output):
       const get = id => root.getElementById(id);
       const pages = get('overview-setup-pages'), list = get('setup-preview');
       const button = get('overview-setup-next');
-      const link = list.querySelector('.mesh-action:not([hidden])');
+      const links = [...list.querySelectorAll('.mesh-action:not([hidden])')];
       return innerWidth === 320 && parseFloat(getComputedStyle(document.documentElement).fontSize) >= 20 &&
         root.activeElement === button && button.getAttribute('aria-disabled') === 'true' &&
         get('overview-setup-range').textContent === 'Reports 5–6 of 6' &&
@@ -4609,8 +4609,10 @@ def check_setup_pages(root, session, post, output):
         [pages, list, document.documentElement].every(el => el.scrollWidth <= el.clientWidth + 1) &&
         list.childElementCount === 2 && list.textContent.includes('Matter server 1') &&
         list.textContent.includes('4,096 endpoints') && list.textContent.includes('Setup failed for 1 entry') &&
-        link?.getAttribute('href') === '/config/integrations/integration/otbr' &&
-        link.getBoundingClientRect().bottom <= innerHeight && pages.getBoundingClientRect().top >= 25;
+        links.length === 2 && links[0].getAttribute('href') === '/config/integrations/integration/matter' &&
+        links[1].getAttribute('href') === '/config/integrations/integration/otbr' &&
+        links.every(link => link.offsetHeight >= 44 && link.getBoundingClientRect().bottom <= innerHeight) &&
+        pages.getBoundingClientRect().top >= 25;
     """,
             "args": [],
         },
@@ -4618,18 +4620,21 @@ def check_setup_pages(root, session, post, output):
     if not fits:
         raise AssertionError("Missing or clipped second setup page")
     save_capture(output / "setup-pages-phone.png", screenshot(root, session, 320, 1080))
-    press_key(post, "\ue004")
-    if not post(
-        "/execute/sync",
-        {
-            "script": """
-      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
-      return root.activeElement === root.querySelector('#setup-preview .mesh-action');
-    """,
-            "args": [],
-        },
-    ):
-        raise AssertionError("Tab missed the integration on the second setup page")
+    for domain in ("matter", "otbr"):
+        press_key(post, "\ue004")
+        if not post(
+            "/execute/sync",
+            {
+                "script": """
+          const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+          const link = root.activeElement;
+          return !!link?.closest('#setup-preview') &&
+            link.getAttribute('href') === '/config/integrations/integration/' + arguments[0];
+        """,
+                "args": [domain],
+            },
+        ):
+            raise AssertionError(f"Tab missed {domain} on the second setup page")
     print("PASS: setup pages and keyboard focus at 320 CSS pixels and 125% text")
 
 
@@ -11339,7 +11344,7 @@ return !root.querySelector('#radio-rows [aria-current]') &&
         raise AssertionError("Return lost the filtered result")
     print("PASS: keyboard search to matching external radio and back at 320 CSS pixels")
     for mode, shortcut, status, detail in (
-        ("mesh-limit", "limit", "cache limit exceeded", "4,096 endpoints"),
+        ("mesh-limit", "limit", "Some checks were skipped", "4,096 endpoints"),
         (
             "mesh-connection",
             "outage",

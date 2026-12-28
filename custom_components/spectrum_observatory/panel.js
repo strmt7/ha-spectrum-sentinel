@@ -270,7 +270,7 @@
     if (row.kind === 'mesh_cache' && row.family === 'matter_wifi' && channelCounts(row).length) return 'The Wi-Fi version alone can’t tell you the current route or the fastest mode the radio supports.';
     if (serverClosed(row)) return 'Check the connection to the server. Signal strength is unknown.';
     if (meshUnavailable(row)) return 'Check Devices & services. Signal strength is unknown.';
-    if (meshLimit(row)) return 'This check skipped the cache. Open Devices & services for device details.';
+    if (meshLimit(row)) return 'Open the integration to check its devices.';
     if (row.kind === 'mesh_cache' && row.state === 'not_loaded') return 'Check the integration in Settings → Devices & services.';
     if (controllerSettings(fmt, row).length) return 'Controller settings can change. They don’t tell you the range or actual transmit power.';
     if (row.kind === 'mesh_cache' && row.family === 'zigbee' && zigbeeSettings(fmt, row).length) return 'These settings apply to the coordinator. Open ZHA for device details.';
@@ -926,7 +926,7 @@
     const { issue, source } = link.closest('li').dataset;
     if (issue) return rows.findIndex(row => meshOutage(row)?.key === issue);
     const families = link.dataset.families.split(' ');
-    return rows.findIndex(row => families.includes(row.family) && hasEntryError(row) &&
+    return rows.findIndex(row => families.includes(row.family) && (hasEntryError(row) || meshLimit(row)) &&
       (!source || meshServerAlias(row) === source));
   }
   const entryProgress = (fmt, row) => fmt.num(row.loaded) + ' of ' + fmt.num(row.eligible) + ' entries loaded';
@@ -954,7 +954,7 @@
       }
     }
     const gaps = [];
-    if (limited) gaps.push('Mesh cache limit exceeded.');
+    if (limited) gaps.push('Some checks were skipped.');
     const failed = failures.size > 0;
     if (failed) gaps.push(...failures);
     else if (pending) gaps.push('Some entries have not loaded.');
@@ -9939,18 +9939,27 @@
     }
 
     #appendMeshAction(parent, row) {
-      if (!serverClosed(row) && !hasEntryError(row)) return;
-      const link = Array.from(this.$('mesh-destinations').children)
+      const failure = serverClosed(row) || hasEntryError(row);
+      if (!failure && !meshLimit(row)) return;
+      const destination = Array.from(this.$('mesh-destinations').children)
         .find(item => item.dataset.families.split(' ').includes(row.family));
-      if (link) parent.append(link.cloneNode(true));
+      if (!destination) return;
+      const link = destination.cloneNode(true);
+      link.toggleAttribute('data-skipped', !failure);
+      parent.append(link);
     }
 
-    // Matter transports share one integration. Keep the link on the first visible report.
+    // Keep one route per integration. A visible failure takes priority over a skipped check.
     #meshActions(container) {
-      const seen = new Set();
+      const chosen = new Map();
       for (const link of container.querySelectorAll('.mesh-action')) {
-        link.hidden = !!link.closest('tr[hidden]') || seen.has(link.dataset.families);
-        if (!link.hidden) seen.add(link.dataset.families);
+        const key = link.dataset.families;
+        const previous = chosen.get(key);
+        const use = !previous || (previous.hasAttribute('data-skipped') && !link.hasAttribute('data-skipped'));
+        link.hidden = !use || !!link.closest('tr[hidden]');
+        if (link.hidden) continue;
+        if (previous) previous.hidden = true;
+        chosen.set(key, link);
       }
     }
 
