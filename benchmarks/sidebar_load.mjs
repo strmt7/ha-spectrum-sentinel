@@ -68,6 +68,7 @@ async function measure({ payload, ...fixture }) {
       await tick();
       lag.push(performance.now() - idle);
       assert.equal(refresh.disabled, false);
+      assert.equal(refresh.hasAttribute('aria-disabled'), false);
       assert.equal(pending, 0);
       for (const [list, rows] of inventoryRows) {
         assert.equal(list.childElementCount, rows.length, list.id);

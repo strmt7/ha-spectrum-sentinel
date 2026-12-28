@@ -3,6 +3,35 @@ import { test } from 'node:test';
 import { adminViewer, empty, exportFile, exportRise, live } from './fixtures.mjs';
 import { controlTimers, dom, mount, stalledPanel, tick } from './harness.mjs';
 
+test('Refresh keeps focus during manual and automatic updates without queuing clicks', async t => {
+  const { root, refresh, calls, poll, expire } = stalledPanel(t);
+  calls[0].resolve(empty);
+  await tick();
+  refresh.focus();
+  assert.equal(root.activeElement, refresh);
+  for (const [i, start] of [poll, () => refresh.click()].entries()) {
+    start();
+    assert.equal(refresh.disabled, false);
+    assert.equal(refresh.getAttribute('aria-disabled'), 'true');
+    refresh.click();
+    refresh.click();
+    await tick();
+    assert.equal(root.activeElement, refresh);
+    assert.equal(calls.length, i + 2);
+    calls.at(-1).resolve(empty);
+    await tick();
+    assert.equal(calls.length, i + 2);
+    assert.equal(refresh.hasAttribute('aria-disabled'), false);
+    assert.equal(root.activeElement, refresh);
+  }
+  poll();
+  expire();
+  assert.equal(refresh.hasAttribute('aria-disabled'), false);
+  assert.equal(root.activeElement, refresh);
+  refresh.click();
+  assert.equal(calls.length, 5);
+});
+
 test('a visible panel issues no snapshots over 15 hidden ticks and resumes once', async t => {
   const { polls, advance } = controlTimers(t);
   const { requests, setHidden } = mount(t, () => empty);

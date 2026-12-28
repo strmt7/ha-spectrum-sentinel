@@ -81,6 +81,15 @@ when dismissing a nested view. Next, review ownership of pending requests
 and local downloads across role changes, timeouts and reconnects using
 the [isolated suites](verification.md#panel-test-memory).
 
+**Follow-up on 8e8259d.** The full Windows run lost keyboard focus in
+event review even though the same test passed in isolation. A pending
+poll disabled the focused **Refresh** button. Keep it focusable and
+[announce that it is unavailable](https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA/Reference/Attributes/aria-disabled)
+until the request ends. The [lifecycle test](../tests/panel/lifecycle.mjs)
+holds the reply, checks repeated clicks and retries after a timeout.
+The [browser check](../tests/sidebar_browser.py) covers focus on both
+the button and a sensor elsewhere in the report.
+
 **Decision after review.** Keep REL-2 on hold until the review and
 follow-up passes are complete. Record what was tested and what remains
 unverified before considering promotion. Deployment to

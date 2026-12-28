@@ -16167,12 +16167,12 @@ test('a snapshot deadline clears ages and permits a fresh retry that a late repl
   refresh.click();
   poll();
   assert.equal(calls.length, 2);
-  assert.equal(refresh.disabled, true);
+  assert.equal(refresh.getAttribute('aria-disabled'), 'true');
   expire();
   assert.equal(rows.childElementCount, 0);
   assert.equal(root.querySelector('#as-of').textContent, '');
   assert.equal(root.querySelector('#rf-body').hidden, true);
-  assert.equal(refresh.disabled, false);
+  assert.equal(refresh.hasAttribute('aria-disabled'), false);
   refresh.click();
   calls[2].resolve({ ...empty, receiver_paths: pathView(powerPath('fresh', 1)) });
   await tick();
@@ -16182,7 +16182,7 @@ test('a snapshot deadline clears ages and permits a fresh retry that a late repl
   await tick();
   assert.equal(rows.firstChild, fresh);
   assert.equal(root.querySelector('#rf-body').hidden, true);
-  assert.equal(refresh.disabled, false);
+  assert.equal(refresh.hasAttribute('aria-disabled'), false);
   assert.equal(deadlines.size, 0);
   assert.equal(calls.length, 3);
 });
@@ -16196,7 +16196,7 @@ test('an overdue reply is discarded even when its timer callback was delayed', a
   await tick();
   assert.equal(root.querySelector('#coverage-rows').childElementCount, 0);
   assert.match(root.querySelector('#rf-empty').textContent, /did not respond/i);
-  assert.equal(refresh.disabled, false);
+  assert.equal(refresh.hasAttribute('aria-disabled'), false);
   assert.equal(deadlines.size, 0);
 });
 
@@ -16208,9 +16208,9 @@ test('a late error cannot release the retry lock or cancel its deadline', async 
   calls[0].reject(Error('late'));
   await tick();
   assert.equal(root.querySelector('#rf-empty').textContent, message);
-  assert.equal(refresh.disabled, true);
+  assert.equal(refresh.getAttribute('aria-disabled'), 'true');
   expire();
-  assert.equal(refresh.disabled, false);
+  assert.equal(refresh.hasAttribute('aria-disabled'), false);
   assert.equal(deadlines.size, 0);
 });
 
@@ -16230,7 +16230,7 @@ test('repeated timeouts, polls and clicks never exceed two unsettled calls', asy
   calls[0].resolve(live);
   await tick();
   assert.equal(calls.length, 2);
-  assert.equal(refresh.disabled, false);
+  assert.equal(refresh.hasAttribute('aria-disabled'), false);
   poll();
   assert.equal(calls.length, 3);
   expire();
@@ -16363,11 +16363,11 @@ test('detachment cancels timers and reattachment cannot revive an old snapshot',
   calls[0].resolve({ ...live, receiver_paths: pathView(powerPath('detached', 9)) });
   await tick();
   assert.equal(root.querySelector('#coverage-rows').childElementCount, 0);
-  assert.equal(refresh.disabled, true);
+  assert.equal(refresh.getAttribute('aria-disabled'), 'true');
   assert.equal(deadlines.size, 1);
   calls[1].resolve(empty);
   await tick();
-  assert.equal(refresh.disabled, false);
+  assert.equal(refresh.hasAttribute('aria-disabled'), false);
   assert.equal(deadlines.size, 0);
 });
 

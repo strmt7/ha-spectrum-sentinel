@@ -1178,7 +1178,7 @@
       #wifi-airtime-frequency { width: 100%; }
       button:enabled:hover, select:enabled:hover, .action:hover { background-color: var(--wash); cursor: pointer; }
       button:disabled, select:disabled { cursor: default; opacity: .7; }
-      #refresh:disabled { cursor: wait; }
+      #refresh[aria-disabled=true] { cursor: wait; opacity: .7; }
       #rf-sources, #receiver-other, #sweep-other, #events-next, #go-spectrum[data-live='true'] { color: var(--panel); background: var(--wave); border-color: var(--wave); }
       #rf-sources:hover, #receiver-other:hover, #sweep-other:hover, #events-next:hover, #go-spectrum[data-live='true']:hover { background: color-mix(in srgb, var(--wave) 88%, var(--ink)); }
       #go-spectrum[data-live='false'], #events-settings { color: var(--wave); background: transparent; }
@@ -8969,7 +8969,11 @@
         this.#sourceNav.browse();
       });
       this.#sample = bindSampleSpectrum(this.shadowRoot, this.#fmt);
-      this.$('refresh').addEventListener('click', () => this.#refresh(false));
+      // Automatic polls must not remove focus from the reader's button.
+      // aria-disabled keeps it in the tab order, so guard activation here.
+      this.$('refresh').addEventListener('click', () => {
+        if (!this.#active) this.#refresh(false);
+      });
       this.$('receiver-actions').addEventListener('click', event => {
         const button = event.target.closest('button');
         if (button) this.#inspectPower(button.value);
@@ -9489,7 +9493,7 @@
       if (!active) return;
       clearTimeout(active.timer);
       this.#active = undefined;
-      this.$('refresh').disabled = false;
+      this.$('refresh').removeAttribute('aria-disabled');
       if (runPending && active.pending) this.#refresh();
     }
 
@@ -9516,7 +9520,7 @@
       if (this.$('readings').hidden) this.#text('signal-status', 'Updating radio observations…');
       const active = { pending: false, started: startedNow() };
       this.#active = active;
-      this.$('refresh').disabled = true;
+      this.$('refresh').setAttribute('aria-disabled', 'true');
       const view = this.#view;
       const revision = this.#selectionRevision;
       const transport = this.#transport;

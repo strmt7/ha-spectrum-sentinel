@@ -3631,15 +3631,23 @@ def check_sensor_report_scroll(post):
                     !selected() || root.activeElement !== selected() || selected().getBoundingClientRect().bottom > bounds.top ||
                     inner <= 0 || outer <= 0 || bottom > innerHeight || Math.abs(bottom - bounds.bottom) > 2)
                   return 'Expected sensor 1 focused above the table and sensor 8 in view';
-                get('refresh').click();
-                if (!get('refresh').disabled) return 'Refresh did not start';
+                const refresh = get('refresh');
+                refresh.click();
+                if (refresh.getAttribute('aria-disabled') !== 'true') return 'Refresh did not start';
                 await frame();
                 await frame();
-                if (get('refresh').disabled || !selected() || root.activeElement !== selected() ||
+                if (refresh.hasAttribute('aria-disabled') || !selected() || root.activeElement !== selected() ||
                     Math.abs(table.scrollTop - inner) > 1 || Math.abs(window.scrollY - outer) > 1 ||
                     Math.abs(last().bottom - bottom) > 1)
                   return {active:root.activeElement?.dataset.currentSignal, before:[inner, outer, bottom],
                     after:[table.scrollTop, window.scrollY, last().bottom]};
+                refresh.focus();
+                refresh.click();
+                if (root.activeElement !== refresh || refresh.getAttribute('aria-disabled') !== 'true')
+                  return 'Refresh lost focus during the request';
+                await frame();
+                if (root.activeElement !== refresh || refresh.hasAttribute('aria-disabled'))
+                  return 'Refresh lost focus or remained unavailable after the reply';
                 return 'ok';
               })().then(done).catch(error => done(String(error)));
             """,

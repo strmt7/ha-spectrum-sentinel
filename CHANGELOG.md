@@ -10,6 +10,8 @@ unchanged settings keeps the current history.
 - **Radio sources** is now **Sources**, and **Live spectrum** is now
   **Spectrum**. Use **All views** on a narrow screen. The panel uses a
   dark theme regardless of the Home Assistant theme.
+- **Refresh** keeps keyboard focus during updates. Shortcuts that use
+  Escape leave your filters and chart markers in place.
 - **Overview** links readings to their source. When monitoring is off,
   **Choose data sources** takes you to the integration page. Select
   **Configure** to change what you monitor.
