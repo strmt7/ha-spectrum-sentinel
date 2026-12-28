@@ -355,6 +355,18 @@ original section after the button is gone. Check Space, mouse and touch
 across a refresh in hosted Chrome. Next, check whether the other views
 keep keyboard and pointer actions attached to the original reading,
 especially when the receiver roster changes.
+
+**Events review after [78c199d](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52387834247).**
+Hosted Chrome kept Back on Sources after an adapter change during a
+Space, mouse or touch press. All 664 panel tests passed locally.
+Four [event filter cases](verification.md#event-history-refresh)
+then showed that an unconfirmed choice could revoke a prepared file or
+leave the picker out of sync. Events now uses the receiver from the
+displayed page until a valid change arrives. All 152 related tests
+passed, including a deliberate switch and an administrator change.
+Check the count and **Show all** alignment in Chrome with enlarged text.
+Next, review whether the live spectrum cursor and waterfall can hold
+on to a selection from another report when the tab wakes.
 Keep the observed UX-1 study separate from browser fixtures.
 
 **Decision after review.** Keep REL-2 on hold until the review and

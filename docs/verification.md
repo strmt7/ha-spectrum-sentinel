@@ -233,6 +233,17 @@ across a delayed poll and the same ID under a different administrator.
 Keep the [review lifetime checks](../tests/panel/review-lifetime.mjs)
 for timeouts, denials, corrections and interrupted connections.
 
+Run `node --test tests/panel/events.mjs` to check the receiver filter.
+Use two names that differ only by case. Open a file, move the native
+picker without confirming the choice and refresh. Repeat with a new
+arrival, a hidden picker and an expired **Show all**. The displayed
+label, event count, selected row and prepared file should still agree.
+Switch to an excluded receiver or another administrator and check the
+old file URL is revoked. In Chrome at 320px with 125% text, check the
+count and reset action share a line under a long receiver ID. Confirm
+that a [committed change](https://developer.mozilla.org/en-US/docs/Web/API/HTMLElement/change_event)
+by keyboard closes the excluded review without downloading the file.
+
 ## Empty event list
 
 Run `node --test --test-concurrency=1 tests/panel/events.mjs tests/panel/navigation.mjs`.

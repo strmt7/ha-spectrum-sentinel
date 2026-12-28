@@ -63,6 +63,100 @@ test('event receiver filter keeps exact IDs through reorder, eviction and return
   assert.deepEqual(ids(), [other.evidence_id, exportId]);
 });
 
+async function filteredReview(t) {
+  const { advance } = controlTimers(t);
+  const other = { ...exportRise, evidence_id: 'b'.repeat(32), source: 'Receiver-1' };
+  const events = [other, exportRise];
+  const revoked = [];
+  dom.window.URL.createObjectURL = () => 'blob:chosen';
+  dom.window.URL.revokeObjectURL = url => revoked.push(url);
+  const panel = mount(t, request => request.type.endsWith('/snapshot')
+    ? { ...empty, recent_rises: [...events] } : exportFile, {}, false, 'events');
+  await tick();
+  const get = id => panel.root.getElementById(id);
+  const picker = get('event-receiver');
+  const choose = source => {
+    picker.value = source;
+    picker.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  };
+  choose(exportRise.source);
+  get('rises-rows').querySelector('button').click();
+  await tick();
+  const checkReview = () => {
+    assert.deepEqual(revoked, []);
+    assert.equal(get('evidence-save').href, 'blob:chosen');
+    assert.equal(picker.value, exportRise.source);
+    assert.equal(picker.nextElementSibling.textContent, exportRise.source);
+    assert.equal(get('rises-rows').children.length, 1);
+    assert.equal(get('rises-rows').querySelector('[aria-current]').dataset.evidenceId, exportId);
+  };
+  checkReview();
+  return { ...panel, get, checkReview, revoked, events, other, picker, choose, refresh: () => advance(1) };
+}
+
+test('a refresh never discards a prepared event file for an unconfirmed receiver', async t => {
+  const { picker, events, other, checkReview, refresh, get, choose, revoked, requests } = await filteredReview(t);
+  picker.value = other.source;
+  await refresh();
+  checkReview();
+  picker.value = other.source;
+  events.unshift({ ...other, evidence_id: 'c'.repeat(32), measured_at: empty.at + 1 });
+  await refresh();
+  checkReview();
+  assert.equal(get('event-count').textContent, '1 of 3 events');
+  choose(other.source);
+  assert.deepEqual(revoked, ['blob:chosen']);
+  assert.equal(get('evidence-save').hasAttribute('href'), false);
+  assert.equal(get('event-count').textContent, '2 of 3 events');
+  assert.equal(requests.filter(request => request.type.endsWith('/export_rise')).length, 1);
+});
+
+test('hidden and disabled receiver choices cannot replace the event list or its file', async t => {
+  const { get, picker, other, choose, refresh, checkReview, setViewer, revoked } = await filteredReview(t);
+  get('tab-overview').click();
+  choose(other.source);
+  await refresh();
+  get('tab-events').click();
+  checkReview();
+  picker.disabled = true;
+  choose(other.source);
+  picker.disabled = false;
+  checkReview();
+  choose('removed');
+  checkReview();
+  setViewer({ id:'other-admin', is_admin:true });
+  await tick();
+  assert.equal(picker.value, '');
+  assert.equal(get('event-count').textContent, '2 events');
+  assert.deepEqual(revoked, ['blob:chosen']);
+  assert.ok(!get('evidence-save').hasAttribute('href'));
+});
+
+for (const action of ['Show all', 'change receiver']) {
+  test('late Events action preserves the last confirmed filter after sleep: ' + action, async t => {
+    let now = 0;
+    t.mock.method(performance, 'now', () => now);
+    const { get, picker, other, choose, refresh, checkReview, requests } = await filteredReview(t);
+    const button = get('events-all');
+    const reset = action === 'Show all';
+    const control = reset ? button : picker;
+    control.focus();
+    now += 8001;
+    if (reset) button.click();
+    else choose(other.source);
+    assert.equal(get('events-wait').hidden, false);
+    assert.equal(requests.length, 2);
+    checkReview();
+    await refresh();
+    assert.ok(get('events-wait').hidden);
+    checkReview();
+    button.click();
+    assert.equal(picker.value, '');
+    assert.equal(get('rises-rows').children.length, 2);
+    assert.equal(get('evidence-save').href, 'blob:chosen');
+  });
+}
+
 test('event pages keep the focused event through arrivals, filter every page and reset on access changes', async t => {
   const { advance } = controlTimers(t);
   const event = i => ({ ...exportRise, evidence_id: i.toString(16).padStart(32, '0'),

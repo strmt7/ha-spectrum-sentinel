@@ -2671,7 +2671,11 @@
       .scanner-details strong { color: var(--wave); font-variant-numeric: tabular-nums; }
       #event-filter { display: flex; flex-wrap: wrap; align-items: end; gap: 4px 16px; margin-block: 12px; }
       #event-filter .control { width: min(100%, 20rem); }
-      #event-filter .history-time { border: 0; min-height: 44px; font-size: var(--note); }
+      #event-filter .history-time {
+        flex: 1 1 13em; max-width: 20rem; justify-content: space-between;
+        border: 0; min-height: 44px; font-size: var(--note);
+      }
+      #event-count { font-variant-numeric: tabular-nums; }
       .event-pages { max-width: 24rem; margin-inline: auto; scroll-margin-block-start: 2.5rem; }
       .event-pages + #rises-table { margin-top: 8px; }
       #rises-rows summary { color: var(--wave); }
@@ -3753,7 +3757,7 @@
       <section class="sheet coverage" aria-labelledby="rises-title">
         <h2 id="rises-title">Power events</h2>
         <p id="events-wait" class="muted" role="status" hidden>Waiting for the latest events from Home Assistant.</p>
-        <p id="rises-guide" class="muted subtle" hidden>Save events before changing settings. Reloading the integration clears this list.</p>
+        <p id="rises-guide" class="muted subtle" hidden>Reloading the integration clears this list. Save events before changing settings.</p>
         <div id="event-filter" hidden>
           <label class="control">Receiver
             <span class="link-field">
@@ -9412,6 +9416,8 @@
       return { events, restoreFocus };
     }
 
+    get receiver() { return this.#receiver; }
+
     replace(rows, receiver, focus) {
       // Follow the newest events on the first page. Keep a focused row
       // visible even if new arrivals move it past a page boundary.
@@ -9960,16 +9966,14 @@
         if (this.#exportState?.url && this.#exportState.id === row.evidence_id) this.#showDownload();
         else if (currentEvents()) this.#prepareExport(row, button);
       });
-      const filterEvents = () => {
-        if (eventReceiver.closest('[hidden]') || !currentEvents()) return;
-        this.#rises(this.#data, true, this.#data.power_sources);
+      const filterEvents = source => {
+        this.#rises(this.#data, true, this.#data.power_sources, source);
         this.$('rises-table').scrollTop = 0;
       };
-      eventReceiver.addEventListener('change', filterEvents);
-      this.$('events-all').addEventListener('click', () => {
-        if (this.$('events-all').closest('[hidden]')) return;
-        eventReceiver.value = '';
-        filterEvents();
+      this.#bindChoice('event-receiver', () => this.#eventPages.receiver, filterEvents);
+      this.$('events-all').addEventListener('click', ({ currentTarget }) => {
+        if (!this.#currentReading(currentTarget)) return;
+        filterEvents('');
         if (!eventReceiver.closest('[hidden]')) eventReceiver.focus();
       });
       this.$('page-events').addEventListener('keydown', event => {
@@ -13457,7 +13461,7 @@
       }
     }
 
-    #rises(data, online, sources) {
+    #rises(data, online, sources, receiver = this.#eventPages.receiver) {
       if (!this.$('events-wait').hidden) {
         this.$('events-wait').hidden = true;
         this.#reviewActions();
@@ -13465,7 +13469,9 @@
       const available = online && Array.isArray(data.recent_rises);
       const all = available ? data.recent_rises : [];
       const picker = this.$('event-receiver');
-      const selected = all.length ? picker.value : '';
+      // Refresh the displayed page. A pending native choice must not
+      // exclude an open review and revoke its download on the next poll.
+      const selected = all.length ? receiver : '';
       const rows = selected ? all.filter(row => row.source === selected) : all;
       const showExport = !!this.#evidenceViewer && rows.some(hasEvidence);
       const message = !available ? 'Recent events are unavailable.' : rows.length ? '' :
@@ -13473,7 +13479,10 @@
       const action = !available || all.length ? null : data.feed_enabled === false ? 'sources' : 'spectrum';
       const setup = action === 'sources' && !!this.#evidenceViewer;
       const key = JSON.stringify([available, showExport, all, selected, message, action, setup]);
-      if (this.#risesKey === key) return;
+      if (this.#risesKey === key) {
+        if (picker.value !== selected) picker.value = selected;
+        return;
+      }
       this.#risesKey = key;
       const table = this.$('rises-table');
       const empty = this.$('rises-empty');

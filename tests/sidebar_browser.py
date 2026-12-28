@@ -5626,9 +5626,12 @@ const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
 const get = id => root.getElementById(id);
 const picker = get('event-receiver'), label = picker.nextElementSibling;
 const rows = get('rises-rows').children, reset = get('events-all');
+const count = get('event-count').getBoundingClientRect(), action = reset.getBoundingClientRect();
 return root.activeElement === picker && picker.value === 'upstairs-' + 'x'.repeat(22) + 'b' &&
   label.textContent === picker.value && label.scrollWidth <= label.clientWidth + 1 &&
   label.getBoundingClientRect().height >= 44 && reset.getBoundingClientRect().height >= 44 &&
+  count.right < action.left && count.top >= action.top && count.bottom <= action.bottom &&
+  Math.abs(action.right - label.getBoundingClientRect().right) <= 1 &&
   get('event-count').textContent === '1 of 3 events' &&
   rows.length === 1 && rows[0].cells[1].textContent === picker.value &&
   !get('rises-rows').querySelector('details') &&
@@ -5659,6 +5662,73 @@ return root.activeElement === get('event-receiver') && !get('event-receiver').va
         raise AssertionError("Show all lost focus or left events out")
     print(
         "PASS: keyboard event filtering by exact receiver at 320px with enlarged text"
+    )
+    press_key(post, "\ue015")  # Receiver 1 has a saved file in this fixture.
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[0];
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById(id);
+const picker = get('event-receiver');
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+(async () => {
+  if (picker.value !== 'Receiver 1') return 'wrong initial receiver';
+  get('rises-rows').querySelector('.prepare-evidence').click();
+  await frame();
+  const file = get('evidence-save').href;
+  if (!file.startsWith('blob:')) return 'review did not open';
+  const intact = () => get('evidence-save').href === file && !get('context-review').hidden &&
+    picker.value === 'Receiver 1' && picker.nextElementSibling.textContent === 'Receiver 1' &&
+    get('rises-rows').children.length === 1 && get('event-count').textContent === '1 of 3 events';
+  picker.selectedIndex = 2;
+  get('refresh').click();
+  await frame();
+  if (!intact()) return 'unconfirmed choice replaced the review';
+  get('tab-overview').click();
+  picker.selectedIndex = 3;
+  picker.dispatchEvent(new Event('change', {bubbles:true}));
+  get('tab-events').click();
+  if (!intact()) return 'hidden choice replaced the review';
+  const now = Date.now;
+  try {
+    Date.now = () => now() + 8001;
+    get('events-all').click();
+  } finally {
+    Date.now = now;
+  }
+  if (get('events-wait').hidden || !intact()) return 'late reset changed the review';
+  get('refresh').click();
+  await frame();
+  if (!get('events-wait').hidden || !intact()) return 'refresh lost the review';
+  picker.focus();
+  return 'ok';
+})().then(done).catch(error => done(String(error)));
+""",
+            "args": [],
+        },
+    )
+    if result != "ok":
+        raise AssertionError(f"Event receiver selection during review. {result}")
+    press_key(post, "\ue010")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById(id);
+return root.activeElement === get('event-receiver') &&
+  get('event-receiver').value === 'upstairs-' + 'x'.repeat(22) + 'b' &&
+  !get('evidence-save').hasAttribute('href') && get('context-review').hidden &&
+  get('evidence-privacy').hidden;
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("A confirmed receiver change kept an excluded event file")
+    print(
+        "PASS: Event file survived late choices and closed on a confirmed receiver change"
     )
 
 
