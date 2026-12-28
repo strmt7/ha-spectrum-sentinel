@@ -6,7 +6,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 FLOOR = "2026.12.2"
-STABLE = "2026.12.3"
+STABLE = "2026.12.4"
 
 
 def require_core():

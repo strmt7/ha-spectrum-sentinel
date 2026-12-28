@@ -285,10 +285,17 @@ both pickers and radio details accepted late actions. Hidden controls
 could change the view. A comparison now owns the two selections,
 the held sample and the choice to show radio details. Opening a new
 comparison starts with fresh state. All 55 focused tests passed locally.
-Verify [recovery after sleep](verification.md#comparing-wi-fi-links) in
-Chrome and review the phone captures. Next, check on-demand traffic
-groups for stale selection, missing or replaced radios and unnecessary
-work when their table is closed.
+Chrome verified [recovery after sleep](verification.md#comparing-wi-fi-links).
+The phone capture now shows the full heading, relay name and focus ring.
+
+**Core review after [af212c5](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52375321255).**
+Home Assistant published [Core 2026.12.4](https://github.com/home-assistant/core/releases/tag/2026.12.4)
+during the comparison review. The workflow retains the 2026.12.2 floor
+and pins the new stable image. The registry index, platform manifests
+and image labels matched. Repeat installation, cold restart, rollback and Core
+checks for the [two targets](verification.md#core-compatibility).
+Next, check on-demand traffic groups for stale selection, missing
+or replaced radios and unnecessary work when their table is closed.
 Keep the observed UX-1 study separate from browser fixtures.
 
 **Decision after review.** Keep REL-2 on hold until the review and
@@ -305,7 +312,7 @@ integration. Claim hardware support only for capabilities actually verified.
 The [Core and workload record](evidence/qa-1/README.md) covers the
 2026.12.2 lifecycle checks, delayed reload fix, keyboard recovery,
 narrow receiver layout and synthetic workloads. The [compatibility matrix](verification.md#core-compatibility)
-now keeps 2026.12.2 as the floor and tests 2026.12.3 separately on native
+now keeps 2026.12.2 as the floor and tests 2026.12.4 separately on native
 AMD64 and ARM64. Refresh the stable pin when a newer full release appears.
 
 The [OBS-1 record](observation-continuity.md) covers Wi-Fi survey identity,

@@ -31,8 +31,8 @@ jobs:
             core: '2026.12.2'
             digest: sha256:03c0f60f78b6957be16883a996aca11ba3b8bb9cdde4110e6f926a85cdcb2c6d
           - track: stable
-            core: '2026.12.3'
-            digest: sha256:fa89e5dd48140095bf5294949a4c8fdf5fd1bcf25bd2ef5b94638a68a140bbae
+            core: '2026.12.4'
+            digest: sha256:c3df3045f5b54ba0d889fe0f584284fb0c0feb249e2cfd93c1908e831d6cbfea
           - arch: amd64
             runner: ubuntu-24.04
           - arch: arm64

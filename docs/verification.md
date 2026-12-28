@@ -32,7 +32,7 @@ Run `node --test tests/panel/review-lifetime.mjs` to check event files.
 The [test](../tests/panel/review-lifetime.mjs) connects the JavaScript
 client to an in-memory socket. It exercises both orders of the interrupted
 request and the panel disconnect. Core [2026.12.2](https://github.com/home-assistant/core/blob/2026.12.2/homeassistant/components/frontend/manifest.json)
-and [2026.12.3](https://github.com/home-assistant/core/blob/2026.12.3/homeassistant/components/frontend/manifest.json)
+and [2026.12.4](https://github.com/home-assistant/core/blob/2026.12.4/homeassistant/components/frontend/manifest.json)
 pin frontends [20261125.5](https://github.com/home-assistant/frontend/blob/20261125.5/package.json)
 and [20261125.7](https://github.com/home-assistant/frontend/blob/20261125.7/package.json).
 Both use [client 9.9.0](https://github.com/home-assistant/home-assistant-js-websocket/blob/9.9.0/lib/errors.ts).
@@ -331,9 +331,13 @@ only radios from the latest group should appear.
 
 ## Core compatibility
 
-The [stable Core release](https://github.com/home-assistant/core/releases/tag/2026.12.3)
-published on 19 December 2026 advanced beyond the 2026.12.2 minimum. The [upstream comparison](https://github.com/home-assistant/core/compare/2026.12.2...2026.12.3)
-includes changes to Marketplace release selection, ZHA and Z-Wave.
+The [stable Core release](https://github.com/home-assistant/core/releases/tag/2026.12.4)
+published on 28 December 2026 keeps the same Bluetooth and frontend
+manifests as [2026.12.3](https://github.com/home-assistant/core/compare/2026.12.3...2026.12.4).
+The [Bluetooth test pins](https://github.com/home-assistant/core/pull/199302/files)
+apply to the pytest package. Use the [Core manifest](https://github.com/home-assistant/core/blob/2026.12.4/homeassistant/components/bluetooth/manifest.json)
+for runtime versions. The [previous update](https://github.com/home-assistant/core/compare/2026.12.2...2026.12.3)
+changed Marketplace release selection, ZHA and Z-Wave.
 The [workflow](../.github/workflows/verification.yml) tests each version
 on native Linux runners. Each runs the integration, mesh cache, Marketplace
 install, custom link and upgrade with cold restart. All four ZIP digests
@@ -342,13 +346,17 @@ architecture. The recorded workload comparisons stay on the floor.
 
 Use `docker buildx imagetools inspect --raw ghcr.io/home-assistant/home-assistant:VERSION`
 to verify the SHA-256 of the unmodified index bytes and the Linux platform
-entries before changing a pin. Update the workflow and the explicit allowed
-versions in [core_target.py](../tests/core_target.py) together.
+entries before changing a pin. Read each platform manifest again by digest.
+Check its byte count and hash against the index, then check the OS,
+architecture and `io.hass.version` in the image configuration. On 28
+December the stable and 2026.12.4 tags returned the same index and both
+platform labels matched the release. Update the workflow and the explicit
+allowed versions in [core_target.py](../tests/core_target.py) together.
 
 | Core | Linux AMD64 manifest SHA-256 | Linux ARM64 manifest SHA-256 |
 | --- | --- | --- |
 | 2026.12.2 | `43ce996bc9aa97a742da4b48b864875d2c8254cf2ff5836abbcb091ed9e629ac` | `4003b64579a9a0a585f141ae49a4213d92fa808af47813c8ea7f40bffeba824f` |
-| 2026.12.3 | `c4db5b6ae253e6484e896265cce937feb9abfa4e89eb5b27e744f5fa04d24aeb` | `59973221d31e6d6f1b59212011a7eb3b35b566806b194378e9900c025b35b010` |
+| 2026.12.4 | `5501371073e240d0577c82c5558e1020849de6b9d33547cdffd06983b68d5bdc` | `f69e2ed497d2b2254c7646ee985d04c1761a290b6224b03d41bdd62f48490276` |
 
 Run the following checks for each target from a clean checkout. For Git
 Bash with native Docker on Windows, use `$(pwd -W)` as the bind mount
@@ -356,7 +364,7 @@ source. Pull each pinned index before running the isolated containers.
 
 ```sh
 for target in '2026.12.2@sha256:03c0f60f78b6957be16883a996aca11ba3b8bb9cdde4110e6f926a85cdcb2c6d' \
-              '2026.12.3@sha256:fa89e5dd48140095bf5294949a4c8fdf5fd1bcf25bd2ef5b94638a68a140bbae'; do
+              '2026.12.4@sha256:c3df3045f5b54ba0d889fe0f584284fb0c0feb249e2cfd93c1908e831d6cbfea'; do
   export EXPECTED_CORE="${target%%@*}"
   HA_IMAGE="ghcr.io/home-assistant/home-assistant@${target#*@}"
   for test in ha_smoke.py mesh_ha_smoke.py marketplace_smoke.py; do
