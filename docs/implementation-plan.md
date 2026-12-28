@@ -103,6 +103,15 @@ with its snapshot independently of newer radio reports. Next, check
 how reloading an entry or rotating a receiver key affects the last
 visible readings and outstanding requests.
 
+**Marketplace reliability.** The first HACS attempts for
+[8f521a3](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52329316877/attempts/1)
+and [625ec34](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52332073853/attempts/1)
+reported an invalid `hacs.json`. Both reruns passed on the same commits
+and validator image. The raw file for 625ec34 matched Git when checked
+afterward. The first HTTP responses are unknown. Record status and
+compare bytes before the [official validation](hacs-readiness.md#checking-the-public-manifest)
+on future public pushes. Keep every upstream check enabled.
+
 **Decision after review.** Keep REL-2 on hold until the review and
 follow-up passes are complete. Record what was tested and what remains
 unverified before considering promotion. Deployment to

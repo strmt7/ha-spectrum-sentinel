@@ -27,6 +27,19 @@ The general integration guidance allows a non-release branch install, but
 pass**. A tag, draft, successful build, uploaded Actions ZIP or a higher
 manifest version alone does not meet that requirement.[1][2][7]
 
+## Checking the public manifest
+
+The [HACS validator](https://github.com/hacs/integration/blob/79c9f2a436a03dc38e5ed91defa1b8421bacd396/custom_components/hacs/validate/hacsjson.py)
+can report an invalid manifest when the [raw download](https://github.com/hacs/integration/blob/79c9f2a436a03dc38e5ed91defa1b8421bacd396/custom_components/hacs/repositories/base.py)
+returns no data. That message alone does not establish a schema error.
+On public GitHub pushes, [Marketplace validation](../.github/workflows/marketplace-validation.yml)
+records the HTTP status for the commit’s raw file and compares a successful
+response with Git. A byte mismatch fails the check. A missing file or
+server error gets up to three more reads over 30 seconds of backoff.
+If the probe cannot reach the file, the log says so and the official
+validator still runs. It makes its own requests. Compare the attempt logs
+and the exact revision before changing metadata.
+
 ## Three different points in time
 
 All times below are UTC on 17 December 2026. In each row the checked-out

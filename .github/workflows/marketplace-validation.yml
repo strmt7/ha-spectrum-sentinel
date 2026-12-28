@@ -37,6 +37,34 @@ jobs:
           docker pull "$HACS_IMAGE"
           test "$(docker image inspect --format '{{.Id}}' ghcr.io/hacs/action:main)" = \
                "$(docker image inspect --format '{{.Id}}' "$HACS_IMAGE")"
+      - name: Compare the public manifest with the pushed commit
+        if: github.event_name == 'push' && github.event.repository.visibility == 'public' && github.server_url == 'https://github.com'
+        shell: bash
+        run: |
+          set -euo pipefail
+          url="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/$CANDIDATE_SHA/hacs.json"
+          raw=$(mktemp)
+          trap 'rm -f "$raw"' EXIT
+          for delay in 0 3 9 18; do
+            sleep "$delay"
+            if ! status=$(curl --silent --show-error --max-time 10 --max-filesize 65536 \
+                --output "$raw" --write-out '%{http_code}' "$url"); then
+              break
+            fi
+            echo "Public hacs.json at $CANDIDATE_SHA returned HTTP $status"
+            case "$status" in
+              200)
+                if ! git show "$CANDIDATE_SHA:hacs.json" | cmp -s - "$raw"; then
+                  echo "::error::Public hacs.json differs from the pushed commit"
+                  exit 1
+                fi
+                echo "Public hacs.json matches Git"
+                exit 0 ;;
+              404|5??) continue ;;
+              *) break ;;
+            esac
+          done
+          echo "::warning::Could not compare public hacs.json. HACS will check independently."
       - uses: hacs/action@1ebf01c408f29afcb6406bd431bc98fd8cbb15aa
         env:
           REPOSITORY_REF: ${{ env.CANDIDATE_SHA }}
