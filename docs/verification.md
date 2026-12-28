@@ -270,6 +270,24 @@ at 1360px. The synthetic revision represents a replacement that
 Home Assistant can distinguish. It cannot establish physical identity
 when the driver provides no evidence of a change.
 
+## Secondary Wi-Fi shortcuts
+
+Use the [navigation tests](../tests/panel/navigation.mjs) to swap the
+primary and secondary interfaces, reuse a name with a new interface
+revision, and remove and restore the same radio. An ordinary timing
+update must leave the button focused. Only the current, visible
+shortcut may open the report. The timing label names the source and
+interface so two adapters named alike remain distinguishable.
+
+The [hosted check](../tests/sidebar_browser.py) separates
+[pointer down and up](https://www.w3.org/TR/pointerevents3/#event-dispatch)
+across a refresh. Press the timing shortcut for Radio 2. Swap the roles
+of Radio 1 and Radio 2 and release at the original position. Overview
+should stay open. Press the current shortcut for Radio 1 and check
+the selected adapter and timing chart. Swap again, then use Back.
+The main shortcut should be visible and point to Radio 1. Exercise
+mouse input at 1360px and touch input at 320px with enlarged text.
+
 ## Core compatibility
 
 The [stable Core release](https://github.com/home-assistant/core/releases/tag/2026.12.3)

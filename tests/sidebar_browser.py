@@ -1078,6 +1078,18 @@ requestAnimationFrame(() => {
 
 def select_at(post, width, x, y):
     """Press and release at a measured viewport position."""
+    return pointer_actions(
+        post,
+        width,
+        [
+            {"type": "pointerMove", "x": x, "y": y, "duration": 0},
+            {"type": "pointerDown", "button": 0},
+            {"type": "pointerUp", "button": 0},
+        ],
+    )
+
+
+def pointer_actions(post, width, actions):
     pointer = "touch" if width < 700 else "mouse"
     post(
         "/actions",
@@ -1087,11 +1099,7 @@ def select_at(post, width, x, y):
                     "type": "pointer",
                     "id": f"history-{pointer}",
                     "parameters": {"pointerType": pointer},
-                    "actions": [
-                        {"type": "pointerMove", "x": x, "y": y, "duration": 0},
-                        {"type": "pointerDown", "button": 0},
-                        {"type": "pointerUp", "button": 0},
-                    ],
+                    "actions": actions,
                 }
             ]
         },
@@ -3106,6 +3114,111 @@ def check_sensor_units(post, width, capture=None, capture_guide=None):
     print(
         f"PASS: dB reports stayed off the dBm scale and opened by keyboard at {width}px"
     )
+
+
+def check_radio_swap(post, width):
+    """Release on the same spot after another radio takes over timing."""
+    position = post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[0], scenario = {};
+const root = loadFixture('radio-secondary', true, scenario).shadowRoot;
+const position = button => {
+  button.scrollIntoView({block:'center', behavior:'instant'});
+  const box = button.getBoundingClientRect();
+  const x = Math.round(box.left + box.width/2), y = Math.round(box.top + box.height/2);
+  return box.height >= 44 && box.left >= 0 && box.right <= innerWidth &&
+    button.scrollWidth <= button.clientWidth + 1 && root.elementFromPoint(x,y) === button ? [x,y] : null;
+};
+requestAnimationFrame(() => {
+  const first = root.getElementById('wifi-radio-link');
+  window.radioSwap = {root, scenario, first, position};
+  first.addEventListener('pointerdown', event => {
+    if (event.isTrusted) scenario.pointer = event.pointerType;
+  }, {once:true});
+  done(first.textContent.endsWith('Radio 2') && position(first));
+});
+""",
+            "args": [],
+        },
+    )
+    if not position:
+        raise AssertionError(f"Clipped radio timing shortcut at {width}px")
+    x, y = position
+    pointer = pointer_actions(
+        post,
+        width,
+        [
+            {"type": "pointerMove", "x": x, "y": y, "duration": 0},
+            {"type": "pointerDown", "button": 0},
+        ],
+    )
+    try:
+        post(
+            "/execute/async",
+            {
+                "script": """
+const done = arguments[0], {root, scenario} = window.radioSwap;
+scenario.swap = true;
+root.getElementById('refresh').click();
+requestAnimationFrame(() => requestAnimationFrame(() => done(true)));
+""",
+                "args": [],
+            },
+        )
+    finally:
+        pointer_actions(post, width, [{"type": "pointerUp", "button": 0}])
+    current = post(
+        "/execute/async",
+        {
+            "script": """
+const [pointer, done] = arguments;
+const {root, scenario, first, position} = window.radioSwap;
+requestAnimationFrame(() => {
+  const button = root.getElementById('wifi-radio-link');
+  if (scenario.pointer !== pointer || first.isConnected || !root.getElementById('page-sources').hidden ||
+      !button.textContent.endsWith('Radio 1'))
+    return done({pointer:scenario.pointer, first:first.isConnected, focus:root.activeElement?.id, text:button.textContent});
+  done(position(button));
+});
+""",
+            "args": [pointer],
+        },
+    )
+    if not isinstance(current, list):
+        raise AssertionError(
+            f"Radio changed during {pointer} input at {width}px. {current}"
+        )
+    select_at(post, width, *current)
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[0], {root, scenario} = window.radioSwap;
+delete window.radioSwap;
+const get = id => root.getElementById(id);
+requestAnimationFrame(() => {
+  if (root.activeElement !== get('wifi-title') || get('wifi-select').value !== 'Home Assistant:Radio 1' ||
+      get('wifi-radio').hidden) return done(false);
+  scenario.swap = false;
+  get('refresh').click();
+  requestAnimationFrame(() => {
+    get('wifi-title').nextElementSibling.click();
+    const target = get('go-sources'), box = target.getBoundingClientRect();
+    done(root.activeElement === target && box.bottom <= innerHeight &&
+      box.top >= document.querySelector('.fixture').getBoundingClientRect().bottom &&
+      target.dataset.observer === 'Home Assistant:Radio 1');
+  });
+});
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            f"Wrong adapter or return after {pointer} input at {width}px"
+        )
+    print(f"PASS: {pointer} release during a Wi-Fi radio swap at {width}px")
 
 
 def check_overview_shortcut(post, width):
@@ -7959,6 +8072,7 @@ def exercise(root, session, output):
             )
             check_radio_return(post, width)
             check_overview_shortcut(post, width)
+            check_radio_swap(post, width)
             check_measurement_return(post, width)
             check_sensor_reload(post, width)
             check_sensor_gaps(post, width)
@@ -9995,6 +10109,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     check_sensor_forced_colors(post)
     check_radio_return(post, 320)
     check_overview_shortcut(post, 320)
+    check_radio_swap(post, 320)
     check_measurement_return(post, 320)
     check_reconnect(post, 320)
     frame_phone_header(post, "#signal-status")

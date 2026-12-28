@@ -3118,7 +3118,9 @@
                 <button id="wifi-airtime-link" type="button" hidden></button>
                 <button id="wifi-detail-link" type="button" aria-controls="page-sources" hidden>View Wi-Fi link</button>
                 <button id="wifi-queue-link" type="button" hidden></button>
-                <button id="wifi-radio-link" type="button" hidden>View radio timing</button><button id="wifi-cache-link" type="button" hidden></button><button id="wifi-stale-link" type="button" hidden></button></dd></div>
+                <button id="wifi-radio-link" type="button" hidden></button>
+                <button id="wifi-cache-link" type="button" hidden></button>
+                <button id="wifi-stale-link" type="button" hidden></button></dd></div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg><span id="roster-ble">Bluetooth</span></dt><dd><span id="overview-ble"><button class="source-count" id="ble-count-link" type="button" aria-controls="page-sources" hidden></button><span id="ble-summary">Waiting for an update</span><span id="ble-selection"></span><span id="ble-unmatched-summary"></span><span id="ble-stopped"></span></span><button id="ble-activity-link" type="button" hidden>View scanner activity</button><span id="overview-ble-setup" class="ble-setup"></span></dd></div>
               <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 7 6 16m12 0-5-9M8 18h8M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M2 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0M16 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg><span id="roster-mesh">Mesh networks</span></dt><dd><span id="overview-mesh" role="status" aria-atomic="true"><button class="source-count" id="mesh-count-link" type="button" aria-controls="page-sources" hidden></button><span id="mesh-summary">Waiting for an update</span><span id="mesh-outages"></span></span>
                 <button id="mesh-limit-link" type="button" hidden>See what was skipped</button>
@@ -9211,12 +9213,6 @@
           if (!currentTarget.closest('[hidden]')) this.#inspectPathGroup(group, currentTarget);
         });
       }
-      for (const id of ['wifi-count-link', 'wifi-cache-link', 'wifi-tx-link', 'wifi-airtime-link', 'wifi-radio-link', 'wifi-queue-link', 'wifi-stale-link']) {
-        this.$(id).addEventListener('click', ({ currentTarget }) => {
-          const key = currentTarget.dataset.observer;
-          if (key) this.#inspectWifi(key, currentTarget);
-        });
-      }
       const channelFilter = this.$('channel-filter');
       channelFilter.addEventListener('input', () => this.#filterChannels(true));
       const clearChannels = () => {
@@ -10623,8 +10619,22 @@
       const link = this.$(id);
       const previous = link.dataset.observer;
       const target = candidates.find(item => item.key === previous) ?? candidates[0];
-      this.#trackWifiShortcut(link, target && identify(target), 'go-sources');
-      link.dataset.observer = target?.key ?? '';
+      const identity = target && identify(target);
+      if (identity === link.dataset.interface) return target;
+      // Retire the button, including an unfinished press, before assigning
+      // a replacement. A returning interface gets a fresh button too.
+      this.#trackWifiShortcut(link, undefined, 'go-sources');
+      link.onclick = null;
+      link.dataset.observer = '';
+      if (target) {
+        const next = link.cloneNode(true);
+        next.dataset.interface = identity;
+        next.dataset.observer = target.key;
+        next.onclick = () => {
+          if (!next.closest('[hidden]')) this.#inspectWifi(next.dataset.observer, next);
+        };
+        link.replaceWith(next);
+      }
       return target;
     }
 
@@ -11221,6 +11231,7 @@
       const otherQueue = this.#wifiTarget('wifi-queue-link', secondary.filter(item => item.queue));
       this.#text('wifi-queue-link', otherQueue ? 'View transmit queue for ' + otherQueue.label : '');
       const otherRadio = this.#wifiTarget('wifi-radio-link', secondary.filter(item => item.radioTiming));
+      this.#text('wifi-radio-link', otherRadio ? 'View radio timing for ' + otherRadio.label : '');
       const otherChannel = this.#wifiTarget('wifi-airtime-link', secondary.filter(item => item.airtime));
       const airtimeLink = this.$('wifi-airtime-link');
       const airtimeLabel = otherChannel

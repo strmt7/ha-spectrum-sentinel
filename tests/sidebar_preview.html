@@ -1223,6 +1223,13 @@
         scoped.wifi_sources = [{ ...source, interface_total: 6, interfaces: [...source.interfaces, ...interfaces] }];
       }
       if (mode === 'radio-secondary' && scenario.removeSecondary) scoped.wifi_sources = overview.wifi_sources;
+      if (mode === 'radio-secondary' && scenario.swap) {
+        const [source] = data.wifi_sources;
+        const [primary, timing, channel] = source.interfaces;
+        scoped.wifi_sources = [{ ...source, interfaces: [
+          { ...primary, name: timing.name }, { ...timing, name: primary.name }, channel,
+        ] }];
+      }
       if (view !== 'power') delete scoped.power;
       else if (source && source !== scoped.power?.id) scoped.power = null;
       else scoped.power ??= null;

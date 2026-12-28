@@ -240,8 +240,18 @@ changes. Back leads to the current shortcut. All 28 navigation tests
 passed locally. Check the [interface replacement](verification.md#overview-shortcut)
 with a real key press on both screen sizes.
 
-Next, review the shortcut for a second Wi-Fi interface and how its
-return target changes if the first and second radios swap roles.
+**Secondary Wi-Fi review after [dda7513](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52366874350).**
+The main shortcut passed both Chrome checks. Three new
+[secondary radio tests](../tests/panel/navigation.mjs) failed on dda7513.
+Old shortcuts could still open a different interface or navigate from
+a hidden workspace. The timing shortcut now names the adapter. Seven
+Wi-Fi shortcuts retire their old buttons on a change of destination.
+All 38 focused Wi-Fi tests passed locally. Verify the
+[mouse and touch checks](verification.md#secondary-wi-fi-shortcuts).
+
+Next, review whether the secondary Wi-Fi link can lead to a different
+connection after a reconnect, including when a relay has the same radio
+name as the local adapter.
 Keep the observed UX-1 study separate from browser fixtures.
 
 **Decision after review.** Keep REL-2 on hold until the review and

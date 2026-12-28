@@ -677,6 +677,78 @@ test('Overview shortcut cannot open a hidden or overdue report', async t => {
   assert.equal(requests.length, 1);
 });
 
+async function secondaryRadios(t) {
+  const timers = controlTimers(t);
+  const data = wifiReading('wifi0', 1);
+  const source = data.wifi_sources[0];
+  const [first] = source.interfaces;
+  first.radio_times_ms = { elapsed: 500, rx: 120 };
+  source.interfaces.push({ ...first, name: 'wifi1' });
+  source.count *= 2;
+  const panel = mount(t, () => data);
+  await tick();
+  return { ...panel, get: id => panel.root.getElementById(id),
+    radios: source.interfaces, refresh: () => timers.advance(1) };
+}
+
+test('secondary Wi-Fi timing follows the named adapter when radios exchange roles', async t => {
+  const { get, root, requests, radios, refresh } = await secondaryRadios(t);
+  const button = get('wifi-radio-link');
+  assert.equal(button.dataset.observer, 'Home Assistant:wifi1');
+  button.focus();
+  radios[1].radio_times_ms = { elapsed: 500, rx: 180 };
+  await refresh();
+  assert.equal(root.activeElement, button);
+  radios.reverse();
+  await refresh();
+  button.click();
+  assert.ok(get('page-sources').hidden);
+  assert.equal(root.activeElement, get('go-sources'));
+  const current = get('wifi-radio-link');
+  assert.match(current.textContent, /View radio timing for Home Assistant \/ wifi0/);
+  assert.equal(get('go-sources').dataset.observer, 'Home Assistant:wifi1');
+  current.click();
+  assert.equal(get('wifi-select').value, 'Home Assistant:wifi0');
+  assert.equal(root.activeElement, get('wifi-title'));
+  radios.reverse();
+  await refresh();
+  get('wifi-title').nextElementSibling.click();
+  assert.equal(root.activeElement, get('go-sources'));
+  assert.equal(requests.length, 4);
+});
+
+test('secondary Wi-Fi timing rejects a hidden shortcut and a removed then returning radio', async t => {
+  const { get, radios, refresh } = await secondaryRadios(t);
+  const button = get('wifi-radio-link');
+  get('tab-events').click();
+  button.click();
+  assert.ok(!get('page-events').hidden);
+  get('tab-overview').click();
+  const retired = radios.pop();
+  await refresh();
+  assert.ok(get('wifi-radio-link').hidden);
+  radios.push(retired);
+  await refresh();
+  button.click();
+  assert.ok(get('page-sources').hidden);
+  get('wifi-radio-link').click();
+  assert.equal(get('wifi-select').value, 'Home Assistant:wifi1');
+});
+
+test('secondary Wi-Fi timing rejects a replacement behind the same alias', async t => {
+  const { get, radios, refresh } = await secondaryRadios(t);
+  const button = get('wifi-radio-link');
+  radios[1].interface_revision++;
+  await refresh();
+  button.click();
+  assert.ok(get('page-sources').hidden);
+  const current = get('wifi-radio-link');
+  current.click();
+  assert.equal(get('wifi-select').value, 'Home Assistant:wifi1');
+  get('wifi-title').nextElementSibling.click();
+  assert.equal(current.getRootNode().activeElement, current);
+});
+
 test('no visible interfaces gives setup help and a round trip to receiver reports', async t => {
   const { root, requests, initial, update } = await adapterSetup(t);
   const get = id => root.getElementById(id);

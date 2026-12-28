@@ -4164,6 +4164,9 @@ test('a Wi-Fi source count opens only the interface that accounts for all result
   await timers.advance(1);
   assert.equal(root.activeElement, get('go-sources'));
   link.click();
+  assert.ok(get('page-sources').hidden);
+  get('wifi-count-link').click();
+  assert.equal(get('wifi-select').value, 'Home Assistant:new-radio');
   host.interfaces = [adapter];
   await timers.advance(1);
   title.nextElementSibling.click();
@@ -4175,10 +4178,11 @@ test('a Wi-Fi source count opens only the interface that accounts for all result
   ]) {
     data.wifi_sources = sources;
     await timers.advance(1);
-    assert.ok(link.hidden && !link.dataset.observer && !link.textContent);
-    assert.equal(link.getAttribute('aria-label'), '');
+    const inactive = get('wifi-count-link');
+    assert.ok(inactive.hidden && !inactive.dataset.observer && !inactive.textContent);
+    assert.equal(inactive.getAttribute('aria-label'), '');
     assert.ok(get('wifi-summary').textContent);
-    link.click();
+    inactive.click();
     assert.ok(get('page-sources').hidden);
   }
 });
@@ -4812,7 +4816,7 @@ test('Overview links only current cache failures and keeps separate surveys and 
   const { root, requests, setViewer } = mount(t, () => snapshot);
   await tick();
   const get = id => root.getElementById(id);
-  const link = get('wifi-cache-link');
+  let link = get('wifi-cache-link');
   const select = get('wifi-select');
   const refresh = async () => { get('refresh').click(); await tick(); };
   assert.equal(link.hidden, false);
@@ -4833,6 +4837,9 @@ test('Overview links only current cache failures and keeps separate surveys and 
   get('tab-overview').click();
   lost.state = 'waiting';
   await refresh();
+  link.click();
+  assert.ok(get('page-sources').hidden);
+  link = get('wifi-cache-link');
   assert.equal(link.textContent, 'Check missing results for relay / radio-2');
   link.click();
   assert.equal(select.value, 'relay:radio-2');
@@ -4847,6 +4854,8 @@ test('Overview links only current cache failures and keeps separate surveys and 
   assert.equal([...select.options].some(o => o.title.includes('Access point list unavailable')), false);
   relay.state = 'unavailable';
   await refresh();
+  assert.equal(link.isConnected, false);
+  link = get('wifi-cache-link');
   assert.equal(link.hidden, false);
   setViewer(adminViewer, false);
   await tick();
@@ -5183,6 +5192,8 @@ test('Wi-Fi continuity moves focus off shortcuts when the same names report a di
     await refresh();
     assert.equal(root.activeElement, get('go-sources'), id);
     link.click();
+    assert.ok(get('page-sources').hidden);
+    get(id).click();
     assert.equal(root.activeElement, get('wifi-title'));
     adapter[field]++;
     await refresh();
@@ -6255,7 +6266,7 @@ test('expired Wi-Fi sources stay distinct from removed interfaces and healthy ca
   assert.match(get('wifi-empty').textContent, /Last report.*\d{2}:\d{2}:\d{2}\.\d{3}.*GMT/);
   assert.ok(get('wifi-channel-viz').hidden && get('wifi-busy-viz').hidden);
   assert.equal(get('overview-wifi').textContent, '2 saved Wi-Fi results');
-  const link = get('wifi-stale-link');
+  let link = get('wifi-stale-link');
   assert.equal(link.textContent, 'Check 2 stale sources');
   assert.ok(get('wifi-cache-link').hidden);
   await refresh([local, { ...relay, interfaces: [{ ...relay.interfaces[0], name: 'wifi1' }] }]);
@@ -6265,6 +6276,9 @@ test('expired Wi-Fi sources stay distinct from removed interfaces and healthy ca
   assert.equal(select.value, 'studio:wifi0');
   get('tab-overview').click();
   await refresh([local, stale]);
+  link.click();
+  assert.ok(get('page-sources').hidden);
+  link = get('wifi-stale-link');
   assert.equal(link.textContent, 'Check 1 stale source');
   const count = requests.length;
   link.click();
@@ -6276,6 +6290,7 @@ test('expired Wi-Fi sources stay distinct from removed interfaces and healthy ca
   assert.equal(get('wifi-table').hidden, false);
   get('tab-overview').click();
   await refresh([local, stale]);
+  link = get('wifi-stale-link');
   link.focus();
   await refresh([local]);
   assert.equal(root.activeElement.id, 'go-sources');
@@ -6732,7 +6747,7 @@ test('Wi-Fi transmit levels remain driver settings even without a cache or surve
   const get = id => root.getElementById(id);
   const refresh = async () => { get('refresh').click(); await tick(); };
   await tick();
-  const link = get('wifi-tx-link');
+  let link = get('wifi-tx-link');
   assert.equal(get('signal-status').textContent, 'Wi-Fi transmit power available');
   assert.equal(get('measure-power').textContent, 'No report');
   assert.equal(get('measure-signal').textContent, 'No report');
@@ -6750,6 +6765,8 @@ test('Wi-Fi transmit levels remain driver settings even without a cache or surve
   iface.tx_levels = [{ link: 0, mbm: 0 }, { link: 14, mbm: 1775 }];
   await refresh();
   assert.deepEqual([...get('wifi-tx-levels').children].map(el => el.textContent), ['Control frequency 2,412 MHz']);
+  assert.equal(link.isConnected, false);
+  link = get('wifi-tx-link');
   assert.equal(link.textContent, 'View transmit power for relay / wifi0');
   delete local.interfaces[0].operating_channels;
   const before = requests.length;
@@ -6769,6 +6786,7 @@ test('Wi-Fi transmit levels remain driver settings even without a cache or surve
   iface.tx_levels = [{ mbm: 0 }];
   await refresh();
   get('tab-overview').click();
+  link = get('wifi-tx-link');
   link.focus();
   relay.state = 'stale';
   await refresh();
@@ -6921,7 +6939,7 @@ test('channel airtime follows the reporting adapter independently of the cache a
   const get = id => root.getElementById(id);
   const refresh = async () => { get('refresh').click(); await tick(); };
   await tick();
-  const link = get('wifi-airtime-link');
+  let link = get('wifi-airtime-link');
   assert.equal(link.hidden, false);
   assert.equal(link.getAttribute('aria-label'), 'View airtime at 915.005 MHz, porch / wifi0');
   assert.equal(get('overview-wifi-plot').dataset.kind, 'channels');
@@ -6941,6 +6959,9 @@ test('channel airtime follows the reporting adapter independently of the cache a
   a.state = 'stale';
   await refresh();
   assert.equal(root.activeElement, get('go-sources'));
+  link.click();
+  assert.ok(get('page-sources').hidden);
+  link = get('wifi-airtime-link');
   assert.equal(link.getAttribute('aria-label'), 'View airtime at 868 MHz, desk / wifi0');
   link.click();
   assert.equal(get('wifi-select').value, 'desk:wifi0');
@@ -6966,7 +6987,7 @@ test('transmit queues separate waiting packets from changes and clear on expiry'
   const {root, requests} = mount(t, () => data);
   await tick();
   const get = id => root.getElementById(id);
-  const link = get('wifi-queue-link');
+  let link = get('wifi-queue-link');
   const body = get('wifi-queue-readings');
   const before = requests.length;
   assert.equal(link.textContent,'View transmit queue for relay / radio-2');
@@ -7011,6 +7032,8 @@ test('transmit queues separate waiting packets from changes and clear on expiry'
   await timers.advance(1);
   assert.equal(body.textContent,'Between checks · 20 sPackets dropped0');
   get('tab-overview').click();
+  assert.equal(link.isConnected, false);
+  link = get('wifi-queue-link');
   link.focus();
   relay.state = 'stale';
   await timers.advance(1);
