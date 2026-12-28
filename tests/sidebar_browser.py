@@ -1089,7 +1089,9 @@ def pick_history_time(post, width, chart, fraction, expected):
 const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
 const slider = root.getElementById(arguments[0]);
 const chart = root.getElementById(arguments[1]);
-return [root.activeElement === slider, slider.value, slider.getAttribute('aria-valuetext'), chart.dataset.hit];
+const box = slider.getBoundingClientRect();
+return [root.activeElement === slider && box.top >= document.querySelector('.fixture').getBoundingClientRect().bottom + 5 &&
+  box.bottom <= innerHeight - 5, slider.value, slider.getAttribute('aria-valuetext'), chart.dataset.hit];
 """,
             "args": ["trend-cursor" if chart == "trend" else "ble-cursor", chart],
         },
@@ -1758,6 +1760,8 @@ const control = root.getElementById('mesh-cursor');
 const marks = [...root.querySelectorAll('.mesh-band [data-selected]')];
 const index = arguments[0];
 return root.activeElement === control && Number(control.value) === index &&
+  control.getBoundingClientRect().top >= document.querySelector('.fixture').getBoundingClientRect().bottom + 5 &&
+  control.getBoundingClientRect().bottom <= innerHeight - 5 &&
   marks.length === 4 && marks.every(mark => mark.parentElement.children[index] === mark) &&
   control.getAttribute('aria-valuetext').includes('Zigbee Partial check') &&
   root.querySelector('.mesh-band').getBoundingClientRect().height >= 24;
@@ -1851,6 +1855,42 @@ return root.getElementById('ble-cursor').value === '1' &&
         raise AssertionError(
             "Keyboard could not continue from the selected Bluetooth gap"
         )
+
+
+def check_short_bluetooth_history(root, session, post, output):
+    """Tap a signal with its slider below the visible plot."""
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+              const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+              root.getElementById('ble-signal').scrollIntoView({block:'center', behavior:'instant'});
+              return innerHeight === 260 && root.getElementById('ble-cursor').getBoundingClientRect().bottom > innerHeight;
+            """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Expected the Bluetooth slider to extend below the short panel"
+        )
+    text = pick_history_time(post, 320, "ble-signal", 1 / 3, 1)
+    if "-63" not in text or not post(
+        "/execute/sync",
+        {
+            "script": """
+              const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+              const slider = root.getElementById('ble-cursor'), box = slider.getBoundingClientRect();
+              const output = root.getElementById('ble-readout');
+              return box.top >= document.querySelector('.fixture').getBoundingClientRect().bottom + 5 &&
+                output.getBoundingClientRect().top >= box.bottom + 5 &&
+                output.getBoundingClientRect().bottom <= innerHeight &&
+                output.textContent === slider.getAttribute('aria-valuetext');
+            """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Bluetooth tap did not reveal the slider and its reading")
+    save_capture(output / "bluetooth-short.png", screenshot(root, session, 320, 260))
 
 
 def check_receiver_warning(post, width):
@@ -4750,7 +4790,10 @@ def check_sample_spectrum(root, session, post, output, phone_height):
       const box = slider.getBoundingClientRect(), output = get('example-reading');
       const label = output.firstElementChild, frequency = output.querySelector('strong');
       const header = document.querySelector('.fixture').getBoundingClientRect().bottom;
+      const tools = [slider.labels[0], get('example-marker-toggle')];
       return root.activeElement === slider && box.top >= header + 5 && box.bottom <= innerHeight - 5 &&
+        tools.every(el => el.getBoundingClientRect().top >= header + 5 &&
+          el.getBoundingClientRect().bottom <= box.top - 5) &&
         box.left >= 5 && box.right <= innerWidth - 5 && label.textContent === 'Simulated' &&
         frequency && output.getBoundingClientRect().top >= header &&
         output.getBoundingClientRect().bottom <= innerHeight &&
@@ -8553,6 +8596,9 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     save_capture(
         output / "bluetooth-coverage-phone.png", screenshot(root, session, 320, 1080)
     )
+    phone_height(260)
+    check_short_bluetooth_history(root, session, post, output)
+    phone_height(1080)
     check_midnight_history(post, 320)
     check_receiver_warning(post, 320)
     check_sensor_list(post, 320)

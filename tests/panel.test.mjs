@@ -37,6 +37,17 @@ function resetDocument() {
   delete dom.window.URL.revokeObjectURL;
 }
 
+// Record scrolling without throwing inside event handlers. The hosted
+// short-panel checks verify clipping, which jsdom cannot measure.
+function trackChartFocus(control) {
+  const calls = [];
+  control.scrollIntoView = ({block, inline}) => {
+    calls.push([control.getRootNode().activeElement === control, block, inline]);
+  };
+  return (...edges) => assert.deepEqual(calls, edges.map(edge =>
+    [true, edge, edge === 'nearest' ? 'nearest' : undefined]));
+}
+
 function mount(t, response, connection = {}, hidden = false, page = 'overview') {
   function visibility(value) {
     Object.defineProperties(document, {
@@ -3372,6 +3383,7 @@ test('Bluetooth jumps to the last usable signal without treating an empty check 
   const { root, requests } = mount(t, () => snapshot, {}, false, 'sources');
   const get = id => root.getElementById(id);
   const slider = get('ble-cursor'), jump = get('ble-latest'), output = get('ble-readout');
+  const checkScrolls = trackChartFocus(slider);
   await tick();
   assert.match(output.textContent, /^Latest .*No new reading$/);
   assert.equal(jump.textContent, 'Last reading');
@@ -3384,12 +3396,15 @@ test('Bluetooth jumps to the last usable signal without treating an empty check 
   assert.equal(output.textContent, slider.getAttribute('aria-valuetext'));
   assert.equal(jump.textContent, 'Show latest');
   assert.equal(requests.length, 1);
+  checkScrolls('nearest');
   history.shift();
   history.push({ at: empty.at + 10 });
   await advance(1);
   assert.equal(slider.value, '0');
+  checkScrolls('nearest'); // a moving Bluetooth window must not move the reader
   assert.match(output.textContent, /^Selected .*1\u00a0report.*-64\u00a0dBm/);
   jump.click();
+  checkScrolls('nearest', 'nearest');
   assert.equal(slider.value, slider.max);
   assert.match(output.textContent, /^Latest .*No new reading$/);
   assert.doesNotMatch(output.textContent, /dBm/);
@@ -3398,6 +3413,7 @@ test('Bluetooth jumps to the last usable signal without treating an empty check 
   jump.focus();
   history.push(point(20, -59));
   await advance(1);
+  checkScrolls('nearest', 'nearest', 'center'); // The focused jump just became disabled.
   assert.equal(root.activeElement, slider);
   assert.match(output.textContent, /^Latest .*-59\u00a0dBm/);
   assert.equal(jump.disabled, true);
@@ -3769,6 +3785,7 @@ test('chart clicks snap to check times across gaps, preserve selection on refres
   const get = id => root.getElementById(id);
   const chart = get('trend'), slider = get('trend-cursor');
   // Simulate an offset chart at half scale in the DOM fixture.
+  const checkScrolls = trackChartFocus(slider);
   chart.getScreenCTM = () => ({ inverse: () => ({ scale: 2, left: 30, top: 50 }) });
   chart.createSVGPoint = () => ({
     matrixTransform({ scale, left, top }) {
@@ -3793,6 +3810,7 @@ test('chart clicks snap to check times across gaps, preserve selection on refres
   await timers.advance(1);
   assert.equal(slider.value, '0');
   assert.equal(get('trend-wifi-value').textContent, 'no reading');
+  checkScrolls('nearest', 'nearest'); // only actual time picks reveal the slider
   click(402);
   assert.equal(slider.value, slider.max);
   assert.ok(get('trend-latest').disabled);
@@ -10015,18 +10033,6 @@ test('live spectrum distinguishes setup, a delayed first report and an interrupt
   assert.equal(get('rf-empty').textContent, 'Administrator access required');
 });
 
-// jsdom has no layout. The hosted short-panel check verifies actual clipping.
-function trackChartFocus(control) {
-  const calls = [];
-  control.scrollIntoView = options => {
-    assert.ok(control.getRootNode().activeElement === control);
-    assert.equal(options.block, 'nearest');
-    assert.equal(options.inline, 'nearest');
-    calls.push(control.id);
-  };
-  return calls;
-}
-
 test('the sample spectrum is opt-in and never replaces missing measurements or events', async t => {
   const { root, requests } = mount(t, () => empty);
   await tick();
@@ -10085,7 +10091,7 @@ test('sample markers survive summary polls without repainting and cannot carry o
   const calls = requests.length;
   const slider = get('example-bin'), toggle = get('example-marker-toggle');
   const marked = get('example-marker-value'), text = () => slider.getAttribute('aria-valuetext');
-  const scrolls = trackChartFocus(slider);
+  const checkScrolls = trackChartFocus(slider);
   const move = index => {
     slider.value = String(index);
     slider.dispatchEvent(new dom.window.Event('input'));
@@ -10105,14 +10111,14 @@ test('sample markers survive summary polls without repainting and cannot carry o
   assert.ok(point && trace);
   assert.equal(get('example-trace-marker'), point);
   assert.equal(get('example-trace').querySelector('.current'), trace);
-  assert.equal(scrolls.length, 1, 'polls and slider inputs leave scrolling to the reader');
+  checkScrolls('nearest'); // polls and slider inputs leave scrolling to the reader
   setHidden(true);
   setViewer(adminViewer, true, { locale: { number_format: 'decimal_comma' } });
   setHidden(false);
   await tick();
   assert.match(text(), /Marker · 2\.412,9 MHz .*27,2 dB weaker$/);
   marked.click();
-  assert.equal(scrolls.length, 2);
+  checkScrolls('nearest', 'nearest');
   assert.equal(slider.value, '43');
   assert.match(text(), /Move the cursor/);
   toggle.click();
@@ -10140,7 +10146,7 @@ test('the sample keeps the selected frequency across updates and gives way to li
   const get = id => root.getElementById(id);
   await tick();
   const toggle = get('example-toggle'), range = get('example-bin'), chart = get('example-trace');
-  const scrolls = trackChartFocus(range);
+  const checkScrolls = trackChartFocus(range);
   const reading = () => range.getAttribute('aria-valuetext');
   const count = requests.length;
   toggle.click();
@@ -10160,7 +10166,7 @@ test('the sample keeps the selected frequency across updates and gives way to li
   assert.equal(root.activeElement, range);
   assert.match(reading(), /424 MHz/);
   get('example-peak').click();
-  assert.equal(scrolls.length, 2, 'point selection and peak return both reveal the cursor');
+  checkScrolls('nearest', 'nearest'); // point selection and peak return both reveal the cursor
   assert.equal(reading(), peak);
   assert.equal(root.activeElement, range);
   range.value = '1';
@@ -10758,7 +10764,7 @@ test('waterfall picks the displayed peak, pins its time and keeps it across live
   await tick();
   const get = id => root.getElementById(id);
   const bin = get('bin'), report = get('heat-report');
-  const scrolls = trackChartFocus(bin);
+  const checkScrolls = trackChartFocus(bin);
   const pick = (chart, clientX, clientY) => {
     chart.getScreenCTM = () => ({ inverse: () => ({}) });
     chart.createSVGPoint = () => ({ matrixTransform() { return this; } });
@@ -10776,7 +10782,7 @@ test('waterfall picks the displayed peak, pins its time and keeps it across live
   bin.dispatchEvent(new dom.window.Event('input'));
   assert.match(get('heat-reading').textContent, /mean -40 dBFS · less than 0.1 dB below the strongest bin/);
   pick(get('trace'), 747, 80);
-  assert.equal(scrolls.length, 1);
+  checkScrolls('nearest');
   assert.equal(root.activeElement, bin);
   assert.equal(bin.value, '256');
   assert.equal(report.selectedIndex, 2);
@@ -11803,7 +11809,7 @@ test('survey picks use measured widths, preserve the cursor in gaps and clear on
   await tick();
   const get = id => root.getElementById('sweep-' + id);
   const chart = get('chart'), slider = get('bin'), hint = get('gap-key');
-  const scrolls = trackChartFocus(slider);
+  const checkScrolls = trackChartFocus(slider);
   chart.getScreenCTM = () => ({ inverse: () => ({}) });
   chart.createSVGPoint = () => ({ matrixTransform() { return this; } });
   const click = x => chart.dispatchEvent(new dom.window.MouseEvent('click', { clientX: x, clientY: 48 }));
@@ -11817,7 +11823,7 @@ test('survey picks use measured widths, preserve the cursor in gaps and clear on
   const before = get('reading').textContent;
   click(501);
   assert.match(hint.textContent, /95 MHz and 98 MHz.*hasn’t moved/);
-  assert.equal(scrolls.length, 3, 'a gap does not move focus');
+  checkScrolls('nearest', 'nearest', 'nearest'); // a gap does not move focus
   assert.equal(get('reading').textContent, before);
   assert.equal(requests.length, 1);
   await timers.advance(1);
@@ -15539,6 +15545,7 @@ test('mesh row picks snap across gaps and keep the same check on every track', a
   await tick();
   const get = id => root.getElementById(id);
   const control = get('mesh-cursor');
+  const checkScrolls = trackChartFocus(control);
   const band = root.querySelectorAll('.mesh-band')[1];
   band.getBoundingClientRect = () => ({ left: 10, right: 90, top: 20, bottom: 48 });
   const first = () => ({ left: 10, right: 28 });
@@ -15567,6 +15574,7 @@ test('mesh row picks snap across gaps and keep the same check on every track', a
   history.at.push(5);
   await timers.advance(1);
   assert.equal(control.value, '1');
+  checkScrolls('nearest', 'nearest', 'nearest'); // ignore misses and background changes
   assert.equal(root.activeElement, control);
 });
 
@@ -16883,7 +16891,7 @@ test('event chart follows the archived measurements through live updates and cle
   assert.match(comparison.lastElementChild.textContent, /At detection.*When you opened this review/);
   assert.ok(chart.querySelector('.reference'));
   const position = name => chart.querySelector(name).getAttribute('x1');
-  const scrolls = trackChartFocus(slider);
+  const checkScrolls = trackChartFocus(slider);
   assert.equal(position('.cursor'), position('.hot'));
   chart.getScreenCTM = () => ({ inverse: () => ({}) });
   chart.createSVGPoint = () => ({ matrixTransform() { return this; } });
@@ -16893,7 +16901,7 @@ test('event chart follows the archived measurements through live updates and cle
   pick(right + 1);
   assert.equal(slider.value, '0');
   pick(right - 1);
-  assert.equal(scrolls.length, 1, 'a miss outside the plot does not move focus');
+  checkScrolls('nearest'); // a miss outside the plot does not move focus
   assert.equal(root.activeElement, slider);
   assert.equal(slider.value, '1');
   assert.match(slider.getAttribute('aria-valuetext'), /above the event frequency/);
@@ -16906,9 +16914,9 @@ test('event chart follows the archived measurements through live updates and cle
   assert.equal(root.activeElement, slider);
   assert.equal(slider.value, '1');
   assert.equal(get('event-value').textContent, slider.getAttribute('aria-valuetext'));
-  assert.equal(scrolls.length, 1, 'live updates leave the event reader in place');
+  checkScrolls('nearest'); // live updates leave the event reader in place
   get('event-reset').click();
-  assert.equal(scrolls.length, 2);
+  checkScrolls('nearest', 'nearest');
   assert.equal(root.activeElement, slider);
   assert.equal(slider.value, '0');
   slider.value = '1';

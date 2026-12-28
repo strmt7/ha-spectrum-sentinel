@@ -1712,11 +1712,13 @@
         background: currentColor; transform: rotate(45deg); margin: 0 .55em .08em .15em;
       }
       .reading input { min-height: 44px; min-width: 0; width: 100%; margin: 0; }
-      :is(#bin, #example-bin, #sweep-bin, #event-bin) {
-        scroll-margin-block: min(3rem, 18vh) min(7rem, 40vh);
+      input[type="range"] {
+        cursor: pointer;
+        scroll-margin-block: min(4.5rem, 26vh) min(7rem, 40vh);
         scroll-margin-inline: 6px;
       }
-      input[type="range"] { cursor: pointer; }
+      /* These histories put their time readout above the slider. */
+      #trend-cursor, #mesh-cursor { scroll-margin-block: min(7rem, 40vh) 8px; }
       input[type="range"]:disabled { cursor: default; }
       .reading output, .marker-value, .marker-delta, #heat-reading, #event-value .levels { font-size: var(--note); overflow-wrap: anywhere; }
       .reading output, .marker-value, .marker-delta, #heat-reading {
@@ -7243,7 +7245,7 @@
   const traceIndex = (point, frame) => Math.round(point.x * (frame.values_db.length - 1));
 
   // Only for deliberate chart actions. Never recenter a reader on a refresh.
-  function focusFrequency(slider) {
+  function focusChartCursor(slider) {
     slider.focus({ preventScroll: true });
     slider.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
   }
@@ -7301,13 +7303,13 @@
       if (!point || !chart.isConnected) return;
       slider.value = String(traceIndex(point, frame));
       inspect();
-      focusFrequency(slider);
+      focusChartCursor(slider);
     });
     slider.addEventListener('input', inspect);
     reset.addEventListener('click', () => {
       slider.value = String(frame.index);
       inspect();
-      focusFrequency(slider);
+      focusChartCursor(slider);
     });
     let width, lastFont, lastFormatter;
     return () => {
@@ -7431,8 +7433,8 @@
 
     #select(index) {
       this.control.value = String(index);
-      this.control.focus({ preventScroll: true });
       this.#read(true);
+      focusChartCursor(this.control);
     }
 
     #previousChange() {
@@ -7692,7 +7694,6 @@
       const latest = index === rows.length - 1;
       this.#at = latest ? undefined : row.at;
       this.control.value = String(index);
-      if (focus) this.control.focus({ preventScroll: true });
       this.#previous = -1;
       for (let i = index - 1; i > 0; i--) {
         if (this.#tracks.some(({ key }) => rows[i][key] !== rows[i - 1][key])) {
@@ -7717,6 +7718,7 @@
         labels.push(name + ' ' + current + (before ? ', previously ' + before : ''));
       }
       this.control.setAttribute('aria-valuetext', labels.join(' · '));
+      if (focus) focusChartCursor(this.control);
     }
   }
 
@@ -8551,7 +8553,7 @@
         const bin = this.$('bin');
         bin.value = String(index);
         this.#cursor();
-        focusFrequency(bin);
+        focusChartCursor(bin);
       };
       this.#liveMarker = traceMarker(this.shadowRoot, this.#fmt, '', moveCursorTo, currentTrace);
       this.$('peak-jump').addEventListener('click', () => {
@@ -8695,7 +8697,7 @@
       const bin = this.$('example-bin');
       bin.value = String(index);
       this.#exampleCursor();
-      focusFrequency(bin);
+      focusChartCursor(bin);
     }
     #exampleCursor() {
       const sample = this.#example;
@@ -12877,7 +12879,7 @@
         }
         slider.value = String(index);
         slider.oninput();
-        focusFrequency(slider);
+        focusChartCursor(slider);
       };
       slider.oninput = () => {
         if (this.#sweepGap) showGap(0);
@@ -12920,7 +12922,7 @@
         slider.value = String(index);
         showReading();
         showReturn();
-        focusFrequency(slider);
+        focusChartCursor(slider);
       };
       peakValue.onclick = () => {
         const index = Number(slider.value);
@@ -13091,7 +13093,7 @@
       if (waterfall) {
         report.focus({ preventScroll: true });
         this.$('heat-inspector').scrollIntoView?.({ block: 'nearest' });
-      } else focusFrequency(bin);
+      } else focusChartCursor(bin);
     }
 
     #cursor() {

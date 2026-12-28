@@ -2668,7 +2668,12 @@ has space above the Bluetooth readout. **Show latest** resumes live updates.
 Choosing a gap leaves missing values
 blank or marked unavailable. The [browser checks](../tests/sidebar_browser.py)
 exercise touch at 320 CSS pixels and mouse input at 1360 CSS pixels, then
-continue with the keyboard. The chart converts screen coordinates with an
+continue with the keyboard. The focus outline must fit after selecting a
+check in activity, Bluetooth and mesh histories. In a 320 × 260 workspace,
+tap a Bluetooth signal while its slider extends below the screen. Check
+the time and dBm value in `bluetooth-short.png`. A refresh should keep
+the selected time without scrolling unless the focused control retires.
+The chart converts screen coordinates with an
 [SVG point](https://developer.mozilla.org/en-US/docs/Web/API/SVGSVGElement/createSVGPoint)
 and the inverse screen transform. Using a completed click keeps the chart usable
 [without dragging](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements.html)
@@ -3062,7 +3067,9 @@ event controls. At 320 × 320 with 125% text, the [browser check](../tests/sideb
 starts with the slider outside the viewport in each direction. After
 a tap and after **Back to peak**, check the focus target and the full
 reading before any manual scrolling. Inspect `sample-short.png` with
-the original chart caption out of view.
+the original chart caption out of view. [The first capture](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52255324344)
+showed the header overlapping the marker action. Leave room for both
+the frequency label and that action above the focus outline.
 
 The enlarged phone capture exposed trailing separators when readings
 wrapped. Live, sample, waterfall and survey readouts now group complete
