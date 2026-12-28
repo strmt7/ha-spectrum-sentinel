@@ -1276,6 +1276,40 @@ Conflicting reports for one radio and band suppress its role table while
 preserving frequencies, power limits and other radios. No extra reads,
 scans or interface changes are needed.
 
+### Wi-Fi HaLow
+
+Open **Radio sources** and choose **Sub-1 GHz** under **Compare by band**.
+With a single band, scroll to the adapter’s frequencies. **Wi-Fi HaLow
+(802.11ah)** appears only when the driver supplies the matching capability
+report. A frequency below 1 GHz alone cannot identify the radio mode.
+
+The maximum width is the driver's reported ceiling. The width counts below
+it describe individual frequencies. Neither tells you which width a live
+connection uses. **Short guard interval** lists widths where the adapter
+supports a shorter pause between symbols. **Target wake time** describes
+whether the adapter can request or respond to a wake schedule. It gives
+no indication of current sleep times or power draw.
+
+Linux sends [both fields together](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/wireless/nl80211.c#L2452-L2459).
+The reader requires the [10-byte capability and 5-byte stream fields](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/include/net/cfg80211.h#L551-L560)
+from one band fragment. It discards conflicting pairs and never joins
+partial reports. Repeated frequency lists in the same band all contribute
+to the existing channel merge, which retains disabled and restricted flags.
+
+The optional admin field `bands[].s1g` contains `short_gi_mhz`,
+`twt_request`, `twt_respond`, `max_width_mhz`, `rx` and `tx`.
+The [width field](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/include/linux/ieee80211-s1g.h#L201-L214)
+uses bits 6 and 7. A [driver example](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/drivers/net/wireless/morsemicro/mm81x/mac.c#L353-L367)
+writes width constants directly into the first byte. When short guard
+intervals or enabled frequency flags exceed the reported maximum,
+`max_width_mhz` is null. The panel flags the disagreement. It never
+substitutes a guessed value based on the driver name.
+
+The [receive and transmit maps](https://github.com/wireshark/wireshark/blob/ba49224d99ae34fb57e4dccbb674e94061f39af5/epan/dissectors/packet-ieee80211.c#L53629-L53645)
+start at bits 0 and 17. Each lists up to four spatial streams. An empty
+or discontinuous map leaves that direction null. The other direction
+remains available. No raw capability bytes enter the snapshot.
+
 ### 60 GHz Wi-Fi
 
 Under **Radio sources**, select **60 GHz** to see a radio’s 802.11ay

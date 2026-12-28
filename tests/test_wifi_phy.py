@@ -556,6 +556,77 @@ class PhyWireTests(unittest.TestCase):
                     (("client", ("he", "eht") if length == expected else ("he",)),),
                 )
 
+    def test_repeated_frequency_lists_cannot_hide_a_restriction_or_center(self):
+        first = attr(1, attr(1, u32(1, 915) + attr(2) + attr(3)) + attr(2, u32(1, 916)))
+        second = attr(1, attr(1, u32(1, 915) + attr(5)) + attr(2, u32(1, 917)))
+        for blocks in (first + second, second + first):
+            fixture = PhyFixture([phy(7, attr(4, blocks))])
+            rows = nl80211.read_phy_inventory(dump=fixture.dump).channels
+            self.assertEqual([r.frequency_khz for r in rows], [915000, 916000, 917000])
+            self.assertTrue(
+                rows[0].disabled and rows[0].no_ir and rows[0].radar_required
+            )
+        fixture = PhyFixture([phy(7, attr(4, attr(1, b"x") + first))])
+        with self.assertRaises(OSError):
+            nl80211.read_phy_inventory(dump=fixture.dump)
+
+    def test_s1g_capability_is_one_complete_pair_on_the_matching_band(self):
+        # 8 MHz, short GI on 1, 2 and 8 MHz, both target wake time roles.
+        info = attr(13, bytes([0x96]) + bytes(7) + bytes([0x60, 0]))
+        rates = attr(12, bytes.fromhex("fe 00 fc 01 00"))
+        full = attr(4, info + rates)
+        freq = bands(4, (915, False, 500))
+        for replies in (
+            [phy(7, full), phy(7, freq), phy(7, full)],
+            [phy(7, freq), phy(7, attr(4, rates + info))],
+        ):
+            fixture = PhyFixture(replies)
+            report = nl80211.read_phy_inventory(dump=fixture.dump)
+            self.assertEqual(report.s1g, ((7, 8, (1, 2, 8), 1, 1, True, True),))
+            self.assertEqual(len(fixture.calls), 2)
+        for bad in (
+            attr(4, rates),
+            attr(4, info),
+            attr(4, info + info + rates),
+            attr(4, rates + attr(13, bytes(9))),
+            attr(4, info + attr(12, bytes(6))),
+            attr(4, rates + attr(13, bytes(10))),
+        ):
+            fixture = PhyFixture([phy(7, bad), phy(7, full), phy(7, freq)])
+            result = nl80211.read_phy_inventory(dump=fixture.dump)
+            self.assertFalse(result.s1g)
+            self.assertEqual(len(result.channels), 1)
+        fixture = PhyFixture(
+            [
+                phy(7, attr(0, rates + info)),
+                phy(8, attr(4, rates)),
+                phy(8, attr(4, info)),
+            ]
+        )
+        self.assertFalse(nl80211.read_phy_inventory(dump=fixture.dump).s1g)
+
+    def test_s1g_stream_maps_ignore_adjacent_rate_bits_and_gaps(self):
+        for value in range(256):
+            counts = [i for i in range(4) if (value >> (i * 2)) & 3 != 3]
+            expected = (
+                len(counts) if counts and counts == list(range(len(counts))) else None
+            )
+            for shift in (0, 17):
+                bits = (value << shift) | (511 << 8) | (511 << 25)
+                raw = attr(12, bits.to_bytes(5, "little")) + attr(
+                    13, bytes([value]) + bytes(9)
+                )
+                fixture = PhyFixture([phy(0, attr(4, raw))])
+                (cap,) = nl80211.read_phy_inventory(dump=fixture.dump).s1g
+                self.assertEqual(
+                    (cap.rx, cap.tx), (expected, 4) if not shift else (4, expected)
+                )
+                self.assertEqual(cap.max_width_mhz, 2 << (value >> 6))
+                self.assertEqual(
+                    cap.short_gi_mhz,
+                    tuple(w for w in (1, 2, 4, 8, 16) if value & (w << 1)),
+                )
+
     def test_edmg_band_metadata_survives_split_dumps_without_crossing_radios(self):
         def capability(mask, config, band=2):
             return attr(

@@ -2138,7 +2138,9 @@
       #wifi-hardware-rows dl div { display: flex; flex-wrap: wrap; gap: 0 8px; margin-top: 4px; }
       #wifi-hardware-rows dd { margin: 0; margin-inline-start: auto; text-align: end; font-weight: 620; }
       #wifi-hardware-rows h5 { font: inherit; font-weight: 620; margin: 12px 0 0; }
-      #wifi-hardware-rows :is(.edmg, .wifi-modes) dd span { display: inline-block; max-width: 100%; }
+      #wifi-hardware-rows :is(.edmg, .wifi-modes, .s1g) dd span { display: inline-block; max-width: 100%; }
+      #wifi-hardware-rows .s1g { border-inline-start: 2px solid var(--wave); padding-inline-start: 10px; }
+      #wifi-hardware-rows .s1g [data-conflict] dd { color: var(--alert); }
       #wifi-hardware-rows summary { cursor: pointer; min-height: 44px; padding-block: 10px; color: var(--wave); font-weight: 650; }
       #wifi-hardware-rows table { font-variant-numeric: tabular-nums; }
       #wifi-hardware-rows :is(th, td) { padding: 7px 2px; position: static; background: transparent; }
@@ -4158,6 +4160,34 @@
       appendStreams(item, band, 'Wi-Fi 6', he);
       appendStreams(item, band, 'Wi-Fi 7', eht);
     }
+  }
+
+  function appendHaLow(item, fmt, band) {
+    const report = band.s1g;
+    if (!report || band.band !== 'Sub-1 GHz' || !boundedInt(band.phy, 0, 0xffffffff) ||
+        !boundedInt(band.low_khz, 100000, 999999) || !boundedInt(band.high_khz, band.low_khz, 999999)) return;
+    const {max_width_mhz: max, short_gi_mhz: short, rx, tx, twt_request: request, twt_respond: respond} = report;
+    const widths = [1, 2, 4, 8, 16];
+    if (max !== null && ![2, 4, 8, 16].includes(max)) return;
+    const valid = Array.isArray(short) && short.length && short.length <= widths.length &&
+      short.every((w, i) => widths.includes(w) && (!i || w > short[i - 1]));
+    const conflict = max === null || (valid && short.at(-1) > max) ||
+      widths.some(w => w > max && boundedInt(band.width_counts_mhz?.[w], 1, band.reported - band.disabled));
+    const list = element('dl', '');
+    list.className = 's1g';
+    const limit = driverMetric('Maximum width', conflict ? 'Conflicting reports' : fmt.num(max) + ' MHz');
+    limit.toggleAttribute('data-conflict', conflict);
+    list.append(limit);
+    if (valid) list.append(driverMetric('Short guard interval',
+      short.map((w, i) => fmt.num(w) + (i === short.length - 1 ? ' MHz' : ''))));
+    if (boundedInt(rx, 1, 4)) list.append(driverMetric('Receive streams', fmt.num(rx)));
+    if (boundedInt(tx, 1, 4)) list.append(driverMetric('Transmit streams', fmt.num(tx)));
+    if (typeof request === 'boolean' && typeof respond === 'boolean' && (request || respond)) {
+      list.append(driverMetric('Target wake time', request && respond ? 'Request and respond' : request ? 'Request' : 'Respond'));
+    }
+    item.append(element('h5', 'Wi-Fi HaLow (802.11ah)'),
+      element('small', conflict ? 'The driver lists a wider channel than its stated maximum.' :
+        'These are adapter capabilities. The current connection may use different settings.'), list);
   }
 
   function appendEdmg(item, fmt, band) {
@@ -11608,6 +11638,7 @@
         }
         if (power) appendPowerCenters(item, this.#fmt, power);
         appendWifiModes(item, band);
+        appendHaLow(item, this.#fmt, band);
         appendEdmg(item, this.#fmt, band);
         appendRadarChecks(item, this.#fmt, band, channels);
         const rules = channels === null ? undefined : frequencyRules(band, channels);

@@ -5602,6 +5602,7 @@ return root.activeElement?.matches(arguments[0]) && !root.getElementById('page-s
         check_comparison_pages(root, session, post, output, name, width)
         check_wifi_issues(root, session, post, output, name, width)
         check_adapter_roles(root, session, post, output, name, width)
+        check_halow(root, session, post, output, name, width)
         check_overview_channel(root, session, post, output, name, width)
     print("PASS: Overview linked both adapters and kept channel details independent")
 
@@ -5897,6 +5898,47 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
     }[name]
     save_capture(output / filename, screenshot(root, session, width, 1080))
     print(f"PASS: Wi-Fi roles by adapter at {width} CSS pixels")
+
+
+def check_halow(root, session, post, output, name, width):
+    """Keep each HaLow report readable, including independent values on conflict."""
+    issue = post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[0], root = loadFixture('wifi-halow', true).shadowRoot;
+requestAnimationFrame(() => {
+  root.getElementById('go-sources').click();
+  requestAnimationFrame(() => {
+    const reports = [...root.querySelectorAll('#wifi-hardware-rows .s1g')];
+    if (reports.length !== 2) return done('missing reports');
+    const values = reports.map(list => [...list.querySelectorAll('dd')].map(node => node.textContent).join('/'));
+    if (values[0] !== '16 MHz/1, 2, 4, 8, 16 MHz/2/1/Request and respond' ||
+        values[1] !== 'Conflicting reports/1, 2, 4 MHz/1/Request') return done(values);
+    reports[0].scrollIntoView({block:'center', behavior:'instant'});
+    for (const list of reports) {
+      if (list.scrollWidth > list.clientWidth + 1) return done('overflow');
+      for (const value of list.querySelectorAll('dd')) {
+        const box = value.getBoundingClientRect();
+        const label = value.previousElementSibling.getBoundingClientRect();
+        if (!box.height || label.left < 0 || box.right > innerWidth ||
+            (label.right > box.left && label.bottom > box.top + 1)) return done(value.textContent);
+      }
+    }
+    done(null);
+  });
+});
+""",
+            "args": [],
+        },
+    )
+    if issue is not None:
+        raise AssertionError(f"HaLow capabilities at {width}px failed with {issue}")
+    filename = {"phone": "wifi-halow-phone.png", "desktop": "wifi-halow-desktop.png"}[
+        name
+    ]
+    save_capture(output / filename, screenshot(root, session, width, 1080))
+    print(f"PASS: HaLow capabilities and conflicting widths at {width} CSS pixels")
 
 
 def check_overview_channel(root, session, post, output, name, width):

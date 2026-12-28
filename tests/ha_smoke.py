@@ -3073,6 +3073,36 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
     )
 
 
+async def check_halow_inventory(runtime, admin, ids, hardware, kernel):
+    """Keep the original inventory intact for the rest of the lifecycle checks."""
+    inventory = hardware.WifiHardware()
+    report = kernel.PhyInventory(
+        channels=(kernel.PhyChannel(7, 4, 915500, False),),
+        s1g=(kernel.S1gCapability(7, 2, (1, 2, 4), 1, None, True, False),),
+    )
+    with (
+        patch.object(kernel, "read_phy_inventory", return_value=report) as query,
+        patch.object(hardware.wifi_interface_flags, "read_flags", return_value=None),
+    ):
+        await inventory.async_refresh()
+        await inventory.async_refresh()
+        query.assert_called_once()
+    with patch.object(runtime, "wifi_hardware", inventory):
+        snapshot = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+    (band,) = snapshot["wifi_hardware"]["bands"]
+    assert band["band"] == "Sub-1 GHz" and band["low_khz"] == 915500
+    assert band["s1g"] == {
+        "max_width_mhz": None,
+        "short_gi_mhz": [1, 2, 4],
+        "rx": 1,
+        "tx": None,
+        "twt_request": True,
+        "twt_respond": False,
+    }
+    assert snapshot["alarm"] is None and not snapshot["power_sources"]
+    print("PASS: HaLow width conflict preserved independent capabilities in Core")
+
+
 def check_rollback_does_not_revive_observations(hass, entry, integration):
     now = 1_800_000_000.0
     clock = SimpleNamespace(time=lambda: now, monotonic=lambda: steady)
@@ -4035,6 +4065,9 @@ async def run(config_dir):
                     )
                     runtime = entry.runtime_data
                     integration = sys.modules[f"custom_components.{DOMAIN}.integration"]
+                    await check_halow_inventory(
+                        runtime, admin, admin_ids, hardware_module, kernel
+                    )
                     check_rollback_does_not_revive_observations(
                         hass, entry, integration
                     )

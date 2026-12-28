@@ -9414,6 +9414,43 @@ test('stream tables stay with a unique radio, band and generation across changin
   assert.equal(items()[0].querySelector('details').open, false);
 });
 
+test('Wi-Fi HaLow keeps band capabilities separate from active widths and missing stream counts', async t => {
+  const timers = controlTimers(t);
+  const s1g = {max_width_mhz:8,short_gi_mhz:[1,2,8],rx:1,tx:null,twt_request:true,twt_respond:true};
+  const band = {phy:8,band:'Sub-1 GHz',low_khz:902500,high_khz:927500,reported:2,disabled:1,
+    no_ir:0,radar_required:0,s1g};
+  const hardware = {state:'reported',bands:[band,{...band,phy:4,s1g:undefined}]};
+  const {root} = mount(t, () => ({...empty,wifi_hardware:hardware}));
+  await tick();
+  root.getElementById('go-sources').click();
+  const rows = () => [...root.querySelectorAll('#wifi-hardware-rows .s1g div')].map(row =>
+    [...row.children].map(node => node.textContent));
+  assert.deepEqual(rows(), [
+    ['Maximum width','8 MHz'],['Short guard interval','1, 2, 8 MHz'],
+    ['Receive streams','1'],['Target wake time','Request and respond'],
+  ]);
+  for (const [request,respond,role] of [[true,false,'Request'],[false,true,'Respond'],[false,false,null]]) {
+    band.s1g = {...s1g,max_width_mhz:null,rx:0,tx:4,twt_request:request,twt_respond:respond};
+    await timers.advance(1);
+    assert.deepEqual(rows(), [['Maximum width','Conflicting reports'],['Short guard interval','1, 2, 8 MHz'],
+      ['Transmit streams','4'],...(role ? [['Target wake time',role]] : [])]);
+  }
+  for (const bad of [true,0,32,'8',undefined]) {
+    band.s1g = {...s1g,max_width_mhz:bad};
+    await timers.advance(1);
+    assert.deepEqual(rows(),[]);
+  }
+  band.s1g = {...s1g,short_gi_mhz:[1,1,7],rx:true,tx:5,twt_request:'true'};
+  await timers.advance(1);
+  assert.deepEqual(rows(),[['Maximum width','8 MHz']]);
+  band.s1g = s1g;
+  for (const [name,high] of [['5 GHz',927500],['Sub-1 GHz',1000000]]) {
+    Object.assign(band,{band:name,high_khz:high});
+    await timers.advance(1);
+    assert.deepEqual(rows(),[]);
+  }
+});
+
 test('60 GHz radio capabilities keep single blocks separate from paired widths and live settings', async t => {
   const band = { phy: 5, band: '60 GHz', low_khz: 58320000, high_khz: 69120000,
     reported: 6, disabled: 1, no_ir: 0, radar_required: 0 };

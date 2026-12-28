@@ -780,6 +780,15 @@ coverage and stale data. **Check times by frequency** pairs the last
 state and required listening time for each center. A keyboard exercise
 opens the list on a 320-pixel phone. No radar check is started.
 
+**Wi-Fi HaLow and inventory continuity.** On `e20d03b`, a synthetic band
+with two frequency lists lost the first list, including its disabled
+flag and a center at 916 MHz. The [wire tests](../tests/test_wifi_phy.py)
+exercise both orders and malformed data. Both lists now reach the same
+bounded merge. [HaLow details](observation-continuity.md#wi-fi-halow)
+use the existing read. Fixtures cover all 256 values of each stream map,
+mixed band IDs, conflicting widths, removal, the admin snapshot and
+enlarged phone text. Physical 802.11ah qualification remains open.
+
 **Time in a DFS state.** The [kernel encoder](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/wireless/nl80211.c#L1537-L1553)
 reports a separate timer for the status. Keep it with the frequency and
 state that supplied it. Display it under Status, keeping the required

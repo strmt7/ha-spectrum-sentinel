@@ -355,6 +355,12 @@ scale across radios and keep that scale when you filter. If the selected
 band disappears, the panel returns to all bands. Filtering uses the current
 report and doesn’t change the radio.
 
+Choose **Sub-1 GHz** to check for [Wi-Fi HaLow details](docs/observation-continuity.md#wi-fi-halow).
+If your adapter reports them, you can compare channel width, receive and
+transmit streams, short guard intervals and target wake time support.
+**Conflicting reports** means the driver listed a wider channel than its
+stated maximum. Other readings remain available.
+
 With the local Wi-Fi observer enabled, Spectrum Observatory reads
 the kernel's PHY inventory directly from the Home Assistant runtime. The
 split `nl80211` metadata query does not need `iw`, trigger a scan, retune the

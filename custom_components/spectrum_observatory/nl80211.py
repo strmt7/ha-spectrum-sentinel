@@ -80,6 +80,8 @@ _INTERFACE_ROLES = {
 }
 BAND_60GHZ = 2
 BAND_EDMG_CHANNELS, BAND_EDMG_BW_CONFIG = 10, 11
+BAND_S1GHZ = 4
+BAND_S1G_MCS, BAND_S1G_CAP = 12, 13
 FREQ_MHZ, FREQ_DISABLED, FREQ_NO_IR, FREQ_RADAR, FREQ_OFFSET = 1, 2, 3, 5, 20
 FREQ_MAX_TX_POWER, FREQ_PSD = 6, 28
 FREQ_DFS_STATE, FREQ_DFS_TIME, FREQ_DFS_CAC_TIME = 7, 8, 13
@@ -1290,6 +1292,16 @@ class EdmgCapability(NamedTuple):
     bw_config: int
 
 
+class S1gCapability(NamedTuple):
+    phy: int
+    max_width_mhz: int
+    short_gi_mhz: tuple[int, ...]
+    rx: int | None
+    tx: int | None
+    twt_request: bool
+    twt_respond: bool
+
+
 class BandStreams(NamedTuple):
     mode: str
     rx: int | None
@@ -1385,6 +1397,7 @@ class PhyInventory(NamedTuple):
     physical_radios: tuple[PhysicalRadio, ...] = ()
     tx_queues: tuple[AdapterQueue, ...] = ()
     interface_roles: tuple[InterfaceRoles, ...] = ()
+    s1g: tuple[S1gCapability, ...] = ()
 
 
 def _role_mask(payload):
@@ -1496,10 +1509,10 @@ def _eht_mcs_size(he_phy, eht_phy, roles):
     return 3 if IFTYPE_AP in roles or IFTYPE_P2P_GO in roles else 4
 
 
-def _stream_limit(rate_map):
+def _stream_limit(rate_map, slots=8):
     """Two bits per NSS, starting at one. Code 3 means unsupported."""
     limit = 0
-    for index in range(8):
+    for index in range(slots):
         if (rate_map >> (2 * index)) & 3 != 3:
             if index != limit:
                 return None  # A gap cannot be represented as a simple range.
@@ -1674,21 +1687,52 @@ def _role_modes(phy, band, raw):
     return tuple(result[i] for i in sorted(result) if result[i])
 
 
-def _band_frequencies(phy, band, attrs, edmg, role_reports, band_reports):
-    """Collect band metadata even when frequency rows arrive separately."""
-    frequencies = b""
+def _s1g_capability(phy, fields):
+    cap = fields.get(BAND_S1G_CAP)
+    rates = fields.get(BAND_S1G_MCS)
+    if not cap or len(cap) != 10 or not rates or len(rates) != 5:
+        return None
+    # Each four-stream map occupies eight bits. A nine-bit rate separates them.
+    word = int.from_bytes(rates, "little")
+    return S1gCapability(
+        phy,
+        2 << (cap[0] >> 6),
+        tuple(w for w in (1, 2, 4, 8, 16) if cap[0] & (w << 1)),
+        _stream_limit(word & 0xFF, 4),
+        _stream_limit((word >> 17) & 0xFF, 4),
+        bool(cap[8] & 0x20),
+        bool(cap[8] & 0x40),
+    )
+
+
+@dataclass(slots=True)
+class _BandReports:
+    """Optional data for one dump. No partial pairs survive between fragments."""
+
+    edmg: dict[int, EdmgCapability | None] = field(default_factory=dict)
+    s1g: dict[int, S1gCapability | None] = field(default_factory=dict)
+    roles: dict[tuple[int, int], tuple[RoleCapability, ...]] = field(
+        default_factory=dict
+    )
+    modes: dict[tuple[int, int], dict[str, BandStreams | None]] = field(
+        default_factory=dict
+    )
+
+
+def _band_frequencies(phy, band, attrs, metadata):
+    """Stream all frequency lists and collect optional band data independently."""
     fields = {}
     for key, raw in _attr_items(attrs):
         if key == BAND_FREQS:
-            frequencies = raw
+            yield from _attr_items(raw)
         elif key == BAND_IFTYPE_DATA and band in (0, 1, 3):
             try:
                 modes = _role_modes(phy, band, raw)
             except OSError:
                 # A malformed optional report must not erase the frequency list.
                 modes = ()
-            if role_reports.setdefault((phy, band), modes) != modes:
-                role_reports[phy, band] = ()
+            if metadata.roles.setdefault((phy, band), modes) != modes:
+                metadata.roles[phy, band] = ()
         elif band in (0, 1) and key in (
             BAND_HT_MCS,
             BAND_HT_CAP,
@@ -1698,12 +1742,18 @@ def _band_frequencies(phy, band, attrs, edmg, role_reports, band_reports):
             fields[key] = raw if key not in fields else None
         elif band == BAND_60GHZ and key in (BAND_EDMG_CHANNELS, BAND_EDMG_BW_CONFIG):
             fields[key] = raw if key not in fields else None
+        elif band == BAND_S1GHZ and key in (BAND_S1G_MCS, BAND_S1G_CAP):
+            fields[key] = raw if key not in fields else None
     if fields and band in (0, 1):
         # A missing mode in another fragment is fine. Never combine partial
         # pairs, or recover a malformed report from a later duplicate.
-        reports = band_reports.setdefault((phy, band), {})
+        reports = metadata.modes.setdefault((phy, band), {})
         for mode, sizes in BAND_MODE_FIELDS.items():
             _record_band_mode(reports, mode, sizes, fields)
+    elif fields and band == BAND_S1GHZ:
+        cap = _s1g_capability(phy, fields)
+        if metadata.s1g.setdefault(phy, cap) != cap:
+            metadata.s1g[phy] = None
     elif fields:
         # The kernel emits the pair together. Never splice unrelated fragments.
         mask = _scalar(fields, BAND_EDMG_CHANNELS, _U8)
@@ -1716,9 +1766,8 @@ def _band_frequencies(phy, band, attrs, edmg, role_reports, band_reports):
             and 4 <= config <= 15
         ):
             value = EdmgCapability(phy, mask, config)
-        if edmg.setdefault(phy, value) != value:
-            edmg[phy] = None
-    return frequencies
+        if metadata.edmg.setdefault(phy, value) != value:
+            metadata.edmg[phy] = None
 
 
 def _phy_inventory(messages):
@@ -1728,9 +1777,7 @@ def _phy_inventory(messages):
     radios = {}
     physical = {}
     queues = {}
-    edmg = {}
-    role_reports = {}
-    band_reports = {}
+    metadata = _BandReports()
     # The kernel tags every split fragment with the global radio list
     # generation. Accept untagged sources only if the whole dump is untagged.
     generation = None
@@ -1740,11 +1787,8 @@ def _phy_inventory(messages):
             raise OSError(errno.EAGAIN, "Radio list changed during PHY inventory")
         generation = current
         for band, attrs in _attr_items(band_data):
-            frequencies = _band_frequencies(
-                phy, band, attrs, edmg, role_reports, band_reports
-            )
-            for _, raw in _attr_items(frequencies):
-                info, metadata = _frequency_fields(raw)
+            for _, raw in _band_frequencies(phy, band, attrs, metadata):
+                info, readings = _frequency_fields(raw)
                 mhz = _scalar(info, FREQ_MHZ, _U32)
                 offset = _scalar(info, FREQ_OFFSET, _U32) if FREQ_OFFSET in info else 0
                 if (
@@ -1764,7 +1808,7 @@ def _phy_inventory(messages):
                     FREQ_DISABLED in info,
                     FREQ_NO_IR in info,
                     FREQ_RADAR in info,
-                    **metadata,
+                    **readings,
                 )
                 channels[key] = (
                     channels[key].merge(channel) if key in channels else channel
@@ -1785,11 +1829,11 @@ def _phy_inventory(messages):
     return PhyInventory(
         tuple(channels[key] for key in sorted(channels)),
         antennas,
-        tuple(value for _, value in sorted(edmg.items()) if value is not None),
+        tuple(value for _, value in sorted(metadata.edmg.items()) if value is not None),
         tuple(
-            entry for _, entries in sorted(role_reports.items()) for entry in entries
+            entry for _, entries in sorted(metadata.roles.items()) for entry in entries
         ),
-        tuple(_band_modes(band_reports)),
+        tuple(_band_modes(metadata.modes)),
         units,
         tuple(
             AdapterQueue(phy, **fields)
@@ -1800,6 +1844,9 @@ def _phy_inventory(messages):
             _interface_roles(phy, masks)
             for phy, masks in sorted(radios.items())
             if masks.get(SUPPORTED_IFTYPES)
+        ),
+        s1g=tuple(
+            value for _, value in sorted(metadata.s1g.items()) if value is not None
         ),
     )
 

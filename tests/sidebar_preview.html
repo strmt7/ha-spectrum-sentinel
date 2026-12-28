@@ -948,6 +948,14 @@
             ]},
         ]};
       }
+      if (mode === 'wifi-halow') {
+        const band = {band:'Sub-1 GHz', low_khz:902500, high_khz:927500, reported:26,
+          disabled:2, no_ir:0, radar_required:0, shared_centers:24};
+        scoped.wifi_hardware = {state:'reported', checked_at:now - 4, bands:[
+          {...band,phy:0,s1g:{max_width_mhz:16,short_gi_mhz:[1,2,4,8,16],rx:2,tx:1,twt_request:true,twt_respond:true}},
+          {...band,phy:8,s1g:{max_width_mhz:null,short_gi_mhz:[1,2,4],rx:1,tx:null,twt_request:true,twt_respond:false}},
+        ]};
+      }
       if (mode === 'wifi-narrow-widths') {
         scoped.wifi_hardware = {state:'reported', checked_at:now - 4, bands:[
           {phy:8, band:'Sub-1 GHz', low_khz:902500, high_khz:927500, reported:26, disabled:2,

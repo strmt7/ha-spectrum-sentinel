@@ -54,6 +54,15 @@ class EdmgSummary(TypedDict):
     bw_config: int
 
 
+class S1gSummary(TypedDict):
+    max_width_mhz: int | None
+    short_gi_mhz: list[int]
+    rx: int | None
+    tx: int | None
+    twt_request: bool
+    twt_respond: bool
+
+
 class StreamLimits(TypedDict):
     rx: int | None
     tx: int | None
@@ -87,6 +96,7 @@ class BandSummary(TypedDict):
     frequency_rules: NotRequired[list[FrequencyRules]]
     dfs: NotRequired[DfsSummary]
     edmg: NotRequired[EdmgSummary]
+    s1g: NotRequired[S1gSummary]
     band_modes: NotRequired[list[str]]
     band_streams: NotRequired[dict[str, StreamLimits]]
     modes_by_role: NotRequired[dict[str, list[str]]]
@@ -256,10 +266,12 @@ def _summarize(
     edmg: tuple[nl80211.EdmgCapability, ...] = (),
     roles: tuple[nl80211.RoleCapability, ...] = (),
     band_modes: tuple[nl80211.BandModes, ...] = (),
+    s1g: tuple[nl80211.S1gCapability, ...] = (),
 ) -> list[BandSummary]:
     # A center can occur under multiple driver band IDs. Check the original
     # band association before the merge selects a representative ID.
     capabilities = {entry.phy: entry for entry in edmg}
+    narrow = {entry.phy: entry for entry in s1g}
     original_bands = set()
     general = {(m.phy, m.band): m for m in band_modes}
     role_modes = {}
@@ -281,7 +293,11 @@ def _summarize(
     centers = {}
     for channel in channels:
         key = (channel.phy, channel.frequency_khz)
-        if channel.phy in capabilities or (channel.phy, channel.band) in mode_keys:
+        if (
+            channel.phy in capabilities
+            or channel.phy in narrow
+            or (channel.phy, channel.band) in mode_keys
+        ):
             original_bands.add(
                 (channel.phy, _band_label(channel.frequency_khz), channel.band)
             )
@@ -340,6 +356,28 @@ def _summarize(
         if dfs := _dfs_summary(values):
             row["dfs"] = dfs
         _frequency_rules(row, values)
+        if (
+            label == "Sub-1 GHz"
+            and phy in narrow
+            and (phy, label, nl80211.BAND_S1GHZ) in original_bands
+        ):
+            report = narrow[phy]
+            # A wider short-GI or frequency flag contradicts a lower ceiling.
+            # Never infer a replacement maximum from those independent flags.
+            widest = max(
+                (*report.short_gi_mhz, *map(int, row.get("width_counts_mhz", {}))),
+                default=0,
+            )
+            row["s1g"] = S1gSummary(
+                max_width_mhz=report.max_width_mhz
+                if widest <= report.max_width_mhz
+                else None,
+                short_gi_mhz=list(report.short_gi_mhz),
+                rx=report.rx,
+                tx=report.tx,
+                twt_request=report.twt_request,
+                twt_respond=report.twt_respond,
+            )
         if compare:
             row["shared_centers"] = sum(
                 not c.disabled and owners[c.frequency_khz] > 1 for c in values
@@ -459,6 +497,7 @@ class WifiHardware:
                 inventory.edmg,
                 inventory.roles,
                 inventory.band_modes,
+                inventory.s1g,
             )
             if inventory is not None
             else []

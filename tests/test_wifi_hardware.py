@@ -179,6 +179,46 @@ class InventoryContinuityTests(unittest.IsolatedAsyncioTestCase):
             )
         self.assertEqual(self.phy.call_count, 2)
 
+    async def test_s1g_report_requires_matching_band_and_preserves_partial_details(
+        self,
+    ):
+        rows = (
+            PhyChannel(0, 4, 915500, False),
+            PhyChannel(0, 1, 915500, False),
+            PhyChannel(0, 1, 5180000, False),
+            PhyChannel(1, 4, 915500, False),
+        )
+        cap = wifi_hardware.nl80211.S1gCapability(0, 8, (1, 2, 8), 1, None, True, False)
+        self.phy.side_effect = [
+            PhyInventory(rows, s1g=(cap,)),
+            PhyInventory(rows, s1g=(cap._replace(max_width_mhz=2),)),
+            PhyInventory(
+                (PhyChannel(0, 4, 915500, False, widths_mhz=frozenset({16})),),
+                s1g=(cap,),
+            ),
+            PhyInventory(rows[1:], s1g=(cap,)),
+            PhyInventory(rows),
+        ]
+        for index, width in enumerate((8, None, None, None, None)):
+            self.now = 10 + index * wifi_hardware.PHY_REFRESH_S
+            await self.inventory.async_refresh()
+            bands = self.inventory.snapshot(self.now)["bands"]
+            self.assertTrue(all("s1g" not in b for b in bands[1:]))
+            if index < 3:
+                self.assertEqual(
+                    bands[0]["s1g"],
+                    {
+                        "max_width_mhz": width,
+                        "short_gi_mhz": [1, 2, 8],
+                        "rx": 1,
+                        "tx": None,
+                        "twt_request": True,
+                        "twt_respond": False,
+                    },
+                )
+            else:
+                self.assertNotIn("s1g", bands[0])
+
     async def test_edmg_options_stay_with_the_matching_radio_and_expire_on_removal(
         self,
     ):
