@@ -2620,7 +2620,7 @@
         display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
         gap: .15rem 1rem; margin: 6px 0; max-width: none; font-variant-numeric: tabular-nums;
       }
-      #tid-link { color: var(--ink); font-weight: 600; }
+      #tid-link { color: var(--ink); }
       #tid-time:empty { display: none; }
       .link-checked { margin-top: .15rem; font-size: var(--note); font-variant-numeric: tabular-nums; }
       .link-checked span { display: inline-block; max-width: 100%; }

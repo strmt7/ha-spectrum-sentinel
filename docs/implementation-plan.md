@@ -306,6 +306,10 @@ a single changed count updates one cell. An update to another radio
 leaves this table untouched. The previous split capture at 960px
 started with counts whose traffic ID had scrolled out of view. Check
 the pinned ID, the new two-column layout and keyboard return in Chrome.
+The [first browser run](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52379001207)
+stopped at 320px. The counts fit, but the check for single-line labels
+and timestamps failed. Restore the regular weight for the radio label.
+Report each failing field with its line count and available width.
 Next, review whether receiver and channel filters have the same issue
 with delayed events and hidden controls.
 Keep the observed UX-1 study separate from browser fixtures.

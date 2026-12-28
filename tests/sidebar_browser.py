@@ -7295,14 +7295,16 @@ def check_traffic_ids(root, session, post, output):
                 const label = document.createRange();
                 if (estimate) label.selectNodeContents(estimate);
                 const stamps = ['#wifi-link-rows .link-checked span', '#tid-link', '#tid-time'];
-                const whole = stamps.every(selector => {
+                const broken = stamps.flatMap(selector => {
                   const part = root.querySelector(selector);
-                  if (!part?.textContent.trim() || part.scrollWidth > part.clientWidth + 1) return false;
+                  if (!part?.textContent.trim()) return [{selector, missing:true}];
                   const range = document.createRange();
                   range.selectNodeContents(part);
-                  return range.getClientRects().length === 1;
+                  const lines = range.getClientRects().length;
+                  return lines === 1 && part.scrollWidth <= part.clientWidth + 1 ? [] :
+                    [{selector, lines, available:part.clientWidth, required:part.scrollWidth}];
                 });
-                const valid = innerWidth === width && details.open && !region.hidden && focused && whole &&
+                const valid = innerWidth === width && details.open && !region.hidden && focused && !broken.length &&
                   label.getClientRects().length === 1 && (region.scrollHeight > region.clientHeight + 1) === full &&
                   rows.length === expected && rows[0].cells[4].textContent === '0' &&
                   wide.cells[1].textContent === '9,007,199,254,740,991' &&
@@ -7310,7 +7312,7 @@ def check_traffic_ids(root, session, post, output):
                   rows[expected - 1].cells[0].textContent === 'Non-QoS' &&
                   display === (layout === 'desktop' ? 'table-row' : 'grid') &&
                   count.getClientRects().length === 1 && !clipped.length;
-                done(valid ? null : {display, focused, whole, rows:rows.length, available:region.clientWidth,
+                done(valid ? null : {display, focused, broken, rows:rows.length, available:region.clientWidth,
                   lines:count.getClientRects().length, labelLines:label.getClientRects().length,
                   scroll:region.scrollHeight - region.clientHeight, overflow:clipped.map(node => node.tagName)});
               }));
