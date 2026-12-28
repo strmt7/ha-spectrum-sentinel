@@ -1593,6 +1593,7 @@
       }
       [data-local-setup] #overview-wifi-settings:hover { text-decoration: underline; }
       [data-local-setup] .overview-layout { grid-template-columns: minmax(0, 1fr); }
+      [data-local-setup] .roster dd { text-wrap: balance; }
       @container observatory (width > 36rem) {
         [data-local-setup] .roster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; }
         [data-local-setup] .roster > div { border: 0; padding-bottom: 0; }
@@ -10451,7 +10452,7 @@
       this.#text('wifi-stale-link', staleCount ? 'Check ' + this.#fmt.num(staleCount) + (staleCount === 1 ? ' stale source' : ' stale sources') : '');
       const scanners = online ? model.scanners : {};
       const showCount = online && Number.isFinite(bleCount);
-      this.#sourceCount('ble', guide ? 'Count addresses seen by your scanners in the last minute.' : online ? bleMessage : 'Unavailable',
+      this.#sourceCount('ble', guide ? 'Count addresses seen in the last minute.' : online ? bleMessage : 'Unavailable',
         showCount && 'View Bluetooth readings');
       const { unmatched } = scanners;
       const redundant = unmatched && !scanners.group && (unmatched.all || scanners.incomplete);
@@ -10491,7 +10492,7 @@
       const sensorSummary = sensorsOff ? 'Monitoring is off' : disabled ? 'Disabled sensor found' : selected || model.signalGaps
         ? this.#fmt.num(sensors.length) + ' of ' + this.#fmt.num(tracked) + ' reporting'
         : tracked ? this.#fmt.num(tracked) + (tracked === 1 ? ' recent report' : ' recent reports') : '';
-      this.#sourceCount('sensor', guide ? 'Track up to ' + this.#fmt.num(MAX_SIGNAL_SENSORS) + ' sensors that report dBm or dB.' : sensorSummary,
+      this.#sourceCount('sensor', guide ? 'Track up to ' + this.#fmt.num(MAX_SIGNAL_SENSORS) + ' sensors in dBm or dB.' : sensorSummary,
         online && tracked && 'View all signal sensor reports');
       this.$('sensor-limit').hidden = !disabled && !selected && tracked !== MAX_SIGNAL_SENSORS;
       this.#text('sensor-limit', disabled ? 'Filter by Disabled in Entities.' : missingSelection ? 'Missing sensors keep their numbers.'
@@ -10528,12 +10529,12 @@
       this.$('overview-sensor-row').hidden = !tracked && !disabled && !sensorsOff;
       const meshSummary = this.#hass?.user && !this.#evidenceViewer ? 'Administrator access required'
         : !online || !paths ? 'Unavailable' : model.options.meshSummary || status.message;
-      this.#sourceCount('mesh', guide ? 'Check reports from Zigbee, Z-Wave, Thread and Matter.' : status.reports || meshSummary,
+      this.#sourceCount('mesh', guide ? 'Check Zigbee, Z-Wave, Thread and Matter reports.' : status.reports || meshSummary,
         status.reports && 'View mesh reports', status.message);
       const showGaps = online && !hasChart && target === 'sensor-gap' && model.selectedGaps.length > 0;
       this.#sensorOutages(showGaps ? model.selectedGaps : []);
       const [activityTitle, activityDetail, offerSettings] = guide
-        ? ['Set up monitoring', 'Select the gear next to Spectrum Observatory, then turn on the sources you want.', true]
+        ? ['Set up monitoring', 'On the next page, select the gear to turn on the sources you want.', true]
         : showGaps ? ['Signal strength', 'Choose a sensor to see what to check.']
         : activityMessage(online, model, data.ble, cache);
       // Keep one settings link. When a chart or another preview fills the

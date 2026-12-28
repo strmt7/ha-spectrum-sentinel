@@ -3096,7 +3096,7 @@ test('disabled monitoring names the shipped options and offers one route back to
   await tick();
   assert.equal(get('signal-status').textContent, 'Nearby monitoring is off');
   assert.equal(get('trend-title').textContent, 'Set up monitoring');
-  assert.match(get('trend-empty-detail').textContent, /gear next to Spectrum Observatory/);
+  assert.match(get('trend-empty-detail').textContent, /On the next page, select the gear/);
   assert.equal(get('roster-title').textContent, 'What you can monitor');
   assert.match(get('overview-mesh').textContent, /Zigbee, Z-Wave, Thread and Matter/);
   assert.equal(get('overview-sensor-row').hidden, false);

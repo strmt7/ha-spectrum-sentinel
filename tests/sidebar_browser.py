@@ -118,6 +118,15 @@ function verify() {
         new Set(boxes.map(box => box.top)).size !== 4 / columns ||
         sources.some(source => source.scrollWidth > source.clientWidth + 1))
       return fail('Misaligned or clipped setup choices');
+    for (const [id, term] of [['mesh-summary', 'Z-Wave'], ['sensor-summary', 'dBm or dB']]) {
+      const text = root.getElementById(id).firstChild;
+      const start = text?.textContent.indexOf(term) ?? -1;
+      if (start < 0) return fail('Missing ' + term);
+      const range = document.createRange();
+      range.setStart(text, start);
+      range.setEnd(text, start + term.length);
+      if (range.getClientRects().length !== 1) return fail('Split ' + term);
+    }
   } else if (mode === 'sensors') {
     const meters = [...root.querySelectorAll('#sensor-preview meter')];
     if (visible(root.querySelector('#trend-empty')) || !meters.every(visible) ||
@@ -8068,7 +8077,7 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
                 }) ||
                 !get('measurements').hidden || get('measurement-note').hidden ||
                 link.getAttribute('href') !== get('settings-link').getAttribute('href') ||
-                !get('trend-empty-detail').textContent.includes('gear next to Spectrum Observatory')) return done(false);
+                !get('trend-empty-detail').textContent.includes('On the next page, select the gear')) return done(false);
             link.focus({preventScroll: true});
             window.scrollTo({top:0, behavior:'instant'});
             const box = link.getBoundingClientRect();

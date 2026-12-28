@@ -1422,7 +1422,9 @@ the shipped English forms and check each integration link. The
 with all four options off. Review `monitoring-off-phone.png` for the
 single **Choose data sources** link at 320 px with enlarged text. Compare
 `monitoring-off-tablet.png` and `monitoring-off-desktop.png` for alignment
-of the same four choices. Check whether people can find the Configure gear
+of the same four choices. The [browser checks](../tests/sidebar_browser.py)
+also verify that “Z-Wave” and “dBm or dB” each fit on one line at 960 and
+1360 px. Check whether people can find the gear on the integration page
 and explain why a count of Bluetooth addresses can exceed the number of
 devices. Home Assistant documents [address rotation](https://www.home-assistant.io/integrations/ibeacon/#randomized-mac-addresses).
 
