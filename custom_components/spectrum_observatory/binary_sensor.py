@@ -19,7 +19,10 @@ class SustainedPowerRise(ObservatoryEntity, BinarySensorEntity):
 
     @property
     def available(self):
-        return self.runtime.power.alarm(time.monotonic()) is not None
+        return (
+            self.runtime.active
+            and self.runtime.power.alarm(time.monotonic()) is not None
+        )
 
     @property
     def is_on(self):
@@ -40,7 +43,9 @@ class ExpectedReceiverNotReporting(ObservatoryEntity, BinarySensorEntity):
 
     @property
     def available(self):
-        return self.runtime.receiver_health()["fault"] is not None
+        return (
+            self.runtime.active and self.runtime.receiver_health()["fault"] is not None
+        )
 
     @property
     def is_on(self):

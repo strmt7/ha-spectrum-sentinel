@@ -4,8 +4,11 @@
 
 **Before updating**, save any events you need to keep. Restart Home
 Assistant when prompted. A restart or a change to data sources clears
-the panel’s in-memory history and restarts baseline learning. Saving
-unchanged settings keeps the current history.
+the panel’s in-memory history and restarts baseline learning. Renaming
+the integration or saving unchanged settings keeps your events.
+
+- While settings reload, all five automation entities report
+  **unavailable** until they have current readings.
 
 - **Radio sources** is now **Sources**, and **Live spectrum** is now
   **Spectrum**. Use **All views** on a narrow screen. The panel uses a

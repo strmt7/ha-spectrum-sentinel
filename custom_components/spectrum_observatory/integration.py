@@ -4,6 +4,7 @@ import asyncio
 import logging
 import time
 from collections import deque
+from collections.abc import Callable
 from contextlib import ExitStack
 from dataclasses import dataclass
 from datetime import timedelta
@@ -64,6 +65,12 @@ _LOGGER = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
+class _Subscription:
+    bluetooth: bool
+    on_withdraw: Callable[[], None] | None
+
+
+@dataclass(frozen=True, slots=True)
 class _RecordedRise:
     evidence_id: str
     detection: PowerRise
@@ -85,6 +92,7 @@ class Runtime:
         self.entry = entry
         self.options = preferences(entry)
         self.ready = False
+        self._reload_pending = False
         expected = self.options.get(EXPECTED_RECEIVERS, ())
         self.power = PowerFeed(expected=expected)
         self.watch = ReceiverWatch(expected, started=time.monotonic())
@@ -112,7 +120,7 @@ class Runtime:
         self._trend_epoch = self.wifi_epoch
         self._trends = deque(maxlen=120)
         self.recent_rises: deque[_RecordedRise] = deque(maxlen=RECENT_RISES)
-        self.listeners = {}
+        self.listeners: dict[Callable[[], None], _Subscription] = {}
         self.requests = deque(maxlen=32)
         self.telemetry_requests = deque(maxlen=TELEMETRY_REQUESTS_PER_SECOND)
         self.refresh_task = None
@@ -121,6 +129,24 @@ class Runtime:
         self.wifi_hardware_task = None
         self.wifi_link_task = None
         self.bluetooth = None
+
+    async def async_options_updated(self, hass, entry):
+        # Core also calls update listeners for metadata changes such as
+        # renaming the entry. Those must not discard observations.
+        if (
+            self.current_options
+            or self._reload_pending
+            or hass.data.get(DOMAIN) is not self
+        ):
+            return
+        # Core schedules a listener for each edit. One reload reads the
+        # latest preferences, even when it has to wait for the entry lock.
+        self.async_withdraw_readings()
+        self._reload_pending = True
+        try:
+            await hass.config_entries.async_reload(entry.entry_id)
+        finally:
+            self._reload_pending = False
 
     @property
     def digest(self):
@@ -131,8 +157,8 @@ class Runtime:
         return self.options.get(DIGEST, "")
 
     @callback
-    def async_listen(self, listener, *, bluetooth=False):
-        self.listeners[listener] = bluetooth
+    def async_listen(self, listener, *, bluetooth=False, on_withdraw=None):
+        self.listeners[listener] = _Subscription(bluetooth, on_withdraw)
 
         @callback
         def unsubscribe():
@@ -144,13 +170,27 @@ class Runtime:
     def async_publish(self, *, bluetooth_only=False):
         if not self.active:
             return
-        for listener, bluetooth in tuple(self.listeners.items()):
-            if bluetooth_only and not bluetooth:
+        for listener, subscription in tuple(self.listeners.items()):
+            if bluetooth_only and not subscription.bluetooth:
                 continue
             try:
                 listener()
             except Exception:
                 _LOGGER.exception("A Spectrum Observatory entity failed to update")
+
+    @callback
+    def async_withdraw_readings(self):
+        """Clear automation state without publishing superseded observations."""
+        if self._reload_pending:
+            return  # Already withdrawn before Core started unloading the platforms.
+        self.async_cancel_receiver_timer()
+        for subscription in tuple(self.listeners.values()):
+            if subscription.on_withdraw is None:
+                continue
+            try:
+                subscription.on_withdraw()
+            except Exception:
+                _LOGGER.exception("Could not withdraw a Spectrum Observatory reading")
 
     @callback
     def async_record_power_rise(self, evidence: PowerRise, received_at: float) -> dict:
@@ -539,10 +579,6 @@ async def async_register(hass):
     hass.data[PANEL_MODULE_URL] = f"{ASSET}?sha256={digest}"
 
 
-async def _reload(hass, entry):
-    await hass.config_entries.async_reload(entry.entry_id)
-
-
 async def async_add_entry(hass, entry):
     if DOMAIN in hass.data:
         return False
@@ -571,7 +607,7 @@ async def async_add_entry(hass, entry):
             resources.callback(runtime.managed_signals.async_stop)
             runtime.managed_signals.async_start()
         resources.callback(runtime.ble.clear)
-        resources.callback(entry.add_update_listener(_reload))
+        resources.callback(entry.add_update_listener(runtime.async_options_updated))
         resources.callback(runtime.async_cancel_receiver_timer)
         resources.callback(
             async_track_time_interval(hass, runtime.async_tick, timedelta(seconds=10))
@@ -618,7 +654,7 @@ async def async_remove_entry(hass, entry):
     runtime = entry.runtime_data
     was_ready = runtime.ready
     runtime.ready = False
-    runtime.async_cancel_receiver_timer()
+    runtime.async_withdraw_readings()
     unloaded = False
     try:
         unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

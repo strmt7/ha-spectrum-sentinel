@@ -15,7 +15,7 @@ import bellows.types as bellows_types
 import zigpy_deconz.types as deconz_types
 from aiohttp import ClientSession
 from core_target import require_core
-from ha_smoke import login_ws, ws_call
+from ha_fixture import login_ws, ws_call
 from homeassistant import config_entries
 from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
 from homeassistant.bootstrap import async_setup_hass

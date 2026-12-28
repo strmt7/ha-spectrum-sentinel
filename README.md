@@ -541,9 +541,12 @@ when Home Assistant created it. The link disappears if Home Assistant
 disconnects, denies access or can no longer confirm the same event.
 
 Home Assistant admins can export one of the latest 24 rises kept in memory.
-You can open the settings and save them unchanged without losing events.
+You can rename the integration or save unchanged settings without losing events.
 Before changing a setting, save any events you need. The integration reloads
 when settings change, clearing this history and restarting baseline learning.
+During the reload, the five automation entities become **unavailable**.
+Wait for new readings before using the counts or checking for alarms.
+
 Preparing a file uses existing readings. It starts no scans, writes no server
 file and uploads nothing. Keep the download private because it contains
 source labels and times.

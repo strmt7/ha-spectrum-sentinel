@@ -18,7 +18,7 @@ from zipfile import ZipFile
 
 from aiohttp import ClientSession, web
 from core_target import require_core
-from ha_smoke import login_ws, ws_call
+from ha_fixture import login_ws, ws_call
 from homeassistant import config_entries, loader
 from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
 from homeassistant.bootstrap import async_setup_hass

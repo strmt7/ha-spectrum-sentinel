@@ -112,6 +112,19 @@ afterward. The first HTTP responses are unknown. Record status and
 compare bytes before the [official validation](hacs-readiness.md#checking-the-public-manifest)
 on future public pushes. Keep every upstream check enabled.
 
+**Lifecycle review after [1749646](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52333283405).**
+Renaming the entry cleared its history. Two quick edits requested two
+reloads and left five old readings visible while the first reload waited.
+The [lifecycle checks](../tests/ha_lifecycle.py) now verify that renaming
+keeps 24 events and both edits share one reload. The integration withdraws
+all five readings and cancels three timers before waiting for Core.
+The [isolated Core tests](verification.md) also cover a refused unload
+and uploads interrupted by key replacement or disabling input.
+
+Next, check what a user sees when changing views during a slow refresh.
+Test a late reply, a lost connection and a change of access. Check focus,
+timestamps and whether the previous view can replace newer readings.
+
 **Decision after review.** Keep REL-2 on hold until the review and
 follow-up passes are complete. Record what was tested and what remains
 unverified before considering promotion. Deployment to

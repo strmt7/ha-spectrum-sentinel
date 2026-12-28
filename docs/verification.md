@@ -133,6 +133,20 @@ multicast/network initialization errors; the test does not turn on networking to
 satisfy those unrelated components. HA also logs a denied WebSocket request when
 the test checks its non-admin account.
 
+The [lifecycle tests](../tests/ha_lifecycle.py) run as part of this smoke.
+[Core calls update listeners](https://github.com/home-assistant/core/blob/2026.12.3/homeassistant/config_entries.py#L2897-L2907)
+for a rename as well as a settings change. Check that the rename keeps
+all 24 events. Hold the reload open across two edits and check the five
+[entity states](https://github.com/home-assistant/core/blob/2026.12.3/homeassistant/helpers/entity.py#L1161-L1170)
+in Home Assistant. All must be unavailable and all three expiry timers
+must stop. A separate test simulates a platform refusing a manual unload
+and checks that the readings and timers return.
+
+For both power and telemetry, the test holds back the last byte of a
+local upload. It changes the key or disables input, then finishes the
+upload. Neither change may let the old report reach the new runtime.
+These cases passed on isolated Core 2026.12.2 with synthetic readings.
+
 The Marketplace smoke uses Core's real installer and a local catalog/download
 fixture for a commit with no release. It rejects a missing repository manifest,
 installs the exact component bytes, checks loader discovery, setup and admin

@@ -25,7 +25,11 @@ class ObservatoryEntity(Entity):
         )
 
     async def async_added_to_hass(self):
-        self.async_on_remove(self.runtime.async_listen(self.async_write_ha_state))
+        self.async_on_remove(
+            self.runtime.async_listen(
+                self.async_write_ha_state, on_withdraw=self.async_write_ha_state
+            )
+        )
 
 
 class CountSensor(ObservatoryEntity, SensorEntity):
@@ -41,7 +45,7 @@ class CountSensor(ObservatoryEntity, SensorEntity):
 
     @property
     def available(self):
-        return self.native_value is not None
+        return self.runtime.active and self.native_value is not None
 
 
 class TimedCountSensor(ObservatoryEntity, SensorEntity):
@@ -61,7 +65,11 @@ class TimedCountSensor(ObservatoryEntity, SensorEntity):
     async def async_added_to_hass(self):
         self.async_on_remove(self._cancel)
         self.async_on_remove(
-            self.runtime.async_listen(self._update_count, bluetooth=self._bluetooth)
+            self.runtime.async_listen(
+                self._update_count,
+                bluetooth=self._bluetooth,
+                on_withdraw=self._withdraw,
+            )
         )
         # Core writes the initial state immediately after this hook.
         self._update_count(publish=False)
@@ -72,6 +80,14 @@ class TimedCountSensor(ObservatoryEntity, SensorEntity):
             self._timer.cancel()
             self._timer = None
             self._deadline = None
+
+    @callback
+    def _withdraw(self):
+        self._cancel()
+        if self._attr_available:
+            self._attr_native_value = None
+            self._attr_available = False
+            self.async_write_ha_state()
 
     @callback
     def _expire(self):
