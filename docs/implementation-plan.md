@@ -317,8 +317,18 @@ table’s computed label in Chrome. The [Linux 7.4 inventory](evidence/device-co
 reproduced the five callback counts in all 20 vendor directories.
 The shared wireless stack can provide per-ID fields even when vendor
 sources contain no direct references to them.
-Next, review whether receiver and channel filters have the same issue
-with delayed events and hidden controls.
+
+**Selection review after [d595610](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52380775726).**
+All eight hosted jobs passed. Six [selection cases](verification.md#receiver-and-channel-choices)
+failed on that revision. Hidden or expired controls requested snapshots,
+a hidden Wi-Fi picker changed interfaces and a refresh adopted an
+unconfirmed frequency. Spectrum, Surveys and the Wi-Fi pickers now
+restore the last accepted choice. Channel search follows the same rule.
+The tests cover changes while a request is pending, connection loss
+and account changes. Changing frequency now redraws only the airtime
+chart. Check the label and focus ring with enlarged text in Chrome.
+Next, review whether the adapter and band filters keep the right radio
+after a refresh, including when a radio number is reused.
 Keep the observed UX-1 study separate from browser fixtures.
 
 **Decision after review.** Keep REL-2 on hold until the review and

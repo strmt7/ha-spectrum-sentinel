@@ -360,6 +360,27 @@ radio and time even when the visible picker already names the link.
 This tests Chrome’s accessible name calculation. Verify the spoken result
 separately with assistive technology.
 
+## Receiver and channel choices
+
+Run `node --test tests/panel/selection.mjs`. Pick a receiver on Spectrum
+and a different one on Surveys. If a request stalls, the latest visible
+choice should survive the timeout. A hidden picker, a detached button or
+an expired reading must leave the next request alone. Repeat after a
+disconnect and a change of administrator. Only the original administrator
+on the same connection should keep the pin.
+
+Check the [selected option](https://developer.mozilla.org/en-US/docs/Web/API/HTMLSelectElement/selectedOptions)
+before interpreting an empty value as Automatic. Test a removed option
+and a [disabled group](https://developer.mozilla.org/en-US/docs/Web/API/HTMLOptionElement/disabled)
+separately. Verify the selected label, request scope, chart and search
+results as well as the native value.
+
+At 320 CSS pixels and 125% text, use End in the airtime picker to reach
+5,955 MHz. Check the focus outline clears the label and note. Arrow up
+to 2,412 MHz, which has no reading. Send a late change from Overview,
+then repeat after advancing the clock by eight seconds. After refresh,
+the picker should still show 2,412 MHz with no bars.
+
 ## Core compatibility
 
 The [stable Core release](https://github.com/home-assistant/core/releases/tag/2026.12.4)

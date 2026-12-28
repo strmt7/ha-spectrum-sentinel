@@ -232,7 +232,7 @@ test('delayed poll after sleep retires a stalled request without freeing its tra
   assert.doesNotMatch(root.getElementById('signal-status').textContent, /Updating|Sustained/);
 });
 
-test('hide retires the snapshot deadline and pending selection, retaining the latest source', async t => {
+test('hide retires the snapshot deadline and preserves the last visible receiver choice', async t => {
   const { root, requests, calls, setHidden, deadlines, polls, poll, refresh } = stalledPanel(t, 'spectrum');
   calls[0].resolve(live);
   await tick();
@@ -245,9 +245,11 @@ test('hide retires the snapshot deadline and pending selection, retaining the la
     select.dispatchEvent(new dom.window.Event('change'));
   };
   choose('sdr');
+  choose('garage');
   setHidden(true);
   assert.equal(deadlines.size, 0);
-  choose('garage');
+  choose('sdr');
+  assert.equal(select.value, 'garage');
   queuedPoll();
   lateTimeout();
   refresh.click();

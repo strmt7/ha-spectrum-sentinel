@@ -1198,8 +1198,12 @@
       #wifi-filter-clear:focus-visible { outline-offset: 0; }
       #wifi-filter-clear:hover { text-decoration: underline; }
       #wifi-airtime figcaption { display: block; }
-      #wifi-airtime-control { display: grid; gap: 8px; margin-block: 8px 12px; }
-      #wifi-airtime-frequency { width: 100%; }
+      #wifi-airtime-control {
+        display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-block: 10px 12px;
+      }
+      #wifi-airtime-frequency { flex: 1 1 auto; min-width: min(100%, 8.5em); max-width: min(100%, 20em); }
+      #wifi-airtime-bars span:first-child { text-wrap: balance; }
+      #wifi-airtime-bars .bar-detail { font-weight: 600; }
       button:enabled:hover, select:enabled:hover, .action:hover { background-color: var(--wash); cursor: pointer; }
       button:disabled, select:disabled { cursor: default; opacity: .7; }
       #refresh[aria-disabled=true] { cursor: wait; opacity: .7; }
@@ -6415,7 +6419,7 @@
     if (scanned?.length) {
       const where = scanned.length === 1 ? 'at ' + scanned[0].label
         : 'on ' + fmt.num(scanned.length) + ' channels';
-      return 'The driver reported scan time ' + where + '.' + disclaimer;
+      return 'The adapter logged scan time ' + where + '.' + disclaimer;
     }
     if (observed.radioTiming?.hasScanTime && observed.airtimeChannels) {
       return 'The radio reported scan time without a frequency.' + disclaimer;
@@ -9484,8 +9488,10 @@
     #sweepReturn;
     #sweepGap = 0;
     #wifiSelection = '';
+    #wifiObserved;
     #wifiFilter = '';
     #airtimeKey = '';
+    #airtimeFrequency = '';
     #links = new WifiLinkSelection();
     #linkTable;
     #traffic;
@@ -9496,6 +9502,7 @@
     #outageRevisions = new WeakMap();
     #channelLists = new WeakMap();
     #channelSource;
+    #channelQuery = '';
     #channelSignature;
     #wifiPhy = '';
     #adapterSignatures = new Map();
@@ -9603,10 +9610,10 @@
         this.#showSensors(event.currentTarget.getAttribute('aria-expanded') !== 'true');
       });
       this.$('wifi-alternative').addEventListener('click', ({ currentTarget }) => {
-        if (!currentTarget.hidden && currentTarget.value) this.#inspectWifi(currentTarget.value);
+        if (currentTarget.value && this.#currentReading(currentTarget)) this.#inspectWifi(currentTarget.value);
       });
       this.$('wifi-current-results').addEventListener('click', ({ currentTarget }) => {
-        if (currentTarget.hidden) return;
+        if (!this.#currentReading(currentTarget)) return;
         const row = Array.from(this.$('wifi-channel-bars').children)
           .find(item => item.dataset.frequency === currentTarget.value);
         if (!row) return;
@@ -9642,15 +9649,24 @@
         });
       }
       const channelFilter = this.$('channel-filter');
-      channelFilter.addEventListener('input', () => this.#filterChannels(true));
+      channelFilter.addEventListener('input', () => {
+        if (!this.#currentReading(channelFilter)) {
+          channelFilter.value = this.#channelQuery;
+          return;
+        }
+        this.#channelQuery = channelFilter.value;
+        this.#filterChannels(true);
+      });
       const clearChannels = () => {
-        channelFilter.value = '';
+        this.#channelQuery = channelFilter.value = '';
         this.#filterChannels(true);
         channelFilter.focus({ preventScroll: true });
       };
-      this.$('channel-clear').addEventListener('click', clearChannels);
+      this.$('channel-clear').addEventListener('click', ({ currentTarget }) => {
+        if (this.#currentReading(currentTarget)) clearChannels();
+      });
       this.$('channel-tools').addEventListener('keydown', event => {
-        if (!plainEscape(event) || !channelFilter.value) return;
+        if (!plainEscape(event) || !this.#channelQuery || !this.#currentReading(channelFilter)) return;
         event.preventDefault();
         event.stopPropagation();
         clearChannels();
@@ -9812,10 +9828,12 @@
       });
       this.$('receiver-actions').addEventListener('click', event => {
         const button = event.target.closest('button');
-        if (button) this.#inspectPower(button.value);
+        if (button && this.#currentReading(button)) this.#inspectPower(button.value);
       });
-      this.$('receiver').addEventListener('change', event => this.#chooseReceiver(event.target.value));
-      this.$('receiver-auto').addEventListener('click', () => this.#inspectPower(''));
+      this.#bindChoice('receiver', () => this.#selected, value => this.#chooseReceiver(value));
+      this.$('receiver-auto').addEventListener('click', ({ currentTarget }) => {
+        if (this.#currentReading(currentTarget)) this.#inspectPower('');
+      });
       this.$('wifi-pair-hold').addEventListener('change', ({ currentTarget }) => {
         if (!this.#linkPair || !this.#currentReading(currentTarget)) {
           // A late request to hold cannot be replayed on the next sample.
@@ -9846,41 +9864,30 @@
         }
       });
       for (const [index, id] of ['wifi-pair-a', 'wifi-pair-b'].entries()) {
-        this.$(id).addEventListener('change', ({ currentTarget }) => {
-          if (!this.#linkPair || !this.#currentReading(currentTarget) || currentTarget.disabled ||
-              currentTarget.selectedOptions[0]?.disabled !== false) {
-            currentTarget.value = this.#linkPair?.keys[index] ?? '';
-            this.#syncSelectLabel(currentTarget);
-            return;
-          }
-          this.#linkPair.keys[index] = currentTarget.value;
+        this.#bindChoice(id, () => this.#linkPair?.keys[index] ?? '', value => {
+          if (!this.#linkPair) return;
+          this.#linkPair.keys[index] = value;
           this.#wifiLinks(stationModel(this.#data));
         });
       }
-      this.$('wifi-link-select').addEventListener('change', ({ currentTarget }) => {
-        if (!this.#currentReading(currentTarget) || currentTarget.selectedOptions[0]?.disabled !== false) {
-          currentTarget.value = this.#links.choice;
-          this.#syncSelectLabel(currentTarget);
-          return;
-        }
-        this.#chooseLink(currentTarget.value);
-      });
+      this.#bindChoice('wifi-link-select', () => this.#links.choice, value => this.#chooseLink(value));
       this.$('wifi-link-return').addEventListener('click', ({ currentTarget }) => {
         if (!this.#links.previous || !this.#currentReading(currentTarget)) return;
         this.#chooseLink(this.#links.previous);
         this.$('wifi-link-select').focus();
       });
-      this.$('wifi-airtime-frequency').addEventListener('change', () => this.#wifi());
-      this.$('wifi-select').addEventListener('change', event => {
-        if (!this.#lastSnapshot || overdue(this.#lastSnapshot)) return this.#holdReadings();
-        const focused = this.shadowRoot.activeElement === event.currentTarget;
-        this.#wifiSelection = event.target.value;
+      this.#bindChoice('wifi-airtime-frequency', () => this.#airtimeFrequency, value => {
+        this.#airtimeFrequency = value;
+        this.#wifiAirtime(this.#wifiObserved);
+      });
+      this.#bindChoice('wifi-select', () => this.#wifiObserved?.key ?? '', (value, select) => {
+        const focused = this.shadowRoot.activeElement === select;
+        this.#wifiSelection = value;
         this.#wifi();
         if (focused && this.$('wifi-control').hidden) this.$('wifi-title').focus();
       });
-      this.$('wifi-filter-clear').addEventListener('click', () => {
-        if (!this.#wifiFilter) return;
-        if (!this.#lastSnapshot || overdue(this.#lastSnapshot)) return this.#holdReadings();
+      this.$('wifi-filter-clear').addEventListener('click', ({ currentTarget }) => {
+        if (!this.#wifiFilter || !this.#currentReading(currentTarget)) return;
         this.#wifiFilter = '';
         this.#wifi();
         this.$('wifi-select').focus();
@@ -10026,11 +10033,13 @@
         this.#trace(this.#data.power);
         this.#cursor();
       });
-      this.$('sweep-source').addEventListener('change', event => this.#chooseSurvey(event.target.value));
-      this.$('sweep-newest').addEventListener('click', () => this.#chooseSurvey(''));
-      this.$('sweep-band').addEventListener('change', event => {
-        this.#sweepBand = event.target.value;
-        this.#syncSelectLabel(event.target);
+      this.#bindChoice('sweep-source', () => this.#sweepSource, value => this.#chooseSurvey(value));
+      this.$('sweep-newest').addEventListener('click', ({ currentTarget }) => {
+        if (this.#currentReading(currentTarget)) this.#chooseSurvey('');
+      });
+      this.#bindChoice('sweep-band', () => this.#sweepBand, (value, select) => {
+        this.#sweepBand = value;
+        this.#syncSelectLabel(select);
         if (this.#data?.sweep && !this.$('sweep-body').hidden) this.#wideband(this.#data.sweep);
       });
     }
@@ -10457,6 +10466,22 @@
       this.#text('sweep-empty', message ?? detail);
     }
 
+    // The browser changes the native value before delivering the event.
+    // An empty value can mean either Automatic or a removed option.
+    #bindChoice(id, previous, choose) {
+      const select = this.$(id);
+      select.addEventListener('change', event => {
+        if (event.target !== select) return;
+        const option = select.selectedOptions[0];
+        if (!this.#currentReading(select) || !option || option.closest('[disabled], [hidden]')) {
+          select.value = previous();
+          this.#syncSelectLabel(select);
+          return;
+        }
+        if (select.value !== previous()) choose(select.value, select);
+      });
+    }
+
     #select(select, rows, selected) {
       const matches = select.options.length === rows.length && rows.every(([id, label, group, detail], i) => {
         const option = select.options[i];
@@ -10722,7 +10747,7 @@
       button.value = id;
       button.type = 'button';
       button.addEventListener('click', () => {
-        if (button !== this.$(name) || this.#view !== view) return;
+        if (button !== this.$(name) || this.#view !== view || !this.#currentReading(button)) return;
         if (survey) this.#chooseSurvey(id);
         else this.#inspectPower(id);
       });
@@ -10781,7 +10806,9 @@
           const control = document.createElement('button');
           control.type = 'button';
           control.append(element('strong', id), element('small', ''), element('span', ''));
-          control.onclick = () => this.#inspectPower(id);
+          control.onclick = () => {
+            if (this.#currentReading(control)) this.#inspectPower(id);
+          };
           item.append(control);
         }
         if (list.children[index] !== item) list.insertBefore(item, list.children[index] ?? null);
@@ -11937,18 +11964,20 @@
       this.#text('wifi-airtime-label', channels ? 'Frequency' : '');
       if (!channels) {
         this.#airtimeKey = '';
+        this.#airtimeFrequency = '';
         this.#select(select, [], '');
         this.#wifiTiming('wifi-airtime', observed?.airtime);
         if (focused) this.$('wifi-title').focus();
         return;
       }
       const key = wifiInterfaceKey(observed);
-      const choice = this.#airtimeKey === key ? select.value : String(observed.airtimeFrequency);
+      const choice = this.#airtimeKey === key ? this.#airtimeFrequency : String(observed.airtimeFrequency);
       this.#airtimeKey = key;
       const current = channels.find(item => String(item.frequency) === choice);
       const options = channels.map(item => [String(item.frequency), item.label]);
       if (!current) options.unshift(['', 'Choose a frequency']);
-      this.#select(select, options, current ? choice : '');
+      this.#airtimeFrequency = current ? choice : '';
+      this.#select(select, options, this.#airtimeFrequency);
       if (!current) select.options[0].disabled = true;
       const chart = current?.reading && timingChart(this.#fmt, current.reading);
       this.$('wifi-airtime').hidden = false;
@@ -12193,6 +12222,7 @@
       const { observers: model, local, inventory, localWifi } = this.#wifiReport;
       const observers = model.adapters;
       const { observed, chooseInterface, pin, partial, absent } = wifiInspection(model, this.#wifiSelection);
+      this.#wifiObserved = observed;
       if (pin) this.#wifiSelection = pin;
       const missing = observers.length > 0 && !observed;
       this.$('wifi-control').hidden = observers.length < 2 && !missing;
@@ -12275,7 +12305,9 @@
       const signature = rows.length ? JSON.stringify([source, hidden, rows]) : undefined;
       if (signature && signature === this.#channelSignature) return;
       this.#channelSource = source;
-      if (changed || !rows.length) this.$('channel-filter').value = '';
+      if (changed || !rows.length) this.#channelQuery = '';
+      const field = this.$('channel-filter');
+      if (field.value !== this.#channelQuery) field.value = this.#channelQuery;
       tools.hidden = hidden;
       this.#channelIndex = rows.map(row => ({
         row,
@@ -12287,8 +12319,7 @@
     }
 
     #filterChannels(resetScroll) {
-      const input = this.$('channel-filter');
-      const query = channelTerm(input.value);
+      const query = channelTerm(this.#channelQuery);
       const table = this.$('wifi-table');
       const total = this.#channelIndex.length;
       let count = total;
@@ -12301,7 +12332,7 @@
           for (const row of group.elements) if (row.hidden !== hide) row.hidden = hide;
         }
       }
-      this.$('channel-clear').hidden = !input.value;
+      this.$('channel-clear').hidden = !this.#channelQuery;
       this.#text('channel-count', this.$('channel-tools').hidden ? '' :
         !count ? 'No matching channels. Try a channel number or a frequency in MHz.' :
         query && total > 1 ? this.#fmt.num(count) + ' of ' + this.#fmt.num(total) + ' channels' :

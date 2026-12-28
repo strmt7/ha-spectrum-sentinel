@@ -10,6 +10,7 @@ import './panel/navigation.mjs';
 import './panel/link-navigation.mjs';
 import './panel/link-comparison.mjs';
 import './panel/traffic.mjs';
+import './panel/selection.mjs';
 import './panel/measurement-return.mjs';
 import './panel/reports.mjs';
 import './panel/report-refresh.mjs';
@@ -4661,6 +4662,7 @@ test('Wi-Fi coverage separates omitted interfaces from failed reads and expires 
   assert.equal(notice.textContent, '3 interfaces not shown');
   assert.ok(get('wifi-cache-link').hidden);
   assert.match(get('wifi-method').textContent, /Showing 4 of 6 interfaces for Home Assistant/);
+  get('tab-sources').click();
   get('wifi-select').value = 'studio:wifi1';
   get('wifi-select').dispatchEvent(new root.ownerDocument.defaultView.Event('change'));
   assert.match(get('wifi-method').textContent, /Showing 4 of 5 interfaces for studio/);
@@ -7244,10 +7246,12 @@ test('independent receive and transmit time works without a busy or noise readin
   assert.ok(get('wifi-airtime-link').hidden);
   assert.equal(get('measure-busy').textContent, 'No report');
   assert.equal(get('measure-power').textContent, 'No report');
+  get('tab-sources').click();
   const select = get('wifi-select');
   select.value = 'relay:other';
   select.dispatchEvent(new dom.window.Event('change'));
   assert.ok(get('wifi-airtime').hidden);
+  get('tab-overview').click();
   get('go-sources').click();
   assert.equal(select.value, 'relay:adapter');
   assert.equal(root.activeElement.id, 'wifi-title');
@@ -7330,6 +7334,7 @@ test('channel survey explanations follow the selected adapter and clear on expir
   const update = async () => { root.querySelector('#refresh').click(); await tick(); };
   source.interfaces.push({ ...iface, name: 'other', survey_issue: 'timeout' });
   await update();
+  root.getElementById('tab-sources').click();
   const select = root.querySelector('#wifi-select');
   select.value = source.id + ':other';
   select.dispatchEvent(new dom.window.Event('change'));
@@ -11589,6 +11594,12 @@ test('draws only measured sweep intervals and can zoom to a band', async t => {
   assert.equal((trace().match(/M/g) ?? []).length, 2);
   const select = root.querySelector('#sweep-band');
   assert.equal(select.nextElementSibling.textContent, 'All measured ranges');
+  select.value = '1';
+  select.selectedOptions[0].disabled = true;
+  select.dispatchEvent(new dom.window.Event('change'));
+  assert.equal(select.value, '');
+  assert.equal((trace().match(/M/g) ?? []).length, 2);
+  select.options[2].disabled = false;
   select.value = '1';
   select.dispatchEvent(new dom.window.Event('change'));
   assert.equal(select.nextElementSibling.textContent, select.selectedOptions[0].textContent);
@@ -15942,7 +15953,7 @@ test('a queued selection survives timeout and never filters receiver paths', asy
   calls[2].resolve({ ...snapshot, power: null });
   await tick();
   assert.equal(root.querySelector('#receiver').value, 'garage');
-  assert.equal(root.querySelector('#sweep-source').value, 'wide');
+  assert.equal(root.querySelector('#sweep-source').value, '', 'the survey picker was hidden throughout');
   assert.match(root.querySelector('#coverage-rows').textContent, /sdr.*garage/);
   assert.equal(root.querySelector('#rf-body').hidden, true);
   assert.equal(calls.length, 3);

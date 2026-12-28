@@ -9883,9 +9883,14 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
           const style = getComputedStyle(select);
           const ring = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
           const box = select.getBoundingClientRect();
+          const label = select.labels[0].getBoundingClientRect();
+          const context = document.createElement('canvas').getContext('2d');
+          context.font = style.font;
+          const widest = Math.max(...[...select.options].map(opt => context.measureText(opt.text).width));
           return innerWidth === 320 && parseFloat(getComputedStyle(document.documentElement).fontSize) >= 20 &&
             root.activeElement === select && select.value === '5955' && ring > 0 &&
-            select.labels[0].getBoundingClientRect().bottom < box.top - ring &&
+            widest + 44 <= select.clientWidth &&
+            (label.bottom < box.top - ring || label.right < box.left - ring) &&
             root.getElementById('wifi-airtime-note').getBoundingClientRect().top > box.bottom + ring &&
             /scan time at 915[.,]005 MHz/.test(root.getElementById('wifi-method').textContent) &&
             [document.documentElement, plot, select, ...plot.querySelectorAll('li')].every(fits) &&
@@ -9920,6 +9925,47 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
     ):
         raise AssertionError("Channel with no reading kept another channel’s airtime")
     print("PASS: Wi-Fi airtime by channel at 320 CSS pixels and 125% text")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+          const done = arguments[arguments.length - 1];
+          const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+          const get = id => root.getElementById(id);
+          const select = get('wifi-airtime-frequency');
+          const change = () => {
+            select.value = '5955';
+            select.dispatchEvent(new Event('change', {bubbles:true}));
+          };
+          get('tab-overview').click();
+          change();
+          if (select.value !== '2412' || get('wifi-airtime-bars').childElementCount) return done(false);
+          get('tab-sources').click();
+          select.focus();
+          const now = Date.now;
+          try {
+            Date.now = () => now() + 8001;
+            change();
+          } finally {
+            Date.now = now;
+          }
+          if (!get('readings').hidden || root.activeElement !== get('tab-sources')) return done(false);
+          get('refresh').click();
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            done(!get('readings').hidden && select.value === '2412' &&
+              !get('wifi-airtime-bars').childElementCount &&
+              get('wifi-airtime-note').textContent.includes('No airtime reading'));
+          }));
+        """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "A late frequency choice replaced the channel after recovery"
+        )
+    print(
+        "PASS: Wi-Fi airtime ignored hidden and expired frequency changes through recovery"
+    )
     result = post("/execute/async", {"script": WIFI_COUNTS, "args": []})
     if result != "ok":
         raise AssertionError(result)
