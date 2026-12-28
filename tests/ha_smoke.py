@@ -2783,6 +2783,16 @@ async def check_iw_identity(runtime, admin, ids, integration, kernel):
             (4, 1),
             (None, None),
         ]
+        # Advance steady time while stepping the wall clock back.
+        for steady, offset, length in ((146, 145, 1), (147, 146, 2), (148, 95, 1)):
+            clock.time = lambda offset=offset: 1_800_000_000 + offset
+            isolated._record_trend()
+            assert len(isolated.trends) == length
+            assert isolated.trends[-1]["at"] == clock.time()
+            assert isolated.trends[-1]["wifi"] is None
+            assert isolated.wifi_count_update(steady)[0] is None
+            assert "wifi_changed" not in isolated.trends[-1]
+    print("PASS: repeated and reversed activity times reset only the chart window")
     print("PASS: Wi-Fi history dropped local and relay omissions at separate deadlines")
 
 

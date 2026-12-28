@@ -2731,6 +2731,19 @@ tests also cover overlapping gaps, a missing Bluetooth total, source
 changes, rolling history and losing access. Ask a new user to find the
 Bluetooth count at the start of that gap and return to the newest check.
 
+**Two times on Overview.** In the phone exercise, the selected check
+has no Wi-Fi count but the latest report lists 11 results on channel 6.
+The [panel time controls in Grafana](https://grafana.com/whats-new/2025-10-29-consolidated-panel-time-settings-and-time-comparison/)
+are an example of a chart using a different time from its dashboard.
+Here, the slider controls only Nearby activity. While inspecting a past
+check, the previews and Sources show when Home Assistant assembled the
+snapshot. The slider also describes which readings it controls.
+Compare `activity-gap-phone.png` and `activity-coverage-desktop.png`.
+Ask a participant which update includes the 11 results and whether
+they can infer the count at the earlier check. Check the
+[clock tests](observation-continuity.md#activity-check-times) before
+changing how selected times survive updates.
+
 The [panel tests](../tests/panel.test.mjs) compare a Wi-Fi peak of 401
 with Bluetooth counts from 0 to 3. **Last reading** uses the most recent
 check with a value on a visible line, including zero. The [browser checks](../tests/sidebar_browser.py)

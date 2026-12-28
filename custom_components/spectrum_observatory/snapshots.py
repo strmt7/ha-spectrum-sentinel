@@ -31,6 +31,9 @@ def build_snapshot(runtime, now, steady, source=None, sweep_source=None, *, view
         )
     local_wifi = runtime._local_wifi(steady)
     relays = runtime.remote_wifi.summary(steady)
+    # A clock correction can arrive between collection and this request.
+    # Keep the projection read-only. The next check owns any window reset.
+    trends = runtime.trends
     data = {
         "at": now,
         "alarm": runtime.power.alarm(steady),
@@ -62,7 +65,7 @@ def build_snapshot(runtime, now, steady, source=None, sweep_source=None, *, view
         "radio_sources": runtime.radio_telemetry.summary(steady),
         "ble": runtime.ble.snapshot(steady),
         "ble_signal_history": runtime.ble.signal_history(steady),
-        "trends": list(runtime.trends),
+        "trends": [] if trends and trends[-1]["at"] > now else list(trends),
     }
     if runtime.mesh is None:
         mesh_rows = ({"family": "mesh", "state": "disabled"},)

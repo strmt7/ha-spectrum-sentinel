@@ -42,6 +42,10 @@ If the newest check has no values on the lines you’re viewing,
 **Last reading** takes you to the most recent value on the chart.
 **Show latest** resumes live updates.
 
+Picking a time changes only the chart. The channel list, **Sources** and
+**Measurements** keep updating. **Latest update** tells you when Home
+Assistant put the reports together. Some readings may be older.
+
 When you pick a time, look below the slider to see how many interfaces
 the Wi-Fi reports left out of that count. Only reports that supplied
 results and listed a total can tell us this. One radio can have several

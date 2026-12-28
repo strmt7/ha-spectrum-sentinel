@@ -365,7 +365,12 @@ class Runtime:
     @callback
     def _record_trend(self):
         epoch = observation_clock.suspend_epoch()
-        if epoch != self._trend_epoch:
+        now = time.time()
+        # A check's wall time is also its cursor identity. Never connect
+        # repeated or reversed times, even if the same adapters are present.
+        if epoch != self._trend_epoch or (
+            self._trends and self._trends[-1]["at"] >= now
+        ):
             self._trends.clear()
             self._trend_epoch = epoch
             self._wifi_contributors = None
@@ -379,7 +384,7 @@ class Runtime:
             wifi = (wifi or 0) + local["count"]
             omitted += cache_omissions(local)
         point = {
-            "at": time.time(),
+            "at": now,
             "wifi": wifi,
             **self.ble.activity_counts(steady),
         }

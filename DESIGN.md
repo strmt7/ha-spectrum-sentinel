@@ -168,6 +168,11 @@ later cannot explain what was known at detection.
   sources. Group adjacent checks only while the same counts are missing.
   Put gap navigation beside the slider and move focus back to the slider
   after a jump. Include the gap position in the visible and spoken time.
+- When someone picks an earlier check, keep its time beside the chart
+  counts. Mark where the latest reports begin and repeat the update time
+  beside Sources in the other column. Hide both labels when the chart
+  returns to the newest check. Preserve dates and offsets across a clock
+  change so a repeated local hour stays unambiguous.
 - Keep known Wi-Fi omissions with the selected time, below the slider
   and in its spoken value. Give each line its own short note. Stack
   the two notes when each would have less than 18 rem. Switching to

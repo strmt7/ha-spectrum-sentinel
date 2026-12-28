@@ -1228,8 +1228,8 @@
         flex-wrap: wrap; margin-bottom: 16px; padding: 12px 0; border-bottom: 1px solid var(--line);
       }
       .strip > div { min-width: 0; overflow-wrap: anywhere; }
-      #as-of { display: inline-flex; gap: 7px; align-items: center; }
-      #as-of:not(:empty)::before {
+      #as-of, #preview-clock, #roster-update { display: inline-flex; gap: 7px; align-items: center; }
+      :is(#as-of, #preview-clock, #roster-update):not(:empty)::before {
         content: ''; width: 14px; height: 14px; flex: none;
         border: 1.5px solid currentColor; border-radius: 50%;
         background: linear-gradient(currentColor 0 0) 50% 30% / 1px 4px no-repeat,
@@ -1407,7 +1407,14 @@
         #measurements { flex: auto; display: grid; }
       }
       #ble-count-link, #measurement-note, #next-step-detail { text-wrap: balance; }
-      .source-roster h2 { padding-bottom: 12px; border-bottom: 1px solid var(--edge-color); }
+      .roster-heading, .source-roster .sheet > h2 { padding-bottom: 12px; border-bottom: 1px solid var(--edge-color); }
+      .roster-heading, #preview-update {
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+        gap: 4px 12px; font-size: var(--caption); overflow-wrap: anywhere; font-variant-numeric: tabular-nums;
+      }
+      #preview-update { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--edge-color); }
+      #preview-update strong { font-weight: 600; }
+      #preview-clock, #roster-update { min-width: 0; }
       #measurements { font-size: var(--body); margin: 0; container: readings / inline-size; }
       #measurement-note {
         margin-top: 12px; font-size: var(--caption); overflow-wrap: anywhere;
@@ -1544,6 +1551,7 @@
       .trend-series .line-key { flex: 0 0 18px; border-width: 3px; }
       .trend-tools { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
       #trend-readout { flex: 1 1 auto; color: var(--muted); font-weight: 500; overflow-wrap: anywhere; }
+      #trend-body[data-historical] #trend-readout { color: var(--ink); }
       #trend-lines {
         display: grid; grid-template-columns: 1fr 1fr 1.5fr; width: min(100%, 16rem); gap: 2px;
         margin: 0; padding: 2px; min-width: 0; border-radius: 9px; background: var(--page);
@@ -1906,6 +1914,9 @@
       .activity-sheet .channel-plot:not([data-primary="true"]) {
         background: transparent; padding: 12px 0 0; margin: 8px 0 0;
         border: 0; border-top: 1px solid var(--line); border-radius: 0;
+      }
+      #preview-update:not([hidden]) ~ :nth-child(1 of .channel-plot:not([hidden])) {
+        border-top: 0; padding-top: 0;
       }
       #overview-wifi-note { margin-top: 4px; font-size: var(--caption); }
       .bar-list { list-style: none; padding: 0; margin: 9px 0 0; }
@@ -2931,6 +2942,7 @@
               </figcaption>
               <svg id="trend" class="plot" role="img" aria-label="Nearby activity over time"></svg>
               <div id="trend-time" class="history-time">
+                <span id="trend-scope" hidden>Only this chart shows the selected time. Other readings follow the latest update.</span>
                 <input id="trend-cursor" aria-label="Time in activity chart" type="range" min="0" max="0" value="0" step="1">
                 <button id="trend-gap" type="button" aria-describedby="trend-note" hidden disabled>Show gap</button>
                 <button id="trend-previous" class="previous-change" type="button" aria-label="Previous change in Wi-Fi sources" hidden disabled>Previous change</button>
@@ -2938,6 +2950,7 @@
               </div>
               <div id="trend-coverage" class="muted section-note" hidden><p id="trend-wifi-note"></p><p id="trend-ble-note"></p></div>
             </figure>
+            <div id="preview-update" class="muted" hidden><strong>Latest update</strong><span id="preview-clock"></span></div>
             <figure id="sensor-preview" class="channel-plot" aria-labelledby="sensor-title" hidden>
               <figcaption>
                 <div><h3 id="sensor-title">Signal strength from Home Assistant sensors</h3>
@@ -2975,7 +2988,7 @@
           </section>
           <aside class="source-roster" aria-labelledby="roster-title">
             <div class="sheet">
-            <h2 id="roster-title">Sources</h2>
+            <div class="roster-heading"><h2 id="roster-title">Sources</h2><span id="roster-update" class="muted" hidden></span></div>
             <dl class="roster">
               <div id="overview-radio-row" hidden><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>External radios</dt><dd id="overview-radio"></dd></div>
               <div id="overview-sensor-row" hidden><dt id="overview-sensor-label"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20v-3m5 3v-8m5 8V8m5 12V3"/></svg><span id="roster-sensor">Signal sensors</span></dt>
@@ -7783,7 +7796,7 @@
       control.max = String(rows.length - 1);
       control.value = String(previous < 0 ? rows.length - 1 : previous);
       control.disabled = rows.length <= 1;
-      if (previous < 0) this.#at = undefined;
+      if (previous < 0 || previous === rows.length - 1) this.#at = undefined;
       this.#read();
     }
 
@@ -7813,7 +7826,7 @@
       const { series } = this.#plot;
       const detail = this.describe(row, series);
       if (this.renderValues) {
-        const context = this.renderValues(row, series);
+        const context = this.renderValues(row, series, latest ? null : this.#plot.clock);
         if (context) detail.push(context);
         const change = row.wifi_changed === true && series.some(item => item.key === 'wifi');
         this.output.textContent = change ? time + ' · New Wi-Fi series' : time;
@@ -8662,7 +8675,8 @@
         describe: (row, series) => activityReadings.filter(item => series.includes(item))
           .map(({ key, label }) => label + ': ' + count(row[key]) +
             (key === 'wifi' && row.wifi_changed === true ? ' (new series)' : '')),
-        renderValues: (row, series = []) => {
+        renderValues: (row, series = [], historicalClock) => {
+          this.#activityScope(historicalClock, row?.at);
           for (const item of activityReadings) {
             const { key, marker } = item;
             const value = this.$('trend-' + marker + '-value');
@@ -13710,6 +13724,27 @@
       }
       if (gap >= 0) parts.push(this.#fmt.gapText(row.missing_before) + ' before this report');
       chartReading(this.$('heat-reading'), frequency, parts);
+    }
+
+    // The slider only moves through activity counts. The reports around it
+    // still follow the snapshot, which can arrive between two chart checks.
+    #activityScope(clock, selectedAt) {
+      const historical = !!clock;
+      const slider = this.$('trend-cursor');
+      this.$('trend-body').toggleAttribute('data-historical', historical);
+      if (historical) slider.setAttribute('aria-describedby', 'trend-scope');
+      else slider.removeAttribute('aria-describedby');
+      const at = this.#data?.at;
+      // Match the status strip's seconds unless the two instants share one.
+      const seconds = Math.floor(at);
+      const updated = historical && Number.isFinite(at)
+        ? clock.format(seconds === Math.floor(selectedAt) ? at : seconds) : '';
+      this.$('roster-update').hidden = !historical;
+      this.#text('roster-update', !historical ? '' : updated ? 'Updated ' + updated : 'Latest update');
+      const preview = historical && ['sensor-preview', 'noise-preview', 'overview-wifi-plot']
+        .some(id => !this.$(id).hidden);
+      this.$('preview-update').hidden = !preview;
+      this.#text('preview-clock', preview ? updated : '');
     }
 
     #trend(rows) {

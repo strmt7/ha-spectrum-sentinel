@@ -3551,6 +3551,8 @@ test('activity, Bluetooth and mesh keep the selected instant across a repeated h
   zone('America/New_York');
   await tick();
   select('trend');
+  assert.match(get('roster-update').textContent, /01:00:10 GMT-5/);
+  assert.ok(get('preview-update').hidden);
   assert.match(get('trend').textContent, /30 s ago.*just now/);
   assert.match(get('trend-cursor').getAttribute('aria-valuetext'), /Wi-Fi: no reading/);
   get('tab-sources').click();
@@ -3569,6 +3571,8 @@ test('activity, Bluetooth and mesh keep the selected instant across a repeated h
     assert.match(get(name + '-readout').textContent, /Selected.*05:59:50/);
     assert.doesNotMatch(get(name + '-readout').textContent, /GMT/);
   }
+  assert.match(get('roster-update').textContent, /06:00:10/);
+  assert.doesNotMatch(get('roster-update').textContent, /GMT/);
   assert.equal(requests.length, 1);
 });
 
@@ -4660,6 +4664,98 @@ test('Bluetooth change navigation releases focus when the earlier comparison rol
   await advance(1);
   assert.ok(previous.hidden && previous.disabled);
   assert.equal(root.getElementById('ble-latest').textContent, 'Last reading');
+});
+
+test('activity keeps a past check separate from changing channel and source reports', async t => {
+  const { advance } = controlTimers(t);
+  const trends = [
+    { at: empty.at - 20, wifi: null, ble: 0 },
+    { at: empty.at - 10, wifi: 1, ble: 3 },
+  ];
+  let data = { ...live, trends };
+  const { root, requests, setViewer } = mount(t, () => data);
+  await tick();
+  const get = id => root.getElementById(id);
+  const slider = get('trend-cursor'), preview = get('preview-update'), roster = get('roster-update');
+  const latest = () => {
+    assert.ok(preview.hidden && roster.hidden);
+    assert.equal(get('preview-clock').textContent + roster.textContent, '');
+    assert.ok(!slider.hasAttribute('aria-describedby'));
+  };
+  latest();
+  get('trend-gap').click();
+  const check = get('trend-readout').textContent;
+  assert.match(check, /Selected.*Gap/);
+  assert.equal(get('trend-wifi-value').textContent, 'no reading');
+  assert.equal(get('trend-ble-value').textContent, '0');
+  assert.equal(root.activeElement, slider);
+  assert.match(get(slider.getAttribute('aria-describedby')).textContent, /Only this chart/);
+  assert.ok(!preview.hidden && !roster.hidden);
+  assert.match(preview.textContent, /Latest update/);
+  const stamp = get('preview-clock').textContent;
+  assert.equal('Updated ' + stamp, get('as-of').textContent);
+  assert.equal(roster.textContent, get('as-of').textContent);
+  assert.match(get('overview-wifi-bars').textContent, /2 results/);
+  assert.equal(requests.length, 1);
+  data = { ...data, at: data.at + 15, trends: [...trends, { at: data.at + 10, wifi: 3, ble: 4 }] };
+  await advance(1);
+  assert.equal(get('trend-readout').textContent, check);
+  assert.notEqual(get('preview-clock').textContent, stamp);
+  assert.equal('Updated ' + get('preview-clock').textContent, get('as-of').textContent);
+  assert.equal(roster.textContent, get('as-of').textContent);
+  data = { ...data, wifi_sources: [] };
+  await advance(1);
+  assert.ok(preview.hidden && !roster.hidden);
+  assert.equal(get('preview-clock').textContent, '');
+  assert.equal(root.activeElement, slider);
+  get('trend-latest').click();
+  latest();
+  get('trend-gap').click();
+  data = { ...data, trends: data.trends.slice(1) };
+  await advance(1);
+  latest();
+  data = { ...live, trends };
+  await advance(1);
+  get('trend-gap').click();
+  assert.ok(!preview.hidden && !roster.hidden);
+  setViewer({ id: 'guest', is_admin: false });
+  latest();
+});
+
+test('activity keeps the report and selection distinct within one second', async t => {
+  const { root, setViewer } = mount(t, () => ({ ...live, at: empty.at + .875,
+    trends: [{ at: empty.at + .125, wifi: null, ble: 2 }, { at: empty.at + .75, wifi: 0, ble: 0 }],
+  }));
+  setViewer(adminViewer, true, { locale: { language: 'en-US', time_format: '24' }, config: { time_zone: 'UTC' } });
+  await tick();
+  const get = id => root.getElementById(id);
+  get('trend-gap').click();
+  assert.match(get('trend-readout').textContent, /08:00:00\.125/);
+  assert.equal(get('preview-clock').textContent, '08:00:00.875');
+  assert.equal(get('roster-update').textContent, 'Updated 08:00:00.875');
+});
+
+test('a clock reset that reuses the selected timestamp releases the old activity pin', async t => {
+  const { advance } = controlTimers(t);
+  const first = empty.at - 10;
+  let data = { ...live };
+  const { root } = mount(t, () => data);
+  await tick();
+  const get = id => root.getElementById(id);
+  const slider = get('trend-cursor');
+  slider.value = '0';
+  slider.dispatchEvent(new dom.window.Event('input'));
+  assert.ok(!get('roster-update').hidden);
+  data = { ...data, at: first, trends: [{ at: first, wifi: 9, ble: 2 }] };
+  await advance(1);
+  assert.ok(get('roster-update').hidden);
+  assert.equal(get('trend-wifi-value').textContent, '9');
+  data = { ...data, at: empty.at, trends: [...data.trends, { at: empty.at, wifi: 7, ble: 0 }] };
+  await advance(1);
+  assert.equal(slider.value, '1');
+  assert.match(get('trend-readout').textContent, /^Latest/);
+  assert.equal(get('trend-wifi-value').textContent, '7');
+  assert.ok(get('preview-update').hidden && get('roster-update').hidden);
 });
 
 test('activity cursor reads real samples and leaves gaps in each series', async t => {

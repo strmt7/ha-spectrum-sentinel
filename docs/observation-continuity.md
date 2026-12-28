@@ -29,6 +29,28 @@ to two to unavailable. The test checks timer replacement, reuse and unload.
 `tests/test_wifi_clock.py` checks multiple relays, a refresh with unchanged
 count, a noncontributing source, deadline equality and suspend.
 
+## Activity check times
+
+The chart pins a check by its Unix timestamp. The
+[wall clock](https://docs.python.org/3/library/time.html#time.time)
+can go backward. If a snapshot predates the last check, all four views
+withhold the activity window. Reading a snapshot leaves the cache intact.
+If the next check repeats or precedes the previous timestamp, it starts
+a new in-memory window with a fresh set of Wi-Fi contributors. This
+doesn't affect Recorder history or the monotonic expiry of radio reports.
+
+- `tests/test_snapshot_views.py` projects a snapshot one second before
+  the last of 120 checks and then at the exact time of the last check.
+- `check_iw_identity` in `tests/ha_smoke.py` runs the real collector with
+  a fixture clock. A repeated time starts a window of one check, a later
+  time extends it to two, and a backward step starts another. Expired
+  local and relayed counts stay absent.
+- `tests/panel.test.mjs` checks a reused selection, two times in one
+  second, a repeated local hour and a profile change. An offset change
+  alone preserves the selection. The chart and snapshot clocks use
+  the same date and offset rules. An update time gives no guarantee
+  about when a device took a measurement.
+
 ## What changed
 
 The Core harness held one Wi-Fi read open. Before the fix only the first of

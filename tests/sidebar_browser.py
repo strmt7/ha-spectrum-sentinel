@@ -1485,6 +1485,24 @@ if (root.activeElement !== slider || slider.value !== '44' || !gap.disabled ||
     !speech.includes('Bluetooth addresses: 10') || get('trend-ble-value').textContent !== '10' ||
     !get('trend-readout').textContent.includes('Gap') || get('trend-latest').disabled ||
     ![slider, gap, get('trend-latest')].every(fits)) return [slider.value, speech, root.activeElement?.id];
+const preview = get('preview-update'), roster = get('roster-update');
+const clock = new Intl.DateTimeFormat(undefined, {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+const snapshotMs = 1800000000 * 1000;
+const updateTime = clock.format(snapshotMs);
+const selectedTime = clock.format(snapshotMs - (114 - 44) * 10000);
+const inside = node => {
+  const box = node.getBoundingClientRect();
+  return box.height > 0 && box.left >= 0 && box.right <= innerWidth + 1 &&
+    node.scrollWidth <= node.clientWidth + 1;
+};
+if (![preview, roster, get('preview-clock'), get('roster-title')].every(inside) ||
+    !get('trend-readout').textContent.includes(selectedTime) ||
+    get('preview-clock').textContent !== updateTime ||
+    roster.textContent !== 'Updated ' + updateTime ||
+    !get('overview-wifi-bars').textContent.includes('11 results') ||
+    preview.getBoundingClientRect().top < get('trend-body').getBoundingClientRect().bottom ||
+    preview.getBoundingClientRect().bottom > get('overview-wifi-title').getBoundingClientRect().top)
+  return ['Misplaced report time', preview.textContent, roster.textContent, get('trend-readout').textContent];
 get('trend-title').scrollIntoView({block:'start', behavior:'instant'});
 window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
 return 'ok';
@@ -1527,6 +1545,8 @@ return root.activeElement === root.getElementById('trend-cursor') && root.active
           const slider = get('trend-cursor');
           return root.activeElement === slider && slider.value === slider.max &&
             get('trend-readout').textContent.startsWith('Latest') &&
+            get('roster-update').hidden && get('preview-update').hidden &&
+            !slider.hasAttribute('aria-describedby') &&
             get('trend-wifi-value').textContent === '31' && get('trend-latest').disabled;
         """,
                 "args": [],
@@ -1539,6 +1559,7 @@ return root.activeElement === root.getElementById('trend-cursor') && root.active
         )
     print(f"PASS: activity gap and keyboard return to latest at {width} CSS pixels")
     print(f"PASS: Show gap selects the first missing Wi-Fi count at {width}px")
+    print(f"PASS: selected check and latest report times at {width}px")
 
 
 def check_stacked_counts(post):

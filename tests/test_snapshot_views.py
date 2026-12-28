@@ -101,6 +101,16 @@ class SnapshotTests(unittest.TestCase):
                     )
                 self.assertEqual(measure(fixture("empty"), view)[0]["trends"], [])
 
+    def test_clock_rollback_hides_future_activity_until_the_next_check(self):
+        runtime = fixture("passive")
+        for view in (None, "summary", "power", "survey"):
+            with self.subTest(view=view):
+                snapshot = build_snapshot(runtime, NOW - 1, STEADY, view=view)
+                self.assertEqual(snapshot["trends"], [])
+                self.assertEqual(snapshot["ble"]["count"], 1)
+                self.assertEqual(len(runtime.trends), 120)
+                self.assertEqual(len(measure(runtime, view)[0]["trends"]), 120)
+
     def test_signal_revision_only_accompanies_numbered_sensors_in_every_view(self):
         runtime = fixture("empty")
         revision = "1234567890abcdef"
