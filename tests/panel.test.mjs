@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
@@ -3040,7 +3041,7 @@ test('empty activity follows local checks and gives current counts priority over
   const { root } = mount(t, () => snapshot);
   const get = id => root.getElementById(id);
   await tick();
-  assert.match(get('trend-empty-detail').textContent, /turn on Nearby Wi-Fi or Nearby Bluetooth/);
+  assert.equal(get('trend-empty-detail').textContent, 'Turn on Nearby Wi-Fi or Nearby Bluetooth to see activity here.');
   for (const [state, expected] of [
     ['waiting', /checked for saved Wi-Fi results/], ['no_recent', /without starting a scan/],
     ['no_interface', /can see your Wi-Fi adapter/], ['stale', /Sources/],
@@ -3064,6 +3065,98 @@ test('empty activity follows local checks and gives current counts priority over
   assert.equal(get('trend-empty').hidden, true);
 });
 
+test('disabled monitoring names the shipped options and offers one route back to setup', async t => {
+  const { poll } = controlTimers(t);
+  const file = new URL('../custom_components/spectrum_observatory/translations/en.json', import.meta.url);
+  const { config, options } = JSON.parse(readFileSync(file, 'utf8'));
+  const off = { state: 'disabled', source: null, at: null, basis: null };
+  const sensor = { ...off, kind: 'ha_signal', scope: 'ha_entity' };
+  const mesh = { ...off, kind: 'mesh_cache', scope: 'ha_mesh', family: 'mesh' };
+  const wifi = { ...off, kind: 'wifi_cache', scope: 'core' };
+  const ble = { ...off, kind: 'ble_cache', scope: 'ha' };
+  const snapshot = { ...empty, ble: { state: 'disabled' }, receiver_paths: pathView(sensor, mesh, wifi, ble) };
+  const { root, setViewer } = mount(t, () => snapshot);
+  const get = id => root.getElementById(id);
+  const update = async (...rows) => { snapshot.receiver_paths = pathView(...rows); poll(); await tick(); };
+  const links = () => [...get('page-overview').querySelectorAll('a:not([hidden])')]
+    .filter(link => link.getAttribute('href') === get('settings-link').getAttribute('href'));
+  await tick();
+  assert.equal(get('overview-mesh').textContent, 'Diagnostics are off');
+  assert.equal(get('overview-sensor-row').hidden, false);
+  assert.equal(get('overview-sensors').textContent, 'Monitoring is off');
+  assert.equal(get('sensor-disabled-link').hidden, true);
+  assert.equal(get('signal-detail').textContent, '');
+  assert.equal(get('go-sources').textContent, 'View source details');
+  assert.deepEqual(links(), [get('overview-wifi-settings')]);
+  assert.equal(links()[0].textContent, config.step.user.title);
+  const guides = [...get('coverage-rows').querySelectorAll('.path-guide')];
+  for (const [index, key] of ['use_ha_signal_strength', 'use_mesh_diagnostics', 'use_local_wifi', 'use_bluetooth'].entries()) {
+    const label = options.step.init.data[key];
+    assert.equal(label, config.step.user.data[key]);
+    assert.ok(guides[index].textContent.includes('“' + label + '”'), guides[index].textContent);
+  }
+  snapshot.ble = live.ble;
+  for (const rows of [[sensor, mesh], [mesh], [sensor]]) {
+    await update(...rows);
+    assert.deepEqual(links(), [get('source-settings')]);
+  }
+  get('source-settings').focus();
+  await update(sensor, mesh, { ...sensor, kind: 'ha_signal_db', state: 'waiting' }, { ...mesh, family: 'zigbee', state: 'loaded' });
+  assert.equal(root.activeElement, get('go-sources'));
+  for (const rows of [[sensor, sensor, mesh, mesh], [{ ...sensor, selected: true }, { ...mesh, source: 'Controller 1' }],
+    [{ ...sensor, signal_dbm: -70 }, { ...mesh, at: empty.at }], [{ ...sensor, scope: 'relay' }, { ...mesh, scope: 'relay' }]]) {
+    await update(...rows);
+    assert.equal(get('overview-sensor-row').hidden, true);
+    assert.doesNotMatch(get('overview-mesh').textContent, /off/);
+    assert.deepEqual(links(), []);
+    assert.doesNotMatch(get('coverage-rows').textContent, /Signal strength sensors|Mesh and Matter diagnostics/);
+  }
+  await update(sensor, mesh);
+  setViewer({ id: 'guest', is_admin: false });
+  await tick();
+  assert.equal(get('overview-sensor-row').hidden, true);
+  assert.deepEqual(links(), []);
+});
+
+test('disabled mesh integrations lead to their own settings and unconfigured ones stay optional', async t => {
+  const { poll } = controlTimers(t);
+  const row = { kind: 'mesh_cache', scope: 'ha_mesh', state: 'not_configured', source: null, at: empty.at, basis: 'cache_check' };
+  const families = ['zigbee', 'zwave', 'matter', 'thread_router'];
+  let rows = families.map(family => ({ ...row, family }));
+  const { root } = mount(t, () => ({ ...empty, receiver_paths: pathView(...rows) }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const reports = get('coverage-rows');
+  assert.equal(get('overview-mesh').textContent, 'No mesh integrations set up');
+  assert.equal(reports.querySelector('a'), null);
+  assert.doesNotMatch(reports.textContent, /checked for updates|loaded integration/i);
+  rows[0] = { ...rows[0], state: 'disabled' };
+  poll(); await tick();
+  assert.equal(get('overview-mesh').textContent, 'ZHA is disabled');
+  assert.equal(reports.querySelectorAll('a:not([hidden])').length, 1);
+  rows = rows.map(item => ({ ...item, state: 'disabled' }));
+  poll(); await tick();
+  assert.equal(get('overview-mesh').textContent, 'Mesh integrations are disabled');
+  assert.equal(get('source-settings').hidden, true);
+  assert.deepEqual([...reports.querySelectorAll('a:not([hidden])')].map(link => link.getAttribute('href')),
+    ['zha', 'zwave_js', 'matter', 'otbr'].map(domain => '/config/integrations/integration/' + domain));
+  assert.doesNotMatch(reports.textContent, /integration options/);
+  get('tab-sources').click();
+  reports.querySelector('a').focus();
+  poll(); await tick();
+  assert.equal(root.activeElement, reports.querySelector('a'));
+  rows = [rows[0], rows[0], rows[1], rows[2]];
+  poll(); await tick();
+  assert.equal(root.activeElement, get('paths-table'));
+  assert.equal(get('overview-mesh').textContent, 'No readings reported');
+  assert.equal(reports.querySelectorAll('a:not([hidden])').length, 2);
+  rows = [{ ...row, state: 'disabled', family: 'matter_thread' }, { ...row, state: 'disabled', family: 'unknown' },
+    { ...row, state: 'disabled', family: 'zwave', source: 'Controller 1' }, { ...row, state: 'disabled', family: 'zigbee', at: null }];
+  poll(); await tick();
+  assert.equal(reports.querySelector('a'), null);
+  assert.equal(get('overview-mesh').textContent, 'No readings reported');
+});
+
 test('only an explicit local Wi-Fi setting offers setup and relay readings stay independent', async t => {
   const { poll } = controlTimers(t);
   const local = { kind: 'wifi_cache', scope: 'core', state: 'disabled' };
@@ -3075,7 +3168,7 @@ test('only an explicit local Wi-Fi setting offers setup and relay readings stay 
   await tick();
   const link = get('overview-wifi-settings');
   assert.equal(link.parentElement, get('trend-empty'));
-  assert.equal(get('trend-title').textContent, 'Choose what to track');
+  assert.equal(get('trend-title').textContent, 'Nearby activity');
   assert.equal(get('trend-empty-title').hidden, true);
   assert.equal(get('measurements').hidden, true);
   assert.match(get('measurement-note').textContent, /No current readings/);
@@ -3189,15 +3282,15 @@ test('switching to a viewer removes local setup advice with the admin controls',
   const { root, setViewer } = mount(t, () => snapshot);
   await tick();
   const detail = root.getElementById('trend-empty-detail');
-  assert.match(detail.textContent, /turn on Nearby/);
+  assert.match(detail.textContent, /^Turn on Nearby/);
   setViewer({ id: 'guest', is_admin: false });
   await tick();
   assert.equal(root.getElementById('settings-link').hidden, true);
   assert.match(detail.textContent, /administrator/);
-  assert.doesNotMatch(detail.textContent, /turn on Nearby|Refresh|reconnect/);
+  assert.doesNotMatch(detail.textContent, /turn on Nearby|Refresh|reconnect/i);
   setViewer(adminViewer);
   await tick();
-  assert.match(detail.textContent, /turn on Nearby/);
+  assert.match(detail.textContent, /^Turn on Nearby/);
 });
 
 test('access changes hide every workspace and return focus only when the panel owns it', async t => {
@@ -16270,9 +16363,9 @@ test('waiting signal sensors give passive entity guidance without changing other
   }
   root.getElementById('path-clear').click();
   assert.equal(requests.length, 1);
-  paths = pathView({ ...sensor, state:'disabled' });
+  paths = pathView({ ...sensor, state:'disabled', basis:null });
   await timers.advance(1);
-  assert.match(guide(0), /integration options/i);
+  assert.match(guide(0), /“Signal strength sensors” in Spectrum Observatory settings/);
   assert.doesNotMatch(guide(0), /Entities|dBm/);
   paths = pathView(signalPair(1, -62, -68));
   await timers.advance(1);

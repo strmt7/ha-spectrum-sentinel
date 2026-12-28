@@ -56,6 +56,12 @@ first current match when your search already includes a sensor.
 
 ## Choose your sensors
 
+If **Signal sensors** says **Monitoring is off**, turn on **Signal strength
+sensors** in **Settings → Devices & services → Spectrum Observatory →
+Configure**. Your saved list stays in place. If you see **Disabled sensor
+found**, select **Open Entities** to check which sensors Home Assistant
+has disabled.
+
 By default, the observer follows up to eight sensors. If all eight keep
 reporting, another sensor can stay out of view. To choose which ones
 to follow, open **Settings → Devices & services → Spectrum Observatory

@@ -1404,6 +1404,15 @@ image; never change the working integration to mask an image failure.
 
 ### UX-1: Keep advanced hardware optional
 
+**When monitoring is off.** Ask a first-time user where they would turn on
+[signal sensors](ha-signal-strength.md#choose-your-sensors) and how they
+would check a [disabled ZHA integration](mesh-diagnostics.md). The
+[panel tests](../tests/panel.test.mjs) compare all four option names with
+the shipped English forms and check each integration link. The
+[marketplace fixture](../tests/marketplace_smoke.py) checks Core's output
+with all four options off. Review `monitoring-off-phone.png` for the
+single **Choose data sources** link at 320 px with enlarged text.
+
 **Integration status.** Overview now pages through [all setup reports](evidence/mesh-setup/README.md#checking-later-reports)
 instead of stopping after four. The [panel tests](../tests/panel.test.mjs)
 cover a failure on a later page, numbered Matter servers sharing an error,

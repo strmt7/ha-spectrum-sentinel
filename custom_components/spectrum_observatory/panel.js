@@ -229,11 +229,21 @@
     ['rf_power', 'Open Spectrum to check for gaps in the measured band.'],
     ['rf_survey', 'Open Surveys to see gaps in the recording or sweep.'],
   ]);
-  function pathGuide(fmt, row, controller) {
-    if (row.kind === 'ha_signal' && row.scope === 'ha_entity' && row.state === 'disabled') {
-      return 'Check “Signal strength from Home Assistant sensors” in the integration options.';
+  function pathGuide(fmt, row, controller, options) {
+    if (options?.labels.has(row)) {
+      return 'Turn on “' + options.labels.get(row) + '” in Spectrum Observatory settings.';
     }
-    if (row.state === 'disabled') return 'Open the integration options to review this setting.';
+    if (options?.providers.has(row)) {
+      const name = meshIntegration.get(row.family);
+      return row.state === 'disabled' ? name + ' is disabled in Devices & services.'
+        : name + ' isn’t set up in Home Assistant.';
+    }
+    if (row.state === 'disabled') {
+      if (row.kind === 'rf_power' && row.scope === 'relay') return 'External receiver reports are off.';
+      if (row.scope === 'core' && ['wifi_inventory', 'wifi_interface', 'wifi_link'].includes(row.kind)) return 'Nearby Wi-Fi is off.';
+      return 'This source is disabled.';
+    }
+    if (row.state === 'not_configured') return 'This source hasn’t been set up.';
     if (row.state === 'missing') return 'Check that the receiver and its collector are running.';
     if (row.kind === 'mesh_cache' && row.state === 'stale' && row.at == null) return 'Checks paused. Wait for the next local cache check.';
     if (row.state === 'stale') return 'The reading expired. Check when the source last sent an update.';
@@ -2926,7 +2936,7 @@
                   <div id="wifi-limit-rows" role="group" aria-labelledby="wifi-limit-host wifi-limit-count"></div>
                   <p>The four interfaces shown can change between checks.</p>
                 </details>
-                <a class="wifi-settings" id="overview-wifi-settings" href="/config/integrations/integration/spectrum_observatory" hidden>Open Spectrum Observatory settings</a>
+                <a class="wifi-settings" id="overview-wifi-settings" href="/config/integrations/integration/spectrum_observatory" hidden>Choose data sources</a>
                 <details id="wifi-counts" hidden>
                   <summary id="wifi-count-title"></summary>
                   <p>If two interfaces see the same access point, both results count.</p>
@@ -2948,6 +2958,7 @@
                 <button id="mesh-entry-link" type="button" hidden>Check inactive integrations</button>
                 <button id="mesh-history-link" type="button" hidden>View mesh history</button></dd></div>
             </dl>
+            <a class="wifi-settings" id="source-settings" href="/config/integrations/integration/spectrum_observatory" hidden>Choose data sources</a>
             </div>
             <div class="sheet">
             <h2>Measurements</h2>
@@ -3199,7 +3210,7 @@
             <table aria-label="Wi-Fi signal by channel"><thead><tr><th scope="col">Band and channel</th><th scope="col">Results</th><th scope="col">Median signal</th><th scope="col">Strongest signal</th></tr></thead><tbody id="wifi-rows"></tbody></table>
           </div>
           <p id="wifi-local-off" class="muted" hidden>Nearby Wi-Fi is off on this Home Assistant host. Relay reports still appear here.</p>
-          <a class="wifi-settings" id="wifi-settings" href="/config/integrations/integration/spectrum_observatory" hidden>Open Spectrum Observatory settings</a>
+          <a class="wifi-settings" id="wifi-settings" href="/config/integrations/integration/spectrum_observatory" hidden>Choose data sources</a>
           <section class="wifi-hardware" id="wifi-link" aria-labelledby="wifi-link-title" hidden>
             <div class="source-heading"><h3 id="wifi-link-title" tabindex="-1">Local Wi-Fi links</h3></div>
             <button type="button" id="wifi-pair-toggle" aria-expanded="false" aria-controls="wifi-pair" hidden>Compare two links</button>
@@ -3348,7 +3359,7 @@
             <div id="ble-setup" class="ble-setup">
               <a data-ble-state="no_scanner" href="/config/bluetooth/adapter-info" hidden>View Bluetooth adapters</a>
               <a data-ble-state="not_setup" href="/config/integrations" hidden>Open Devices &amp; services</a>
-              <a data-ble-state="disabled" href="/config/integrations/integration/spectrum_observatory" hidden>Open Spectrum Observatory settings</a>
+              <a data-ble-state="disabled" href="/config/integrations/integration/spectrum_observatory" hidden>Choose data sources</a>
             </div>
             <dl id="ble-stats" class="ble-stats numeric" hidden>
               <div><dt id="ble-count-label">Addresses in the last minute</dt><dd id="ble-count">—</dd></div>
@@ -6350,11 +6361,44 @@
 
   const hasActivity = row => Number.isFinite(row.wifi) || Number.isFinite(row.ble);
 
-  // A relay's state does not describe the local setting. Older snapshots
-  // without a single local cache path cannot establish that it is off.
-  function localWifiState(paths) {
-    const local = paths?.filter(row => row.kind === 'wifi_cache' && row.scope === 'core');
-    return local?.length === 1 ? local[0].state : undefined;
+  // Only an anonymous, unchecked placeholder describes a local opt-out.
+  // A checked provider or an individual sensor can be disabled independently.
+  function sourceOptions(paths, bleState) {
+    const labels = new Map(), providers = new Set();
+    const wifi = [], ble = [], sensors = [], mesh = [];
+    for (const row of paths ?? []) {
+      if (row.kind === 'wifi_cache' && row.scope === 'core') wifi.push(row);
+      if (row.kind === 'ble_cache' && row.scope === 'ha') ble.push(row);
+      if (sensorKind(row) && row.scope === 'ha_entity') sensors.push(row);
+      if (row.kind === 'mesh_cache' && row.scope === 'ha_mesh') mesh.push(row);
+    }
+    const off = rows => rows.length === 1 && rows[0].state === 'disabled' &&
+      rows[0].source == null && rows[0].at == null && rows[0].basis == null;
+    const localWifi = wifi.length === 1 && (wifi[0].state !== 'disabled' || off(wifi)) ? wifi[0].state : undefined;
+    if (localWifi === 'disabled') labels.set(wifi[0], 'Nearby Wi-Fi');
+    if (off(ble) && bleState === 'disabled') labels.set(ble[0], 'Nearby Bluetooth');
+    const sensor = sensors[0];
+    const sensorsOff = off(sensors) && sensor.kind === 'ha_signal' && sensor.selected == null &&
+      sensor.waiting_reason == null && sensor.disabled_signal == null && sensor.signal_dbm == null && sensor.signal_db == null;
+    if (sensorsOff) labels.set(sensor, 'Signal strength sensors');
+    const meshOff = off(mesh) && mesh[0].family === 'mesh' && mesh[0].check_age_s == null;
+    if (meshOff) labels.set(mesh[0], 'Mesh and Matter diagnostics');
+
+    // Matter can report several transports. A single transport cannot
+    // establish the state of the entire integration.
+    for (const [family] of meshFamilies) {
+      const rows = mesh.filter(row => meshIntegration.get(row.family) === meshIntegration.get(family));
+      const row = rows[0];
+      if (rows.length === 1 && row.family === family && row.source == null && row.basis === 'cache_check' &&
+          Number.isFinite(row.at) && row.at > 0 && ['disabled', 'not_configured'].includes(row.state)) providers.add(row);
+    }
+    let meshSummary = meshOff ? 'Diagnostics are off' : '';
+    if (mesh.length === meshFamilies.length && providers.size === mesh.length) {
+      const disabled = mesh.filter(row => row.state === 'disabled');
+      meshSummary = !disabled.length ? 'No mesh integrations set up'
+        : disabled.length === 1 ? meshIntegration.get(disabled[0].family) + ' is disabled' : 'Mesh integrations are disabled';
+    }
+    return { localWifi, labels, providers, sensorsOff, meshOff, meshSummary };
   }
 
   function receiverRows(report) {
@@ -6466,7 +6510,8 @@
     const inventory = adapterInventory(fmt, data.wifi_hardware);
     const scanners = scannerSummary(fmt, data.ble, paths);
     scanners.unmatched = unmatchedScannerReports(fmt, data.ble, scanners, paths);
-    return { wifi, paths, localWifi: localWifiState(paths), reports, radio, mesh, setup, wifiCount, contributions, bleCount, scanners, hasPower, receivers, sensors, signalGaps, selectedGaps, comparisons, measurements, observers, surveySource, linkSignal, station, inventory };
+    const options = sourceOptions(paths, data.ble.state);
+    return { wifi, paths, options, localWifi: options.localWifi, reports, radio, mesh, setup, wifiCount, contributions, bleCount, scanners, hasPower, receivers, sensors, signalGaps, selectedGaps, comparisons, measurements, observers, surveySource, linkSignal, station, inventory };
   }
 
   function activityMessage(online, model, ble, cache) {
@@ -6482,7 +6527,7 @@
       return ['Waiting for Wi-Fi results', 'Home Assistant checks saved results without starting a scan. None are recent enough to show.'];
     }
     if (cache === 'disabled' && ble.state === 'disabled') {
-      return ['Choose what to track', 'To see activity here, turn on Nearby Wi-Fi or Nearby Bluetooth.', true];
+      return ['Nearby activity', 'Turn on Nearby Wi-Fi or Nearby Bluetooth to see activity here.', true];
     }
     if (cache === 'disabled') return ['Add Wi-Fi to the chart', 'Turn on Nearby Wi-Fi to include saved results from this host.', true];
     if (cache === 'no_interface') {
@@ -6635,7 +6680,7 @@
       return [recovery.title, recovery.message, 'quiet'];
     }
     if (data.ble.state === 'disabled' && model.localWifi === 'disabled') {
-      return ['Nearby monitoring is off', 'You can still view reports from receivers and relays.', 'quiet'];
+      return ['Nearby monitoring is off', '', 'quiet'];
     }
     return ['No recent radio readings', 'Check Sources to see what Home Assistant can read.', 'quiet'];
   }
@@ -9938,14 +9983,14 @@
       });
     }
 
-    #appendMeshAction(parent, row) {
+    #appendMeshAction(parent, row, disabled = false) {
       const failure = serverClosed(row) || hasEntryError(row);
-      if (!failure && !meshLimit(row)) return;
+      if (!failure && !disabled && !meshLimit(row)) return;
       const destination = Array.from(this.$('mesh-destinations').children)
         .find(item => item.dataset.families.split(' ').includes(row.family));
       if (!destination) return;
       const link = destination.cloneNode(true);
-      link.toggleAttribute('data-skipped', !failure);
+      link.toggleAttribute('data-skipped', !failure && !disabled);
       parent.append(link);
     }
 
@@ -10118,6 +10163,7 @@
         : model.inventory.primary === 'antennas' ? ['View antennas', 'wifi-hardware-title']
         : model.inventory.primary === 'roles' ? ['View Wi-Fi roles', 'wifi-role-title']
         : model.inventory.primary === 'bands' ? ['View Wi-Fi bands', 'wifi-hardware-title']
+        : model.options.labels.size ? ['View source details', 'coverage-title']
         : ['View data sources', 'coverage-title'];
       const previewLink = target === 'wifi-link-detail' ? model.station.detail
         : target === 'wifi-link-table' ? model.linkSignal : null;
@@ -10145,7 +10191,7 @@
       const rebuilding = rebuildingBluetooth(data.ble);
       const bleMessage = Number.isFinite(bleCount)
         ? addressCount(this.#fmt, bleCount) + (rebuilding ? ' seen since reset' : ' seen in the last minute')
-        : rebuilding ? 'Waiting for new reports after reset' : stateName(data.ble.state);
+        : rebuilding ? 'Waiting for new reports after reset' : data.ble.state === 'disabled' ? 'Monitoring is off' : stateName(data.ble.state);
       const omitted = online ? model.observers.omitted : 0;
       // Only a fully reconciled count can take the reader to a particular interface.
       const single = online && !omitted && wifi.length === 1 && model.contributions.length === 1;
@@ -10153,8 +10199,6 @@
       this.#sourceCount('wifi', online ? wifiMessage : 'Unavailable',
         channelSource && 'View channels for ' + channelSource.label);
       this.#showWifiLimits(omitted ? model : null);
-      this.#text('overview-wifi-settings', data.ble.state === 'disabled'
-        ? 'Open Spectrum Observatory settings' : 'Review Nearby Wi-Fi settings');
       this.#wifiCounts(online ? model.contributions : []);
       const secondary = online ? adapters.filter(item => item !== primary) : [];
       const showPower = model.observers.settingsSource?.settings.power;
@@ -10220,7 +10264,8 @@
       const tracked = sensors.length + model.signalGaps;
       const selected = model.selectedGaps.length > 0 || sensors.some(selectedSensor);
       const disabled = online && !tracked && paths?.some(disabledSignal);
-      const sensorSummary = disabled ? 'Disabled sensor found' : selected || model.signalGaps
+      const sensorsOff = online && model.options.sensorsOff;
+      const sensorSummary = sensorsOff ? 'Monitoring is off' : disabled ? 'Disabled sensor found' : selected || model.signalGaps
         ? this.#fmt.num(sensors.length) + ' of ' + this.#fmt.num(tracked) + ' reporting'
         : tracked ? this.#fmt.num(tracked) + (tracked === 1 ? ' recent report' : ' recent reports') : '';
       this.#sourceCount('sensor', sensorSummary, online && tracked && 'View all signal sensor reports');
@@ -10230,9 +10275,13 @@
         ? 'Up to ' + this.#fmt.num(MAX_SIGNAL_SENSORS) + ' sensors are tracked at a time.' : '');
       this.#text('sensor-settings', selected ? 'Review sensor list' : 'Choose sensors');
       this.#text('mesh-entry-link', status.failed ? 'Check integration errors' : 'Check inactive integrations');
+      const sensorSettings = selected || tracked === MAX_SIGNAL_SENSORS;
+      const sourceSettings = online && (sensorsOff || model.options.meshOff) &&
+        !sensorSettings && cache !== 'disabled' && data.ble.state !== 'disabled';
       for (const [id, visible] of [
         ['sensor-gap-link', model.signalGaps && target !== 'sensor-gap'],
-        ['sensor-settings', selected || tracked === MAX_SIGNAL_SENSORS],
+        ['sensor-settings', sensorSettings],
+        ['source-settings', sourceSettings],
         ['sensor-disabled-link', disabled],
         ['overview-wifi-settings', online && cache === 'disabled'],
         ['ble-activity-link', Boolean(scanners.stopped)],
@@ -10252,9 +10301,9 @@
         if (!visible && this.shadowRoot.activeElement === link) this.$('go-sources').focus({ preventScroll: true });
         link.hidden = !visible;
       }
-      this.$('overview-sensor-row').hidden = !tracked && !disabled;
+      this.$('overview-sensor-row').hidden = !tracked && !disabled && !sensorsOff;
       const meshSummary = this.#hass?.user && !this.#evidenceViewer ? 'Administrator access required'
-        : !online || !paths ? 'Unavailable' : status.message;
+        : !online || !paths ? 'Unavailable' : model.options.meshSummary || status.message;
       this.#sourceCount('mesh', status.reports || meshSummary, status.reports && 'View mesh reports', status.message);
       const showGaps = online && !hasChart && target === 'sensor-gap' && model.selectedGaps.length > 0;
       this.#sensorOutages(showGaps ? model.selectedGaps : []);
@@ -12490,7 +12539,7 @@
       if (resetScroll) table.scrollTop = 0;
     }
 
-    #receiverPaths({ paths, radio, comparisons, scanners }, now, online, reportVisible) {
+    #receiverPaths({ paths, options, radio, comparisons, scanners }, now, online, reportVisible) {
       const { group, review } = online ? scanners : {};
       const kind = review && this.#fmt.stamp(now, this.#fmt.dated, '') ? review : undefined;
       const coverage = scannerCoverage(this.#data.ble, kind, group);
@@ -12556,9 +12605,9 @@
           }
           source.append(facts);
         } else if (!validSignal && !gap) {
-          const guide = element('div', pathGuide(this.#fmt, row, controller));
+          const guide = element('div', pathGuide(this.#fmt, row, controller, options));
           guide.className = 'muted path-guide';
-          if (row.kind === 'mesh_cache') this.#appendMeshAction(guide, row);
+          if (row.kind === 'mesh_cache') this.#appendMeshAction(guide, row, row.state === 'disabled' && options.providers.has(row));
           source.append(guide);
         }
         const evidence = element('td', row.kind === 'mesh_cache' ? meshNames.get(row.family) ?? 'Mesh diagnostics' : pathKind.get(row.kind));

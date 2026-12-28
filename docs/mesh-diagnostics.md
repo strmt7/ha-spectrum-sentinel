@@ -1,8 +1,15 @@
 # Passive mesh diagnostics
 
-Enable **Read existing Zigbee, Z-Wave, Matter and Thread diagnostics** in
-Spectrum Observatory (on by default). The administrator's **Receiver reports**
-table reads only integrations that Home Assistant has already loaded:
+**Mesh and Matter diagnostics** is on by default. If **Overview** says
+**Diagnostics are off**, open **Settings → Devices & services → Spectrum
+Observatory → Configure** to turn it back on.
+
+If **Overview** says **ZHA is disabled**, go to **Sources → Receiver
+reports** and select **View ZHA**. Z-Wave JS, Matter and OpenThread Border
+Router have their own links when disabled. Opening a link leaves the
+integration disabled until you choose to enable it in Home Assistant.
+
+Administrators can see the following cached readings from loaded integrations.
 
 - **Zigbee (ZHA)** shows cached RSSI in dBm and link quality (LQI).
   Each range counts the devices that contributed that field. Values can

@@ -7959,6 +7959,9 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
             if (innerWidth !== 320 || getComputedStyle(document.documentElement).fontSize !== '20px')
               return done(false);
             if (links.length !== 1 || link !== links[0] || link.parentElement !== get('trend-empty') ||
+                link.textContent !== 'Choose data sources' || get('signal-detail').textContent ||
+                !get('mesh-summary').offsetHeight || get('overview-mesh').textContent !== 'Diagnostics are off' ||
+                !get('sensor-summary').offsetHeight || get('overview-sensors').textContent !== 'Monitoring is off' ||
                 !get('measurements').hidden || get('measurement-note').hidden ||
                 link.getAttribute('href') !== get('settings-link').getAttribute('href') ||
                 !get('trend-empty-detail').textContent.includes('Nearby Wi-Fi')) return done(false);
@@ -7966,7 +7969,7 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
             window.scrollTo({top:0, behavior:'instant'});
             const box = link.getBoundingClientRect();
             done(root.activeElement === link && box.top >= 40 && box.bottom <= Math.min(720, innerHeight) &&
-              get('trend-title').textContent === 'Choose what to track' && get('trend-empty-title').hidden &&
+              get('trend-title').textContent === 'Nearby activity' && get('trend-empty-title').hidden &&
               box.height >= 44 && box.left >= 0 && box.right <= innerWidth &&
               link.scrollWidth <= link.clientWidth + 1);
           });

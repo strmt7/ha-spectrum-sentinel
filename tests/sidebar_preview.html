@@ -786,11 +786,14 @@
       };
     }
     if (mode === 'monitoring-off') {
+      const off = { state: 'disabled', source: null, at: null, basis: null };
       Object.assign(data, {
         wifi_sources: [], wifi_hardware: null, ble: { state: 'disabled', count: null },
         trends: [], ble_signal_history: [], receiver_paths: { version: 1, rows: [
-          { kind: 'wifi_cache', scope: 'core', state: 'disabled' },
-          { kind: 'ble_cache', scope: 'ha', state: 'disabled' },
+          { ...off, kind: 'wifi_cache', scope: 'core' },
+          { ...off, kind: 'ble_cache', scope: 'ha' },
+          { ...off, kind: 'mesh_cache', scope: 'ha_mesh', family: 'mesh' },
+          { ...off, kind: 'ha_signal', scope: 'ha_entity' },
         ] },
       });
     }

@@ -170,10 +170,18 @@ async def check_entry(hass, root, manifest):
     runtime = entry.runtime_data
     assert runtime.managed_signals is None and runtime.wifi_hardware is None
     paths = runtime.snapshot()["receiver_paths"]["rows"]
-    [disabled_path] = [row for row in paths if row["kind"] == "ha_signal"]
-    assert disabled_path["state"] == "disabled" and disabled_path["source"] is None
-    [mesh_path] = [row for row in paths if row["kind"] == "mesh_cache"]
-    assert mesh_path["state"] == "disabled" and runtime.mesh is None
+    assert runtime.mesh is None
+    for kind, scope in (
+        ("ha_signal", "ha_entity"),
+        ("mesh_cache", "ha_mesh"),
+        ("wifi_cache", "core"),
+        ("ble_cache", "ha"),
+    ):
+        [path] = [row for row in paths if row["kind"] == kind]
+        assert path["state"] == "disabled" and path["scope"] == scope
+        assert path["source"] is path["at"] is path["basis"] is None
+        if kind == "mesh_cache":
+            assert path["family"] == "mesh"
     [wifi_interface] = [row for row in paths if row["kind"] == "wifi_interface"]
     assert wifi_interface["state"] == "disabled" and "counts" not in wifi_interface
     module = sys.modules[f"custom_components.{DOMAIN}.config_flow"]
