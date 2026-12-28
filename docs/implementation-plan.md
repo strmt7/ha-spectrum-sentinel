@@ -394,6 +394,18 @@ All 23 survey tests passed locally, including overlapping readings at
 the same time and center frequency. Review the shorter gap label in
 Chrome and check a peak that moves during a key or pointer press.
 
+**Second survey pass after [5a82505](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52393391309).**
+All 691 panel tests passed locally. In Chrome at 320 and 1360 pixels,
+adding an earlier range preserved the 106.25 MHz reading and 98–106 MHz
+gap. On the enlarged phone **Clear gap** wrapped onto a separate row.
+The [second layout](verification.md#survey-refresh) puts the button
+beside the endpoints and shares the MHz unit. Two tests reproduced
+presses landing on a different peak, even with identical labels.
+Changing only the power keeps focus on the same bin. A different target
+retires the old button and moves focus to the frequency slider. Check
+Space, mouse and touch in Chrome. Next, check gap and isolation controls
+when the available ranges change during a press.
+
 **Decision after review.** Keep REL-2 on hold until the review and
 follow-up passes are complete. Record what was tested and what remains
 unverified before considering promotion. Deployment to

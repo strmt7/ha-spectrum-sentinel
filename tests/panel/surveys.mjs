@@ -43,7 +43,7 @@ test('survey refresh keeps an exact segment and gap when another range precedes 
   sweep.segments[1][3][1] = -47;
   await refresh();
   check(3, /91.5 MHz · -47 dBFS.*Segment 2 of 4/);
-  assert.match(get('gap-key').textContent, /Gap 2 of 2 94 MHz – 98 MHz Cursor unchanged/);
+  assert.match(get('gap-key').textContent, /Gap 2 of 2 94–98 MHz Cursor unchanged/);
   assert.equal(get('gap-next').textContent, 'Clear gap');
   assert.ok(get('chart').querySelector('.gap-marker'));
   sweep.segments.at(-1)[0] = sweep.bands_hz.at(-1)[0] = 97e6;
@@ -133,6 +133,46 @@ test('a change outside both survey endpoints retires Back but preserves the sele
   assert.ok(get('back').hidden);
 });
 
+test('survey peak keeps focus through a power change but retires a press on a different bin', async t => {
+  const { get, slider, root, sweep, check, refresh, requests } = await changingSurvey(t);
+  const button = get('peak');
+  button.focus();
+  sweep.segments[1][3][0] = -38;
+  await refresh();
+  assert.equal(get('peak'), button);
+  assert.equal(root.activeElement, button);
+  assert.equal(button.textContent, '-38 dBFS at 91.5 MHz');
+  get('gap-next').click();
+  sweep.segments[2][3][1] = -30;
+  await refresh();
+  button.click();
+  assert.equal(button.isConnected, false);
+  assert.equal(button.onclick, null);
+  assert.equal(root.activeElement, slider);
+  assert.ok(get('chart').querySelector('.gap-marker'));
+  check(1, /91.5 MHz · -51 dBFS/);
+  get('peak').click();
+  check(7, /99.5 MHz · -30 dBFS/);
+  get('back').click();
+  check(1, /91.5 MHz · -51 dBFS/);
+  assert.equal(requests.length, 3);
+});
+
+test('equal survey peak labels cannot redirect a press to a different segment', async t => {
+  const { get, sweep, check, move, refresh } = await changingSurvey(t);
+  move(0);
+  const old = get('peak');
+  const label = old.textContent;
+  sweep.segments[0][3][1] = -40;
+  await refresh();
+  assert.equal(get('peak').textContent, label);
+  old.click();
+  check(0, /90.5 MHz · -70 dBFS/);
+  assert.ok(get('back').hidden);
+  get('peak').click();
+  check(1, /91.5 MHz · -40 dBFS.*Segment 1 of 3/);
+});
+
 test('survey refresh ignores unconfirmed slider changes, including before a peak jump', async t => {
   const { get, slider, check, refresh } = await changingSurvey(t);
   slider.value = '0';
@@ -189,17 +229,17 @@ test('gap inspection cycles across unmeasured ranges without shifting the survey
   next.click();
   const width = Number(marker().getAttribute('width'));
   assert.ok(width > 0);
-  assert.match(get('gap-key').textContent, /Gap 1 of 2 91 MHz – 92 MHz/);
+  assert.match(get('gap-key').textContent, /Gap 1 of 2 91–92 MHz/);
   assert.equal(next.textContent, 'Next gap');
   next.click();
-  assert.match(get('gap-key').textContent, /94 MHz – 97 MHz/);
+  assert.match(get('gap-key').textContent, /94–97 MHz/);
   assert.ok(Math.abs(Number(marker().getAttribute('width')) - 3 * width) < .001);
   assert.equal(next.textContent, 'Clear gap');
   assert.equal(get('reading').textContent, reading);
   assert.equal(requests.length, 1);
   await timers.advance(1);
   assert.equal(root.activeElement, next);
-  assert.match(get('gap-key').textContent, /94 MHz – 97 MHz/);
+  assert.match(get('gap-key').textContent, /94–97 MHz/);
   next.click();
   assert.equal(marker(), null);
   assert.equal(next.textContent, 'Show gap');
@@ -237,12 +277,12 @@ test('survey picks use measured widths, preserve the cursor in gaps and clear on
   assert.match(get('reading').textContent, /94.25 MHz.*-62 dBFS/);
   const before = get('reading').textContent;
   click(501);
-  assert.match(hint.textContent, /95 MHz – 98 MHz.*Cursor unchanged/);
+  assert.match(hint.textContent, /95–98 MHz.*Cursor unchanged/);
   checkScrolls('nearest', 'nearest', 'nearest'); // a gap does not move focus
   assert.equal(get('reading').textContent, before);
   assert.equal(requests.length, 1);
   await timers.advance(1);
-  assert.match(hint.textContent, /95 MHz – 98 MHz/);
+  assert.match(hint.textContent, /95–98 MHz/);
   slider.value = '2';
   slider.dispatchEvent(new dom.window.Event('input'));
   assert.match(hint.textContent, /Stripes/);
@@ -367,14 +407,15 @@ test('survey peak jumps to the exact overlapping reading and returns without fet
   back.click();
   assert.equal(slider.value, '3');
   get('isolate').click();
-  assert.equal(peak.textContent, '-51 dBFS at 91,5 MHz');
-  peak.click();
+  assert.equal(peak.isConnected, false);
+  assert.equal(get('peak').textContent, '-51 dBFS at 91,5 MHz');
+  get('peak').click();
   assert.equal(slider.value, '1');
   assert.match(get('reading').textContent, /Segment 1 of 2/);
   assert.ok(!back.hidden);
   get('isolate').click();
   assert.ok(back.hidden);
-  peak.click();
+  get('peak').click();
   assert.ok(!back.hidden);
   back.focus();
   a[2]++;
@@ -397,7 +438,7 @@ test('survey peak follows the visible range, clears gap outlines and drops obsol
   const jump = () => {
     slider.value = '0';
     slider.dispatchEvent(new dom.window.Event('input'));
-    peak.click();
+    get('peak').click();
   };
   get('gap-next').click();
   assert.ok(get('chart').querySelector('.gap-marker'));
@@ -410,7 +451,8 @@ test('survey peak follows the visible range, clears gap outlines and drops obsol
   get('band').value = '0';
   get('band').dispatchEvent(new dom.window.Event('change'));
   assert.ok(back.hidden);
-  assert.equal(peak.textContent, '-70 dBm at 91.5 MHz');
+  assert.equal(peak.isConnected, false);
+  assert.equal(get('peak').textContent, '-70 dBm at 91.5 MHz');
   jump();
   assert.equal(slider.value, '1');
   assert.equal(requests.length, 1);
@@ -418,7 +460,8 @@ test('survey peak follows the visible range, clears gap outlines and drops obsol
   await timers.advance(1);
   assert.ok(back.hidden);
   assert.equal(slider.value, '1');
-  peak.click();
+  const updated = get('peak');
+  updated.click();
   assert.equal(slider.value, '0');
   assert.equal(back.textContent, 'Back to 91.5 MHz');
   survey.segments[0][3][0] = -61;
@@ -426,7 +469,8 @@ test('survey peak follows the visible range, clears gap outlines and drops obsol
   assert.ok(back.hidden);
   slider.value = '1';
   slider.dispatchEvent(new dom.window.Event('input'));
-  peak.click();
+  assert.equal(get('peak'), updated);
+  updated.click();
   assert.ok(!back.hidden);
   survey.state = 'stale';
   back.focus();
@@ -434,11 +478,16 @@ test('survey peak follows the visible range, clears gap outlines and drops obsol
   assert.equal(root.activeElement, get('source'));
   assert.ok(back.hidden && get('body').hidden);
   assert.equal(back.textContent, '');
-  assert.equal(peak.textContent, '');
-  assert.equal(peak.getAttribute('aria-label'), null);
-  assert.equal(peak.onclick, null);
+  assert.equal(updated.textContent, '');
+  assert.equal(updated.getAttribute('aria-label'), null);
+  assert.equal(updated.onclick, null);
   assert.equal(back.onclick, null);
   assert.equal(slider.getAttribute('aria-valuetext'), null);
+  survey.state = 'fresh';
+  await timers.advance(1);
+  assert.equal(updated.isConnected, false);
+  assert.equal(updated.onclick, null);
+  assert.notEqual(get('peak').textContent, '');
 });
 
 test('overlapping survey segments retain the exact bin through isolation, polling and return', async t => {

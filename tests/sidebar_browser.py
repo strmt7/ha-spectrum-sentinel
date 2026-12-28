@@ -1261,7 +1261,7 @@ return [get('chart').dataset.hit, get('bin').value, get('reading').textContent,
         if not hit or index != "10" or "108 MHz · -68 dB relative" not in reading:
             raise AssertionError(f"{pointer} missed the 2 MHz survey bin: {result}")
         if gap:
-            if "98 MHz – 106 MHz Cursor unchanged" not in note or not fits:
+            if "98–106 MHz Cursor unchanged" not in note or not fits:
                 raise AssertionError(f"Unmeasured range missing or clipped: {result}")
         elif not focused or "Stripes" not in note:
             raise AssertionError(f"Lost survey controls: {result}")
@@ -1299,7 +1299,10 @@ const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
 const get = id => root.getElementById('sweep-' + id);
 const marker = get('chart').querySelector('.gap-marker');
 const bar = get('gaps').getBoundingClientRect();
+const action = get('gap-next').getBoundingClientRect();
+const label = get('gap-key').getBoundingClientRect();
 if (root.activeElement !== get('gap-next') || bar.bottom > innerHeight || bar.top < 25 ||
+    action.height < 44 || action.left < label.right || action.bottom <= label.top || action.top >= label.bottom ||
     get('gaps').scrollWidth > get('gaps').clientWidth + 1 ||
     !get('reading').textContent.includes('106.25 MHz')) return false;
 if (!arguments[0]) return !marker && get('gap-next').textContent === 'Show gap';
@@ -1307,7 +1310,7 @@ const gap = get('chart').querySelector('.sweep-gap').getBBox();
 return marker && Math.abs(marker.getBBox().x - gap.x) < 1 &&
   Math.abs(marker.getBBox().width - gap.width) < 1 &&
   getComputedStyle(marker).stroke !== 'none' && get('gap-next').textContent === 'Clear gap' &&
-  get('gap-key').textContent === 'No readings 98 MHz – 106 MHz Cursor unchanged' &&
+  get('gap-key').textContent === 'No readings 98–106 MHz Cursor unchanged' &&
   [...get('gap-key').children].every(unit => {
     const line = document.createRange();
     line.selectNodeContents(unit);
@@ -1353,7 +1356,7 @@ const refresh = async () => { root.getElementById('refresh').click(); await fram
   const matches = index => slider.value === String(index) &&
     get('reading').textContent.includes('106.25 MHz · -74 dB relative') &&
     get('reading').textContent === slider.getAttribute('aria-valuetext') &&
-    get('gap-key').textContent.includes('98 MHz – 106 MHz') &&
+    get('gap-key').textContent.includes('98–106 MHz') &&
     gap.textContent === 'Clear gap' && !!get('chart').querySelector('.gap-marker');
   if (!matches(8)) return 'missing original bin or gap';
   scenario.extraRange = true;
@@ -1372,6 +1375,12 @@ const refresh = async () => { root.getElementById('refresh').click(); await fram
   scenario.extraRange = false;
   await refresh();
   if (root.getElementById('readings').hidden || !matches(8)) return 'recovery lost selection';
+  const first = get('peak');
+  first.focus();
+  first.addEventListener('keydown', e => {
+    if (e.isTrusted && e.key === ' ') scenario.space = true;
+  }, {once:true});
+  window.surveyPress = {root, get, slider, first, scenario, matches, refresh};
   return 'ok';
 })().then(done).catch(error => done(String(error)));
 """,
@@ -1382,6 +1391,108 @@ const refresh = async () => { root.getElementById('refresh').click(); await fram
         raise AssertionError(f"Survey refresh at {width}px. {result}")
     print(
         f"PASS: Survey kept its frequency and gap after a new range and a delayed peak jump at {width}px"
+    )
+    check_survey_press(post, width)
+
+
+def check_survey_press(post, width):
+    """Release Space and a pointer after a new range moves the peak."""
+
+    def change_peak(extra):
+        post(
+            "/execute/async",
+            {
+                "script": """
+const [extra, done] = arguments;
+const {scenario, refresh} = window.surveyPress;
+scenario.extraRange = extra;
+refresh().then(() => requestAnimationFrame(() => done(true)));
+""",
+                "args": [extra],
+            },
+        )
+
+    send_keys(post, [("keyDown", "\ue00d")])
+    try:
+        change_peak(True)
+    finally:
+        send_keys(post, [("keyUp", "\ue00d")])
+    position = post(
+        "/execute/sync",
+        {
+            "script": """
+const state = window.surveyPress;
+const {get, first, root, slider, matches, scenario} = state;
+const second = state.second = get('peak');
+if (!scenario.space || first.isConnected || root.activeElement !== slider || !matches(10) ||
+    !second.textContent.includes('80.5 MHz')) return null;
+second.scrollIntoView({block:'center',behavior:'instant'});
+const box = second.getBoundingClientRect();
+const x = Math.round(box.left + box.width/2), y = Math.round(box.top + box.height/2);
+second.addEventListener('pointerdown', e => {
+  if (e.isTrusted) scenario.pointer = e.pointerType;
+}, {once:true});
+return second.contains(root.elementFromPoint(x,y)) ? [x,y] : null;
+""",
+            "args": [],
+        },
+    )
+    if not position:
+        raise AssertionError(
+            f"A held key followed a different survey peak at {width}px"
+        )
+    x, y = position
+    pointer = pointer_actions(
+        post,
+        width,
+        [
+            {"type": "pointerMove", "x": x, "y": y, "duration": 0},
+            {"type": "pointerDown", "button": 0},
+        ],
+    )
+    try:
+        change_peak(False)
+    finally:
+        pointer_actions(post, width, [{"type": "pointerUp", "button": 0}])
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+const [pointer, done] = arguments;
+const {root, get, second, slider, scenario, matches} = window.surveyPress;
+delete window.surveyPress;
+requestAnimationFrame(() => {
+  const peak = get('peak');
+  if (scenario.pointer !== pointer || second.isConnected || !matches(8) ||
+      !peak.textContent.includes('111.5 MHz') || !get('back').hidden)
+    return done([scenario.pointer, second.isConnected, slider.value, peak.textContent]);
+  peak.focus();
+  done(root.activeElement === peak);
+});
+""",
+            "args": [pointer],
+        },
+    )
+    if result is not True:
+        raise AssertionError(
+            f"Survey peak moved during {pointer} at {width}px. {result}"
+        )
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+return root.activeElement === root.getElementById('sweep-bin') &&
+  root.getElementById('sweep-reading').textContent.includes('111.5 MHz') &&
+  root.getElementById('sweep-back').textContent === 'Back to 106.25 MHz';
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError(f"Fresh peak jump failed after a replacement at {width}px")
+    print(
+        f"PASS: Survey peak ignored a held key and {pointer} before a new jump at {width}px"
     )
 
 

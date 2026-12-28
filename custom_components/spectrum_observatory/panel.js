@@ -1938,11 +1938,13 @@
       #sweep-segment span:first-child { font-size: var(--note); color: var(--muted); }
       #sweep-back span { display: inline-block; max-width: 100%; }
       #sweep-unit, #rf-unit { text-wrap: pretty; overflow-wrap: anywhere; }
-      #sweep-gaps { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .5rem; font-size: var(--note); }
-      #sweep-gap-key { flex: 1 1 14ch; min-width: 0; overflow-wrap: anywhere; padding-block: 4px; }
+      #sweep-gaps { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; font-size: var(--note); }
+      #sweep-gap-key { overflow-wrap: anywhere; padding-block: 5px; }
       #sweep-gap-key span { display: inline-block; max-width: 100%; }
       #sweep-gap-key span:nth-child(2) { color: var(--ink); font-weight: 600; }
-      #sweep-gap-next { margin-inline-start: auto; padding-inline: .35rem; color: var(--wave); }
+      #sweep-gap-next { padding-inline: 3px; border: 0; font-size: inherit; background: transparent; color: var(--wave); }
+      #sweep-gap-next:hover { background: var(--wash); }
+      #sweep-gap-next:focus-visible { outline-offset: 0; }
       .gap-marker { fill: none; stroke: var(--ink); stroke-width: 2; pointer-events: none; }
       .sweep-gap { fill: url(#survey-hatch); }
       .sweep-trace { stroke: var(--wave); stroke-width: 2.1; fill: none; }
@@ -9613,6 +9615,7 @@
     #sweepSource = '';
     #survey = new SurveySelection();
     #surveyCleared = false;
+    #surveyPeakTarget;
     #wifiSelection = '';
     #wifiObserved;
     #wifiFilter = '';
@@ -14299,6 +14302,21 @@
       this.#text('sweep-unit', chipset ? 'dB relative to the strongest bin in this sample. Frequency in MHz.' : powerCaption(view.unit));
     }
 
+    #surveyPeak(view, { peak, available }) {
+      // Different segments can have the same displayed center and power.
+      // Retire the pressed button when it would jump to another bin.
+      const [start, end, , values] = available[peak.segment];
+      const target = JSON.stringify([view.id, view.backend, view.unit, start, end, values.length, peak.position]);
+      const button = this.$('sweep-peak');
+      const changed = this.#surveyPeakTarget !== undefined && this.#surveyPeakTarget !== target;
+      this.#surveyPeakTarget = target;
+      if (!changed) return button;
+      button.onclick = null;
+      const next = button.cloneNode(false);
+      button.replaceWith(next);
+      return next;
+    }
+
     #wideband(view) {
       const selection = this.#survey;
       const scope = selection.window(this.#fmt, view);
@@ -14311,7 +14329,8 @@
       const peakText = power + ' ' + frequency;
       this.#text('sweep-width', this.#fmt.mhz(covered));
       this.#text('sweep-span', this.#fmt.mhz(hi - lo));
-      const peakValue = this.$('sweep-peak');
+      const focusedPeak = this.shadowRoot.activeElement === this.$('sweep-peak');
+      const peakValue = this.#surveyPeak(view, scope);
       if (peakValue.textContent !== peakText) {
         peakValue.replaceChildren(element('span', power), ' ', element('span', frequency));
         peakValue.setAttribute('aria-label', peakText + ', move to the peak in this view');
@@ -14382,7 +14401,7 @@
         }));
         measurementText(this.$('sweep-gap-key'), [
           gaps > 1 ? `Gap ${index} of ${gaps}` : 'No readings',
-          `${this.#fmt.mhz(from)} – ${this.#fmt.mhz(to)}`, 'Cursor unchanged',
+          `${this.#fmt.shortFreq(from)}–${this.#fmt.mhz(to)}`, 'Cursor unchanged',
         ], ' ');
       };
       this.$('sweep-gap-next').onclick = gaps ? event => {
@@ -14462,6 +14481,7 @@
       };
       showReturn();
       showReading();
+      if (focusedPeak && this.shadowRoot.activeElement !== peakValue) focusChartCursor(slider);
     }
 
     #draw({ keepSample = false } = {}) {
@@ -14513,6 +14533,7 @@
     #clearSurvey() {
       if (this.#surveyCleared) return;
       this.#surveyCleared = true;
+      this.#surveyPeakTarget = null;
       this.#survey.clear();
       this.$('sweep-chart').replaceChildren();
       this.$('sweep-chart').removeAttribute('aria-label');

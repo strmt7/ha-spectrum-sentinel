@@ -471,6 +471,16 @@ remove the extra range. The original reading and outline must return
 after a fresh reply. Check the one-gap layout in `survey-gap-phone.png`
 with 125% text. These tests use synthetic data.
 
+Check that **Show gap** and **Clear gap** fit beside the text at both
+widths and keep a 44-pixel target. Hold Space on **Peak in view** and
+introduce the stronger 80.5 MHz peak before release. Repeat with
+[pointer input](https://www.w3.org/TR/pointerevents3/) while removing
+the range. Neither release should move the frequency or discard the gap.
+Press Enter on the new peak and check **Back to 106.25 MHz**. The DOM
+suite also switches between overlapping peaks with identical labels.
+This tests the [button keyboard behavior](https://www.w3.org/WAI/ARIA/apg/patterns/button/)
+separately from rendering the power and frequency.
+
 ## Core compatibility
 
 The [stable Core release](https://github.com/home-assistant/core/releases/tag/2026.12.4)
