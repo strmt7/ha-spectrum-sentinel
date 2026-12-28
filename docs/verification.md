@@ -31,6 +31,27 @@ These are test-process observations on one machine. They do not measure
 Home Assistant memory, peak resident memory or the whole suite.
 Regular checks need no forced collection or extra Node flags.
 
+## Wi-Fi inventory workload
+
+The [worker test](../tests/test_wifi_hardware.py) checks that the same
+worker reads and summarizes 4,096 frequency records. Both kernel reads
+still share one deadline. Core checks for expiry and suspend before
+publishing the result. See [Home Assistant's event loop guidance](https://developers.home-assistant.io/docs/asyncio_blocking_operations/).
+
+Run the [QA-1 procedure](evidence/qa-1/README.md) with the current
+[fixtures](../benchmarks/snapshot_fixtures.py). The original measurements
+cover six inputs. The seventh simulates five dual-band adapters and one
+HaLow adapter with 151 frequency records across 11 bands. Metadata alone
+must leave power sources empty and the alarm unset.
+
+The [sidebar workload](../benchmarks/sidebar_load.mjs) checks all 21
+input and view pairs. Over 40 unchanged refreshes in each inventory view,
+all 24 adapter detail rows and 11 band rows must stay connected and in
+order. A [separate test](../tests/panel.test.mjs) changes a queue limit,
+switches number formats and expires the inventory. Row identity checks
+catch unnecessary DOM replacement. They do not measure
+[browser layout cost](https://web.dev/articles/avoid-large-complex-layouts-and-layout-thrashing).
+
 ## Core compatibility
 
 The [stable Core release](https://github.com/home-assistant/core/releases/tag/2026.12.3)

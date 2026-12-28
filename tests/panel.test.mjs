@@ -8213,6 +8213,34 @@ test('allowed radios require current local reports and never borrow a missing bi
   assert.equal(get('wifi-interface-list').children.length,0);
 });
 
+test('Wi-Fi inventory keeps unchanged tables and refreshes changed fields, locale and expiry', async t => {
+  const timers = controlTimers(t);
+  const hardware = {state:'reported',bands:[],checked_at:empty.at,
+    physical_radios:[{phy:0,index:0,ranges_khz:[[2400000,2500000]],antennas:2}],
+    antennas:[{phy:0,available_rx:2,allowed_rx:1}],interface_roles:[{phy:0,roles:['ap']}],
+    tx_queues:[{phy:0,packet_limit:2048}]};
+  const {root,setViewer} = mount(t, () => ({...empty,wifi_hardware:structuredClone(hardware)}));
+  setViewer(adminViewer,true,{locale:{number_format:'comma_decimal'}});
+  await tick();
+  const rows = () => ['physical-list','antenna-rows','role-rows','adapter-queue-rows']
+    .map(id => root.getElementById('wifi-' + id).firstElementChild);
+  const initial = rows();
+  assert.ok(initial.every(Boolean));
+  hardware.checked_at++;
+  await timers.advance(1);
+  assert.deepEqual(rows().map((row, i) => row === initial[i]), [true,true,true,true]);
+  hardware.tx_queues[0].packet_limit = 4096;
+  await timers.advance(1);
+  assert.deepEqual(rows().map((row, i) => row === initial[i]), [true,true,true,false]);
+  assert.match(rows()[3].textContent,/4,096/);
+  setViewer(adminViewer,true,{locale:{number_format:'decimal_comma'}});
+  await tick();
+  assert.match(rows()[3].textContent,/4\.096/);
+  hardware.state = 'stale';
+  await timers.advance(1);
+  assert.deepEqual(rows(),[null,null,null,null]);
+});
+
 test('Wi-Fi roles in the adapter and band previews reach different sections', async t => {
   // Only run the checked-in fixture's inline script. External resource loading stays disabled.
   const preview = await JSDOM.fromFile(fileURLToPath(import.meta.resolve('./sidebar_preview.html')), {

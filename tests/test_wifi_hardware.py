@@ -2,6 +2,7 @@
 
 import errno
 import json
+import threading
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -98,6 +99,34 @@ class InventoryContinuityTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(matches(radio, self.now, self.now))
         self.epoch += 1
         self.assertFalse(matches(radio, self.now, self.now))
+
+    async def test_large_band_summary_runs_in_the_existing_driver_worker(self):
+        threads = {}
+        summarize = wifi_hardware._summarize
+        rows = tuple(
+            PhyChannel(phy, 1, 5000000 + 5000 * i, False)
+            for phy in range(32)
+            for i in range(128)
+        )
+
+        def read(*, deadline):
+            threads["driver"] = threading.get_ident()
+            return PhyInventory(rows)
+
+        def observe(*args, **kwargs):
+            threads["summary"] = threading.get_ident()
+            return summarize(*args, **kwargs)
+
+        self.phy.side_effect = read
+        with patch.object(wifi_hardware, "_summarize", side_effect=observe):
+            await self.inventory.async_refresh()
+        self.assertNotEqual(threads["summary"], threading.get_ident())
+        self.assertEqual(threads["driver"], threads["summary"])
+        self.assertEqual(
+            sum(row["reported"] for row in self.inventory.snapshot(11)["bands"]), 4096
+        )
+        self.phy.assert_called_once_with(deadline=70)
+        self.sysfs.assert_called_once_with(deadline=70)
 
     async def test_replacement_during_inventory_cannot_inherit_a_match(self):
         old, new = (4, 101, 0), (4, 102, 0)

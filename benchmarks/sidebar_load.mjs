@@ -47,6 +47,15 @@ async function measure({ payload, ...fixture }) {
   try {
     await tick();
     const mount_ms = round(performance.now() - start);
+    const inventoryRows = new Map();
+    if (fixture.case === 'inventory') {
+      for (const id of ['physical-list', 'antenna-rows', 'role-rows', 'adapter-queue-rows', 'hardware-rows']) {
+        const list = root.getElementById('wifi-' + id);
+        assert.equal(list.childElementCount, id === 'hardware-rows' ? 11 : 6, list.id);
+        inventoryRows.set(list, Array.from(list.children));
+      }
+      assert.equal(root.querySelectorAll('#wifi-hardware-rows .s1g').length, 1);
+    }
     const refresh = root.getElementById('refresh');
     const render = [], lag = [];
     for (let i = 0; i < 40; i++) {
@@ -60,6 +69,11 @@ async function measure({ payload, ...fixture }) {
       lag.push(performance.now() - idle);
       assert.equal(refresh.disabled, false);
       assert.equal(pending, 0);
+      for (const [list, rows] of inventoryRows) {
+        assert.equal(list.childElementCount, rows.length, list.id);
+        assert.ok(list.isConnected && rows.every((row, i) => row === list.children[i]),
+          'Unchanged inventory replaced rows in ' + list.id);
+      }
     }
     assert.equal(requests, 41);
     assert.equal(peak, 1);
@@ -108,7 +122,9 @@ async function stalled() {
 mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
 const cases = [];
 try {
-  assert.equal(input.cases.length, 18);
+  const scenarios = ['empty', 'passive', 'power', 'multiple', 'survey', 'combined', 'inventory'];
+  const expected = scenarios.flatMap(name => Object.keys(pages).map(view => name + '/' + view));
+  assert.deepEqual(input.cases.map(row => row.case + '/' + row.view).sort(), expected.sort());
   for (const row of input.cases) cases.push(await measure(row));
   console.log(JSON.stringify({ cases, stalled: await stalled(), peak_rss_kib: process.resourceUsage().maxRSS }));
 } finally {

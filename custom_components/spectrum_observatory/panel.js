@@ -8070,7 +8070,7 @@
     #channelSource;
     #channelSignature;
     #wifiPhy = '';
-    #roleListKey = '';
+    #adapterSignatures = new Map();
     #removedPhy = '';
     #wifiBand = '';
     #previewPage = {};
@@ -8728,6 +8728,7 @@
       const formatChanged = this.#fmt.configure(value);
       if (changed || formatChanged) {
         this.#wifiRows.clear();
+        this.#adapterSignatures.clear();
         this.#channelSignature = undefined;
       }
       this.$('menu').hass = value;
@@ -11457,7 +11458,16 @@
       this.#wifiBands(hardware, inventory);
     }
 
+    // Keep only the latest normalized values for each independent adapter list.
+    #adapterListChanged(name, rows) {
+      const signature = JSON.stringify(rows);
+      if (this.#adapterSignatures.get(name) === signature) return false;
+      this.#adapterSignatures.set(name, signature);
+      return true;
+    }
+
     #wifiPhysicalRadios(rows) {
+      if (!this.#adapterListChanged('radios', rows)) return;
       this.$('wifi-physical').hidden = !rows.length;
       const list = this.$('wifi-physical-list');
       list.tabIndex = rows.length > 2 || rows.some(row => row.spans.length > 3) ? 0 : -1;
@@ -11477,10 +11487,7 @@
       const details = this.$('wifi-roles');
       details.hidden = !rows.length;
       if (details.hidden) details.open = false;
-      // The inventory refreshes less often than the panel. Keep the list and scroll position between updates.
-      const key = JSON.stringify(rows);
-      if (key === this.#roleListKey) return;
-      this.#roleListKey = key;
+      if (!this.#adapterListChanged('roles', rows)) return;
       const list = this.$('wifi-role-rows');
       list.tabIndex = rows.length > 2 ? 0 : -1;
       list.replaceChildren(...rows.map(adapterRoleCard));
@@ -11510,7 +11517,9 @@
       const details = this.$('wifi-adapter-queues');
       details.hidden = !shown.length;
       if (details.hidden) details.open = false;
-      this.$('wifi-adapter-queue-rows').replaceChildren(...shown.map(row => adapterQueueCard(this.#fmt, row)));
+      if (this.#adapterListChanged('queues', shown)) {
+        this.$('wifi-adapter-queue-rows').replaceChildren(...shown.map(row => adapterQueueCard(this.#fmt, row)));
+      }
       let note = '';
       if (this.#removedPhy) note = `Adapter ${this.#removedPhy} is no longer listed. Showing all adapters.`;
       else if (this.#wifiPhy && !selected.length && (visible.length || shown.length || supported.length)) note = 'No channel list for this adapter.';
@@ -11524,6 +11533,7 @@
     }
 
     #wifiAntennas(antennas) {
+      if (!this.#adapterListChanged('antennas', antennas)) return;
       const antennaTable = this.$('wifi-antennas');
       antennaTable.hidden = !antennas.length;
       antennaTable.tabIndex = antennas.length > 3 ? 0 : -1;

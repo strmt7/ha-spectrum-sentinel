@@ -595,7 +595,12 @@ browser. Use approved hosted synthetic rendering for layout proof.
 
 1. Add workload fixtures for missing inputs, passive only, 2,048 selected
    Bluetooth records, repeated identical timestamps, full histories, dense
-   power and survey data and a stalled transport. Record setup separately
+   power and survey data, Wi-Fi inventory and a stalled transport.
+   The [inventory case](verification.md#wi-fi-inventory-workload) closes
+   two gaps reproduced on `994f707`. The largest band summary ran on
+   Core's event loop and identical snapshots replaced the radio, antenna
+   and queue rows. Check driver worker placement and row identity on
+   every run. Record setup separately
    from steady-state p50/p95 update and render time, compact and compressed
    response bytes, outstanding calls, lag, retained rows and process RSS.
 2. Run the [Bluetooth workload][ble-load] on the pinned source.

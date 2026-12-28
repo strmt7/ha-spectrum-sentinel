@@ -117,14 +117,17 @@ class RoleSummary(TypedDict):
     software: NotRequired[list[str]]
 
 
-class HardwareSnapshot(TypedDict):
+class InventoryDetails(TypedDict):
     state: InventoryState
-    checked_at: float | None
     bands: list[BandSummary]
     physical_radios: NotRequired[list[RadioSummary]]
     interface_roles: NotRequired[list[RoleSummary]]
     tx_queues: NotRequired[list[dict[str, int]]]
     antennas: NotRequired[list[dict[str, int | None]]]
+
+
+class HardwareSnapshot(InventoryDetails):
+    checked_at: float | None
     interfaces: wifi_interface_flags.FlagReport
 
 
@@ -387,6 +390,58 @@ def _summarize(
     return summaries
 
 
+def inventory_details(inventory: nl80211.PhyInventory) -> InventoryDetails:
+    """Project one driver dump without touching the event loop or system clock."""
+    report = InventoryDetails(
+        state="not_reported",
+        bands=_summarize(
+            inventory.channels,
+            inventory.edmg,
+            inventory.roles,
+            inventory.band_modes,
+            inventory.s1g,
+        ),
+    )
+    if inventory.interface_roles:
+        summaries = []
+        for row in inventory.interface_roles:
+            summary = RoleSummary(phy=row.phy, roles=list(row.roles))
+            if row.software:
+                summary["software"] = list(row.software)
+            summaries.append(summary)
+        report["interface_roles"] = summaries
+    if inventory.tx_queues:
+        report["tx_queues"] = [
+            {name: value for name, value in row._asdict().items() if value is not None}
+            for row in inventory.tx_queues
+        ]
+    if inventory.physical_radios:
+        report["physical_radios"] = [
+            RadioSummary(
+                phy=row.phy,
+                index=row.index,
+                antennas=row.antennas,
+                ranges_khz=[list(pair) for pair in row.ranges_khz],
+            )
+            for row in inventory.physical_radios
+        ]
+    if inventory.antennas:
+        report["antennas"] = [row._asdict() for row in inventory.antennas]
+    if (
+        report["bands"]
+        or inventory.antennas
+        or inventory.physical_radios
+        or inventory.interface_roles
+        or inventory.tx_queues
+    ):
+        report["state"] = "reported"
+    return report
+
+
+def _read_driver_details(*, deadline: float) -> InventoryDetails:
+    return inventory_details(nl80211.read_phy_inventory(deadline=deadline))
+
+
 def _stale(checked_at: float | None) -> HardwareSnapshot:
     return {
         "state": "stale",
@@ -480,7 +535,7 @@ class WifiHardware:
             return False
 
         started, inventory = await asyncio.to_thread(
-            _read_before_deadline, nl80211.read_phy_inventory, requested
+            _read_before_deadline, _read_driver_details, requested
         )
         self._next_due = started + PHY_REFRESH_S
         if interrupted(monotonic()):
@@ -491,68 +546,16 @@ class WifiHardware:
             _read_before_deadline, wifi_interface_flags.read_flags, requested
         )
         self._next_due = started + PHY_REFRESH_S
-        bands = (
-            _summarize(
-                inventory.channels,
-                inventory.edmg,
-                inventory.roles,
-                inventory.band_modes,
-                inventory.s1g,
-            )
-            if inventory is not None
-            else []
-        )
         checked = monotonic()
         if interrupted(checked):
             return
-        state: InventoryState = "unavailable"
-        if inventory is not None:
-            state = (
-                "reported"
-                if bands
-                or inventory.antennas
-                or inventory.physical_radios
-                or inventory.interface_roles
-                or inventory.tx_queues
-                else "not_reported"
-            )
         self._checked = checked
         self._epoch = epoch
         self._confirmed = candidates
-        self.report = {
-            "state": state,
-            "checked_at": time(),
-            "bands": bands,
-            "interfaces": interfaces
+        self.report = HardwareSnapshot(
+            **(inventory or InventoryDetails(state="unavailable", bands=[])),
+            checked_at=time(),
+            interfaces=interfaces
             if interfaces is not None
             else {"state": "unavailable", "counts": None},
-        }
-        if inventory is not None and inventory.interface_roles:
-            summaries = []
-            for row in inventory.interface_roles:
-                summary = RoleSummary(phy=row.phy, roles=list(row.roles))
-                if row.software:
-                    summary["software"] = list(row.software)
-                summaries.append(summary)
-            self.report["interface_roles"] = summaries
-        if inventory is not None and inventory.tx_queues:
-            self.report["tx_queues"] = [
-                {
-                    name: value
-                    for name, value in row._asdict().items()
-                    if value is not None
-                }
-                for row in inventory.tx_queues
-            ]
-        if inventory is not None and inventory.physical_radios:
-            self.report["physical_radios"] = [
-                RadioSummary(
-                    phy=row.phy,
-                    index=row.index,
-                    antennas=row.antennas,
-                    ranges_khz=[list(pair) for pair in row.ranges_khz],
-                )
-                for row in inventory.physical_radios
-            ]
-        if inventory is not None and inventory.antennas:
-            self.report["antennas"] = [row._asdict() for row in inventory.antennas]
+        )

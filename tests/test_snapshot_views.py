@@ -71,6 +71,24 @@ class SnapshotTests(unittest.TestCase):
                             self.assertLessEqual(cost[0] * 5, baseline[0])
                 self.assertEqual(measure(runtime), (full, baseline))
 
+    def test_inventory_workload_includes_all_adapter_details_and_no_rf_measurement(
+        self,
+    ):
+        self.assertIn("inventory", CASES)
+        runtime = fixture("inventory")
+        for view in (None, "summary", "power", "survey"):
+            result, _ = measure(runtime, view)
+            hardware = result["wifi_hardware"]
+            for key in ("antennas", "physical_radios", "interface_roles", "tx_queues"):
+                self.assertEqual([row["phy"] for row in hardware[key]], list(range(6)))
+            self.assertEqual(len(hardware["bands"]), 11)
+            self.assertEqual(sum(row["reported"] for row in hardware["bands"]), 151)
+            self.assertEqual(
+                [row["phy"] for row in hardware["bands"] if "s1g" in row], [5]
+            )
+            self.assertFalse(result["power_sources"])
+            self.assertIsNone(result["alarm"])
+
     def test_activity_counts_stay_paired_in_all_views(self):
         runtime = fixture("passive")
         for view in (None, "summary", "power", "survey"):
