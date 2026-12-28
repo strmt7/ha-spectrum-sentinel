@@ -1765,6 +1765,10 @@
       .reading output strong, .marker-value strong, #heat-reading strong { font-weight: 650; color: var(--wave); }
       .chart-reading { border-top: 1px solid var(--line); }
       .water { padding-top: 12px; }
+      #heat-gaps { justify-content: space-between; margin-top: 6px; }
+      #heat-gap-count { font-size: var(--note); }
+      #heat-gap-count::before { content: ""; display: inline-block; width: 1.5rem;
+        margin-inline-end: 8px; border-top: 2px dashed #ffe9b9; vertical-align: middle; }
       #heat-inspector { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding-top: 10px; font-size: var(--body); }
       #heat-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
         gap: 0 8px; border: 0; min-width: 0; flex: 1 1 16rem; font-size: inherit; font-weight: 620; }
@@ -3085,8 +3089,12 @@
           <figure class="water">
             <h3>Power over time</h3>
             <svg id="waterfall" class="plot" role="img" aria-label="Power over time, newest at the top. Choose a report time and move the frequency cursor to inspect a reading."></svg>
-            <figcaption><span class="chart-instructions">Newest readings are at the top. Select a color to see the strongest bin there. Dashed lines mark gaps.</span><span class="legend" id="heat-scale"></span></figcaption>
+            <figcaption><span class="chart-instructions">Newest at the top. Select a color to see which frequency had the most power.</span><span class="legend" id="heat-scale"></span></figcaption>
           </figure>
+          <div id="heat-gaps" class="history-time" hidden>
+            <span id="heat-gap-count"></span>
+            <button type="button" id="heat-gap-next" aria-describedby="heat-gap-count">Show gap</button>
+          </div>
           <div id="heat-inspector">
             <div id="heat-controls" class="history-time">
               <label for="heat-report">Report time</label>
@@ -6987,6 +6995,15 @@
   const belowTenth = delta => .1 - Math.abs(delta) > 250 * Number.EPSILON;
   const dbAmount = (fmt, delta) => belowTenth(delta) ? 'less than ' + fmt.num(.1) : fmt.num(Math.abs(delta));
 
+  function waterfallGapTimes(frame, newestFirst) {
+    // Only explicit sequence gaps with an unambiguous report time can be pinned.
+    if ((frame.capture_mode != null && frame.capture_mode !== 'continuous') ||
+        newestFirst[0]?.at !== frame.measured_at ||
+        !newestFirst.every((row, i) => Number.isFinite(row.at) && (!i || row.at < newestFirst[i - 1].at))) return [];
+    return newestFirst.filter(row => row.values_db.length === frame.values_db.length &&
+      boundedInt(row.missing_before, 1, Number.MAX_SAFE_INTEGER)).map(row => row.at);
+  }
+
   function waterfallChange(fmt, frame, row, bin) {
     const latest = frame.waterfall.at(-1);
     // Compare the same bin within this track, never a grouped column maximum.
@@ -8241,6 +8258,7 @@
     #liveMarker;
     #exampleMarker;
     #heatClock;
+    #heatGaps = [];
     #activity;
     #signals;
     #meshHistory;
@@ -8655,6 +8673,16 @@
       for (const id of ['trace', 'waterfall']) {
         this.$(id).addEventListener('click', event => this.#pickPower(event));
       }
+      this.$('heat-gap-next').addEventListener('click', () => {
+        const gaps = this.#heatGaps;
+        if (!gaps.length) return;
+        const report = this.$('heat-report');
+        const index = report.value ? gaps.indexOf(Number(report.value)) : -1;
+        report.value = String(gaps[(index + 1) % gaps.length]);
+        this.#cursor();
+        report.focus({ preventScroll: true });
+        this.$('heat-inspector').scrollIntoView?.({ block: 'nearest' });
+      });
       this.$('heat-report').addEventListener('change', () => {
         this.#cursor();
         this.$('heat-inspector').scrollIntoView?.({ block: 'nearest' });
@@ -9333,7 +9361,7 @@
       if (focused === this.$('marker-value') || focused === this.$('marker-toggle')) {
         return this.$(this.$('rf-body').hidden ? 'receiver' : 'bin');
       }
-      if (focused === this.$('heat-latest')) return this.$('heat-report');
+      if (focused === this.$('heat-latest') || focused === this.$('heat-gap-next')) return this.$('heat-report');
       if (focused === this.$('sweep-newest')) return this.$('sweep-source');
       if (focused === this.$('receiver-auto')) return this.$('receiver');
       if (this.$('rf-welcome').contains(focused)) {
@@ -13160,6 +13188,9 @@
       this.#text('heat-change', '');
       this.$('heat-change').hidden = true;
       this.$('heat-latest').disabled = true;
+      this.#heatGaps = [];
+      this.$('heat-gaps').hidden = true;
+      this.#text('heat-gap-count', '');
       this.#heatClock = undefined;
       this.#heatTime();
       this.$('bin').removeAttribute('aria-valuetext');
@@ -13217,6 +13248,7 @@
       const chart = this.$('waterfall');
       const g = powerGeometry(chart, 156);
       const rows = frame.waterfall.slice().reverse();
+      this.#heatGaps = waterfallGapTimes(frame, rows);
       const report = this.$('heat-report');
       const pinned = report.value;
       this.#heatClock = this.#fmt.historyClock(rows.at(-1)?.at, rows[0]?.at, this.#data.at).format;
@@ -13231,7 +13263,7 @@
       chart.replaceChildren(...waterfallPaths(rows, columns, g, lo, hi));
       plotTarget(chart, g);
       for (const [j, row] of rows.entries()) {
-        if (!row.missing_before) continue;
+        if (!this.#heatGaps.includes(row.at)) continue;
         const y = g.t + (j + 1) * dy;
         const attrs = { x1: g.l, x2: g.r, y1: y, y2: y };
         chart.append(svg('line', { ...attrs, class: 'capture-gap-back' }));
@@ -13330,8 +13362,17 @@
       const row = rows[index];
       this.$('heat-latest').disabled = !pinned;
       this.#heatTime(row?.at);
+      const gaps = this.#heatGaps;
+      const gap = gaps.indexOf(row?.at);
+      const selectedGap = !!pinned && gap >= 0;
+      this.$('heat-gaps').hidden = !gaps.length;
+      this.$('heat-gap-next').disabled = gaps.length === 1 && selectedGap;
+      this.#text('heat-gap-next', selectedGap && gaps.length > 1 ? 'Next gap' : 'Show gap');
+      this.#text('heat-gap-count', !gaps.length ? '' : gaps.length === 1 ? '1 gap in view'
+        : selectedGap ? `Gap ${gap + 1} of ${gaps.length}` : `${gaps.length} gaps in view`);
       const change = pinned ? waterfallChange(this.#fmt, frame, row, bin) : '';
-      this.#text('heat-change', change);
+      const between = change && gaps.filter(at => at > row.at).length;
+      this.#text('heat-change', between ? `${change} · ${between} ${between === 1 ? 'gap' : 'gaps'} since this report` : change);
       this.$('heat-change').hidden = !change;
       if (!row) {
         point.setAttribute('display', 'none');
@@ -13352,7 +13393,7 @@
         else if (this.#fmt.num(mean) === this.#fmt.num(highest)) parts.push('less than ' + this.#fmt.num(.1) + ' dB below the strongest bin');
         else parts.push(`column max ${this.#fmt.num(highest)} ${frame.unit}`);
       }
-      if (row.missing_before) parts.push(this.#fmt.gapText(row.missing_before) + ' before this report');
+      if (gap >= 0) parts.push(this.#fmt.gapText(row.missing_before) + ' before this report');
       chartReading(this.$('heat-reading'), frequency, parts);
     }
 

@@ -177,6 +177,12 @@ frequency bin. A column can contain several bins, so its color follows
 the column maximum. Choose **Follow latest** to resume tracking incoming
 reports. The upper trace always shows the latest report.
 
+A dashed line marks a break in continuous capture. **Show gap** takes
+you to the first report after the most recent break at your selected
+frequency. Use **Next gap** to work back through earlier breaks.
+**Show latest** returns to live readings. One gap can span several
+missing windows.
+
 **This is not an alarm system or a jammer detector.** A sustained rise is
 evidence that the received power changed on the measured frequencies. It does
 not identify a transmitter, establish intent, or prove an intrusion. An

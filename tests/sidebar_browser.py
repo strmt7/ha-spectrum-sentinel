@@ -11781,6 +11781,7 @@ return root.activeElement === root.getElementById('sweep-bin') &&
         reading.includes('54 s ago') && reading.includes('strongest in this column') &&
         get('cursor-value').textContent.startsWith('Latest') && !get('heat-change').hidden &&
         get('heat-change').textContent.includes('Within 0.1 dB of the latest mean') &&
+        get('heat-change').textContent.includes('1 gap since this report') &&
         get('heat-change').getBoundingClientRect().bottom <= innerHeight &&
         Number(point.getAttribute('cy')) > 125 &&
         point.getAttribute('cx') === get('waterfall').querySelector('.cursor').getAttribute('x1') &&
@@ -11853,6 +11854,46 @@ return root.activeElement === get('heat-report') && get('heat-report').value ===
     ):
         raise AssertionError("Returning to the latest report lost focus or frequency")
     print("PASS: keyboard return to latest waterfall reading at the selected frequency")
+    press_key(post, "\ue004", shift=True)  # Show gap, just before Report time.
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById(id);
+const button = get('heat-gap-next');
+return root.activeElement === get('heat-report') && get('heat-report').selectedIndex === 19 &&
+  button.disabled && button.getBoundingClientRect().height >= 44 &&
+  get('heat-gap-count').textContent === '1 gap in view' &&
+  get('heat-reading').textContent.includes('2 missing windows before this report') &&
+  !get('heat-change').textContent.includes('gap') && get('bin').value === '133' &&
+  get('heat-change').getBoundingClientRect().bottom <= innerHeight + 1 &&
+  document.documentElement.scrollWidth <= innerWidth + 1;
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Show gap lost the report, focus or selected frequency")
+    save_capture(
+        output / "waterfall-gap-phone.png", screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue004")  # Show latest.
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById(id);
+return root.activeElement === get('heat-report') && get('heat-report').value === '' &&
+  !get('heat-gap-next').disabled && get('bin').value === '133';
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Could not resume live readings after a gap")
+    print("PASS: keyboard inspection of a waterfall gap and return to live readings")
     check_spectrum_picks(post, 320)
     check_live_marker(post, 320, output, root, session)
     learning = post(

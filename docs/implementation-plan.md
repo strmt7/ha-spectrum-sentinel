@@ -3041,6 +3041,9 @@ action at 200% text size. The full-history DOM test checks all 6,144
 displayed cells after combining adjacent fills.
 The [waterfall inspector](evidence/ux-1/README.md#waterfall-inspector)
 exposes earlier bin readings, grouped maxima and missing windows by keyboard.
+**Show gap** pins the first report after a break at the chosen frequency.
+**Next gap** cycles through retained breaks, newest first. The comparison
+marks any intervening gaps. Only explicit sequence counts qualify.
 Tap a color to pin the report and select the frequency that produced it.
 While an older report is pinned, the inspector compares its mean with
 the latest mean in that bin. A missing or mismatched reading clears the

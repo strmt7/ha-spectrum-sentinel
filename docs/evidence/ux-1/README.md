@@ -625,6 +625,16 @@ grid, unit, workspace or access. No marker is stored in Home Assistant.
 
 ### Waterfall inspector
 
+On the phone layout, press Shift+Tab from **Report time** and activate
+**Show gap**. In `waterfall-gap-phone.png`, report 19 follows two missing
+windows. Check that the selected frequency stays put and focus returns
+to **Report time**. Use **Next gap** when several breaks are visible.
+Only gaps after the pinned reading count toward its comparison with the
+latest report. The session total can include older breaks that have
+already scrolled out of view. Compare [Grafana’s handling of missing
+values](https://grafana.com/docs/grafana/latest/visualizations/panels-visualizations/visualizations/time-series/)
+and the [W3C guidance on text equivalents for charts](https://www.w3.org/WAI/tutorials/images/complex/).
+
 Select a frequency, then choose a timestamp under Power over time.
 Row 1 is newest. The selection follows the measurement timestamp through
 incoming reports. If that timestamp disappears, the reading and dot

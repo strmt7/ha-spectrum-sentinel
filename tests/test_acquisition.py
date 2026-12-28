@@ -78,6 +78,19 @@ class AcquisitionTests(unittest.TestCase):
         self.assertIsNone(self.feed.alarm(at))
         self.assertEqual(len(self.feed.detail("wideband", at)["waterfall"]), 1)
 
+    def test_gap_leaves_waterfall_before_it_leaves_session_totals(self):
+        self.submit(1)
+        for seq in range(4, 52):
+            at = self.submit(seq)
+        view = self.feed.detail("wideband", at)
+        self.assertEqual(len(view["waterfall"]), 48)
+        self.assertEqual(view["waterfall"][0]["missing_before"], 2)
+        view = self.feed.detail("wideband", self.submit(52))
+        self.assertEqual(view["missing_windows"], 2)
+        self.assertFalse(any(row["missing_before"] for row in view["waterfall"]))
+        view = self.feed.detail("wideband", self.submit(1, at=T0 + 53, session="new"))
+        self.assertEqual(view["missing_windows"], 0)
+
     def test_sequence_gap_breaks_sustained_streak_and_marks_waterfall(self):
         for seq in range(1, 9):
             self.submit(seq)

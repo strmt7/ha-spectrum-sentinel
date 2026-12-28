@@ -10964,6 +10964,72 @@ test('waterfall selection follows report time through new frames and shows expir
   assert.match(get('heat-reading').textContent, /mean -42 dB relative/);
 });
 
+test('waterfall gap shortcuts pin real reports newest first and preserve the frequency', async t => {
+  const { poll } = controlTimers(t);
+  const [first, latest] = frame.waterfall;
+  const older = { ...first, at: first.at + .5, missing_before: 2 };
+  const newer = { ...first, at: first.at + 2, missing_before: 1 };
+  let power = { ...frame, capture_mode: 'continuous', missing_windows: 3, waterfall: [first, older, newer, latest] };
+  const { root, requests } = mount(t, () => ({ ...live, at: power.measured_at, power }), {}, false, 'spectrum');
+  await tick();
+  const get = id => root.getElementById(id);
+  const report = get('heat-report'), next = get('heat-gap-next'), count = get('heat-gap-count');
+  get('bin').value = '2';
+  assert.equal(count.textContent, '2 gaps in view');
+  assert.equal(next.textContent, 'Show gap');
+  next.click();
+  assert.equal(root.activeElement, report);
+  assert.equal(report.value, String(newer.at));
+  assert.equal(count.textContent, 'Gap 1 of 2');
+  assert.equal(next.textContent, 'Next gap');
+  assert.match(get('heat-reading').textContent, /mean -77 dBFS.*1 missing window before this report/);
+  assert.doesNotMatch(get('heat-change').textContent, /gap/);
+  next.click();
+  assert.equal(report.value, String(older.at));
+  assert.equal(count.textContent, 'Gap 2 of 2');
+  assert.match(get('heat-change').textContent, /19 dB higher.*1 gap since this report/);
+  next.click();
+  assert.equal(report.value, String(newer.at));
+  report.value = String(first.at);
+  report.dispatchEvent(new dom.window.Event('change'));
+  assert.match(get('heat-change').textContent, /2 gaps since this report/);
+  assert.equal(get('bin').value, '2');
+  assert.equal(requests.length, 1);
+  next.focus();
+  power = { ...power, waterfall: [latest] };
+  poll();
+  await tick();
+  assert.equal(root.activeElement, report);
+  assert.ok(get('heat-gaps').hidden);
+  assert.match(get('heat-reading').textContent, /left the history/);
+  assert.match(get('capture-summary').textContent, /3 missing windows/);
+  assert.ok(get('heat-change').hidden);
+});
+
+test('waterfall never infers gaps from elapsed time, burst captures or ambiguous timestamps', async t => {
+  const { poll } = controlTimers(t);
+  const [first, latest] = frame.waterfall;
+  const gap = { ...latest, missing_before: 3 };
+  let power = frame;
+  const { root } = mount(t, () => ({ ...live, at: power.measured_at, power }), {}, false, 'spectrum');
+  await tick();
+  for (const patch of [
+    { waterfall: [first, latest] },
+    { waterfall: [first, gap], capture_mode: 'burst' },
+    { waterfall: [latest, gap] },
+    { waterfall: [first, { ...gap, missing_before: -1 }] },
+    { waterfall: [first, { ...gap, missing_before: 1.5 }] },
+    { waterfall: [first, gap], measured_at: latest.at + 1 },
+  ]) {
+    power = { ...frame, ...patch };
+    poll();
+    await tick();
+    assert.ok(root.getElementById('heat-gaps').hidden);
+    assert.equal(root.querySelector('#waterfall .capture-gap'), null);
+    assert.doesNotMatch(root.getElementById('heat-reading').textContent, /missing/);
+  }
+});
+
 test('waterfall runs paint every grouped maximum at the full 48 by 512 history limit', async t => {
   // Include single-color rows, alternating cells and runs ending at either edge.
   const waterfall = Array.from({ length: 48 }, (_, j) => ({
