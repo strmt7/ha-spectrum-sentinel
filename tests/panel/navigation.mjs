@@ -163,7 +163,7 @@ test('returning to the same selection cannot render the original pending power r
 });
 
 test('switching to a detail while exporting retains the pending evidence', async t => {
-  const { root, calls } = stalledPanel(t);
+  const { root, calls } = stalledPanel(t, 'events');
   dom.window.URL.createObjectURL = () => 'blob:switch';
   dom.window.URL.revokeObjectURL = () => {};
   const data = { ...live, recent_rises: [exportRise] };

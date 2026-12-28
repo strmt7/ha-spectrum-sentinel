@@ -3733,6 +3733,7 @@
       <div id="page-events" role="tabpanel" aria-labelledby="tab-events" tabindex="0" hidden>
       <section class="sheet coverage" aria-labelledby="rises-title">
         <h2 id="rises-title">Power events</h2>
+        <p id="events-wait" class="muted" role="status" hidden>Waiting for the latest events from Home Assistant.</p>
         <p id="rises-guide" class="muted subtle" hidden>Save events before changing settings. Reloading the integration clears this list.</p>
         <div id="event-filter" hidden>
           <label class="control">Receiver
@@ -8824,17 +8825,72 @@
     }
   }
 
+  const eventKey = row => row.evidence_id ?? JSON.stringify([row.source, row.measured_at, row.frequency_hz, row.rise_db]);
+
+  function eventRow(fmt, row, showExport, headers, expanded) {
+    const tr = element('tr', '');
+    tr.dataset.eventKey = eventKey(row);
+    const coverage = { fault: 'Receiver missing', reporting: 'All expected receivers reported', waiting: 'Waiting for receivers', disabled: 'Watch paused', not_configured: 'Watch not configured' };
+    tr.append(...[fmt.stamp(row.measured_at), row.source, `+${fmt.num(row.rise_db)} dB`, fmt.mhz(row.frequency_hz), coverage[row.receiver_coverage] ?? 'Unknown'].map(cell => element('td', cell)));
+    const reports = row.radio_context ?? [];
+    const cell = element('td', reports.length ? '' : 'No matching reports saved');
+    if (reports.length) {
+      const details = element('details', '');
+      details.open = expanded;
+      const summary = element('summary', `${fmt.num(reports.length)} ${reports.length === 1 ? 'report' : 'reports'}`);
+      const list = element('ul', '');
+      for (const report of reports) {
+        const item = element('li', '');
+        const duration = reportWindow(fmt, report.window_s);
+        item.append(element('strong', `${report.id} · ${report.medium}`),
+          element('div', fmt.stamp(report.measured_at) + ' · ' + (duration ? duration + ' window' : 'Unknown duration')),
+          element('div', reportBand(fmt, report)), element('div', metricText(fmt, report.metrics, report.window_s)));
+        list.append(item);
+      }
+      const note = element('p', 'Related reports overlap in time and frequency. They can’t tell you what caused the increase.');
+      note.className = 'muted';
+      details.append(summary, list, note);
+      cell.append(details);
+    }
+    tr.append(cell);
+    if (showExport) {
+      const action = element('td', '');
+      if (hasEvidence(row)) {
+        const button = element('button', 'Review event');
+        button.className = 'prepare-evidence';
+        button.type = 'button';
+        button.dataset.evidenceId = row.evidence_id;
+        button.dataset.eventLabel = row.source + ', ' + fmt.stamp(row.measured_at);
+        // The one live region announces the same feedback without repeating it on refresh.
+        const note = element('p', '');
+        note.className = 'review-issue';
+        note.setAttribute('aria-hidden', 'true');
+        action.append(button, note);
+      }
+      tr.append(action);
+    }
+    labelTableRow(tr, headers);
+    return tr;
+  }
+
   // Keep the entire filtered history in the table so a change of page
   // preserves open reports and never starts or cancels an export.
   class EventPages {
     #start = 0;
     static size = 4;
     #receiver = '';
+    #records = new WeakMap();
 
-    constructor(root, fmt, current) {
+    constructor(root, fmt, current, review) {
       this.fmt = fmt;
       this.table = root.getElementById('rises-table');
       this.body = root.getElementById('rises-rows');
+      this.body.addEventListener('click', event => {
+        const button = event.target.closest('.prepare-evidence');
+        if (!button || button.closest('[hidden]')) return;
+        const record = this.#records.get(button.closest('tr'));
+        if (record) review(record.row, button);
+      });
       this.bars = root.querySelectorAll('.event-pages');
       for (const bar of this.bars) {
         bar.append(root.getElementById('overview-page-controls').content.cloneNode(true));
@@ -8857,13 +8913,46 @@
       }
     }
 
+    render(rows, showExport, headers, active) {
+      // Old snapshots can have indistinguishable events. Only carry state
+      // across an unambiguous match in both histories.
+      const previous = new Map();
+      for (const tr of this.body.children) {
+        const key = tr.dataset.eventKey;
+        previous.set(key, previous.has(key) ? null : tr);
+      }
+      const keys = rows.map(eventKey);
+      const unique = new Set();
+      for (const key of keys) {
+        if (unique.has(key)) previous.delete(key);
+        unique.add(key);
+      }
+      let restoreFocus;
+      const events = rows.map((row, i) => {
+        const signature = JSON.stringify([showExport, row]);
+        const format = this.fmt.short;
+        const old = previous.get(keys[i]);
+        const saved = this.#records.get(old);
+        // Related reports can change without altering the recorded event.
+        const same = saved && sameRise(saved.row, row) && sameRise(row, saved.row);
+        const tr = same && saved.signature === signature && saved.format === format
+          ? old : eventRow(this.fmt, row, showExport, headers, !!(same && old.querySelector('details[open]')));
+        if (same && old.contains(active)) {
+          restoreFocus = tr.querySelector(active.closest('details') ? 'summary' : '.prepare-evidence');
+        }
+        this.#records.set(tr, { row, signature, format });
+        return tr;
+      });
+      return { events, restoreFocus };
+    }
+
     replace(rows, receiver, focus) {
       // Follow the newest events on the first page. Keep a focused row
       // visible even if new arrivals move it past a page boundary.
       const anchor = receiver === this.#receiver && this.#start ? this.body.children[this.#start]?.dataset.eventKey : null;
       const focused = focus?.closest('tr');
       const index = rows.findIndex(row => focused ? row === focused : row.dataset.eventKey === anchor);
-      this.body.replaceChildren(...rows);
+      orderRows(this.body, rows);
       this.#receiver = receiver;
       this.#show(index < 0 ? 0 : index);
     }
@@ -8879,7 +8968,7 @@
       const start = Math.floor(index / EventPages.size) * EventPages.size;
       this.#start = start;
       const end = Math.min(start + EventPages.size, count);
-      for (let i = 0; i < count; i++) rows[i].hidden = i < start || i >= end;
+      for (let i = 0; i < count; i++) rows[i].toggleAttribute('hidden', i < start || i >= end);
       const num = this.fmt.num;
       const range = end === start + 1 ? 'Event ' + num(end) : 'Events ' + num(start + 1) + '–' + num(end);
       for (const bar of this.bars) {
@@ -9425,7 +9514,10 @@
         this.#holdReadings();
         return false;
       };
-      this.#eventPages = new EventPages(this.shadowRoot, this.#fmt, currentEvents);
+      this.#eventPages = new EventPages(this.shadowRoot, this.#fmt, currentEvents, (row, button) => {
+        if (this.#exportState?.url && this.#exportState.id === row.evidence_id) this.#showDownload();
+        else if (currentEvents()) this.#prepareExport(row, button);
+      });
       const filterEvents = () => {
         if (eventReceiver.closest('[hidden]') || !currentEvents()) return;
         this.#rises(this.#data, true, this.#data.power_sources);
@@ -9450,7 +9542,9 @@
         (origin ?? this.$('rises-table')).focus();
       };
       this.$('review-refresh').addEventListener('click', event => {
-        if (this.#exportState?.url) this.#prepareExport(this.#exportState.row, event.currentTarget);
+        if (this.#exportState?.url && !event.currentTarget.closest('[hidden]') && currentEvents()) {
+          this.#prepareExport(this.#exportState.row, event.currentTarget);
+        }
       });
       this.$('review-back').addEventListener('click', closeReview);
       this.$('review-close').addEventListener('click', closeReview);
@@ -9740,6 +9834,10 @@
       this.#lastSnapshot = undefined;
       this.#views.updateHints();
       this.#wifiFilter = '';
+      if (!this.$('rises-table').hidden || this.#exportState?.url) {
+        this.$('events-wait').hidden = false;
+        this.#reviewActions();
+      }
       const readings = this.$('readings');
       if (readings.contains(this.shadowRoot.activeElement)) {
         this.#views.selected.focus({ preventScroll: true });
@@ -12871,9 +12969,10 @@
 
     #reviewActions() {
       const state = this.#exportState;
+      const waiting = !this.$('events-wait').hidden;
       const refresh = this.$('review-refresh');
       refresh.hidden = !state?.url;
-      if (state?.pending && state.url) refresh.setAttribute('aria-disabled', 'true');
+      if ((waiting || state?.pending) && state?.url) refresh.setAttribute('aria-disabled', 'true');
       else refresh.removeAttribute('aria-disabled');
       for (const button of this.$('rises-rows').querySelectorAll('.prepare-evidence')) {
         const selected = state?.id === button.dataset.evidenceId;
@@ -12881,18 +12980,19 @@
         const issue = selected && !ready && state.issue;
         const label = ready ? (this.$('context-review').hidden ? 'Back to file' : 'Back to review')
           : selected && state.pending ? 'Opening review' : 'Review event';
-        button.textContent = label;
-        button.setAttribute('aria-label', label + ' for ' + button.dataset.eventLabel);
+        const description = label + ' for ' + button.dataset.eventLabel;
+        if (button.textContent !== label) button.textContent = label;
+        if (button.getAttribute('aria-label') !== description) button.setAttribute('aria-label', description);
         if (ready) button.setAttribute('aria-current', 'true');
         else button.removeAttribute('aria-current');
         if (issue) button.setAttribute('aria-describedby', 'evidence-status');
         else button.removeAttribute('aria-describedby');
         // Keep focus on the initiating button while the single request is in flight.
-        if (state?.pending && !ready) button.setAttribute('aria-disabled', 'true');
+        if ((waiting || state?.pending) && !ready) button.setAttribute('aria-disabled', 'true');
         else button.removeAttribute('aria-disabled');
         const note = button.parentElement.querySelector('.review-issue');
-        note.hidden = !issue;
-        note.textContent = issue || '';
+        note.toggleAttribute('hidden', !issue);
+        if (note.textContent !== (issue || '')) note.textContent = issue || '';
       }
     }
 
@@ -13042,6 +13142,10 @@
     }
 
     #rises(data, online, sources) {
+      if (!this.$('events-wait').hidden) {
+        this.$('events-wait').hidden = true;
+        this.#reviewActions();
+      }
       const available = online && Array.isArray(data.recent_rises);
       const all = available ? data.recent_rises : [];
       const picker = this.$('event-receiver');
@@ -13059,7 +13163,6 @@
       const empty = this.$('rises-empty');
       const body = this.$('rises-rows');
       const headers = table.querySelectorAll('th');
-      const open = new Set([...body.querySelectorAll('details[open]')].map(node => node.dataset.riseKey));
       const active = this.shadowRoot.activeElement;
       const fromTable = table.contains(active);
       const filter = this.$('event-filter');
@@ -13068,8 +13171,8 @@
       const shortcut = this.$('events-next');
       const settings = this.$('events-settings');
       const fromEmpty = active === empty || active === shortcut || active === settings;
-      const focused = fromTable ? active.closest('details')?.dataset.riseKey : null;
-      const focusedEvidence = fromTable ? active.dataset.evidenceId : null;
+      const fromRow = body.contains(active);
+      const wasVisible = fromRow && reportInView(active, table);
       const clearExport = this.#exportState && (!showExport || !rows.some(row =>
         row.evidence_id === this.#exportState.id && sameRise(this.#exportState.row, row)));
       const lostReview = clearExport && this.#inReview(active);
@@ -13086,67 +13189,18 @@
       shortcut.hidden = !!all.length || !available;
       shortcut.value = action;
       shortcut.textContent = action === 'sources' ? 'View sources' : 'Open spectrum';
-      let restoreFocus;
-      const events = rows.map(row => {
-        const tr = element('tr', '');
-        const eventId = row.evidence_id ?? JSON.stringify([row.source, row.measured_at, row.frequency_hz, row.rise_db]);
-        tr.dataset.eventKey = eventId;
-        const coverage = { fault: 'Receiver missing', reporting: 'All expected receivers reported', waiting: 'Waiting for receivers', disabled: 'Watch paused', not_configured: 'Watch not configured' };
-        tr.append(...[this.#fmt.stamp(row.measured_at), row.source, `+${this.#fmt.num(row.rise_db)} dB`, this.#fmt.mhz(row.frequency_hz), coverage[row.receiver_coverage] ?? 'Unknown'].map(cell => element('td', cell)));
-        const reports = row.radio_context ?? [];
-        const cell = element('td', reports.length ? '' : 'No matching reports saved');
-        if (reports.length) {
-          const details = element('details', '');
-          details.dataset.riseKey = eventId;
-          details.open = open.has(eventId);
-          const summary = element('summary', `${this.#fmt.num(reports.length)} ${reports.length === 1 ? 'report' : 'reports'}`);
-          const list = element('ul', '');
-          for (const report of reports) {
-            const item = element('li', '');
-            const duration = reportWindow(this.#fmt, report.window_s);
-            item.append(element('strong', `${report.id} · ${report.medium}`),
-              element('div', this.#fmt.stamp(report.measured_at) + ' · ' + (duration ? duration + ' window' : 'Unknown duration')),
-              element('div', reportBand(this.#fmt, report)), element('div', metricText(this.#fmt, report.metrics, report.window_s)));
-            list.append(item);
-          }
-          const note = element('p', 'Related reports overlap in time and frequency. They can’t tell you what caused the increase.');
-          note.className = 'muted';
-          details.append(summary, list, note);
-          cell.append(details);
-          if (eventId === focused) restoreFocus = summary;
-        }
-        tr.append(cell);
-        if (showExport) {
-          const action = element('td', '');
-          if (hasEvidence(row)) {
-            const button = element('button', 'Review event');
-            button.className = 'prepare-evidence';
-            button.type = 'button';
-            button.dataset.evidenceId = row.evidence_id;
-            button.dataset.eventLabel = row.source + ', ' + this.#fmt.stamp(row.measured_at);
-            button.addEventListener('click', () => {
-              if (this.#exportState?.url && this.#exportState.id === row.evidence_id) this.#showDownload();
-              else this.#prepareExport(row, button);
-            });
-            // The one live region announces the same feedback without repeating it on refresh.
-            const note = element('p', '');
-            note.className = 'review-issue';
-            note.setAttribute('aria-hidden', 'true');
-            action.append(button, note);
-            if (row.evidence_id === focusedEvidence) restoreFocus = button;
-          }
-          tr.append(action);
-        }
-        labelTableRow(tr, headers);
-        return tr;
-      });
+      const { events, restoreFocus } = this.#eventPages.render(rows, showExport, headers, active);
       this.#eventPages.replace(events, selected, restoreFocus);
       if (showExport) this.#reviewActions();
       if (fromFilter && filter.hidden) (rows.length ? table : empty).focus({ preventScroll: true });
       else if (!rows.length && selected && (fromTable || lostReview)) picker.focus();
       else if (!rows.length && active === settings && settings.hidden) (shortcut.hidden ? empty : shortcut).focus({ preventScroll: true });
       else if (!rows.length && (fromTable || lostReview || (active === shortcut && shortcut.hidden))) empty.focus({ preventScroll: true });
-      else if (rows.length && (focused || focusedEvidence || fromEmpty || lostReview)) (restoreFocus ?? table).focus({ preventScroll: true });
+      else if (rows.length && (fromRow || fromEmpty || lostReview)) {
+        const target = restoreFocus ?? table;
+        if (target !== this.shadowRoot.activeElement) target.focus({ preventScroll: true });
+        if (wasVisible && !reportInView(target, table)) target.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+      }
     }
 
     #visibleScanners() {

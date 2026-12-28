@@ -881,6 +881,12 @@
         ] },
       };
       const scoped = { ...data, view };
+      if (mode === 'review' && scenario.arrival) {
+        scoped.recent_rises = [
+          { ...rise, evidence_id: 'b'.repeat(32), measured_at: now - 1, received_at: now },
+          ...data.recent_rises.slice(0, 23),
+        ];
+      }
       if (mode === 'measurements' && scenario.loss) {
         if (scenario.loss === 'scanner') {
           scoped.receiver_paths = { version: 1, rows: [] };

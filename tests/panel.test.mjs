@@ -13,6 +13,7 @@ import './panel/report-refresh.mjs';
 import './panel/sensor-preview.mjs';
 import './panel/spectrum.mjs';
 import './panel/events.mjs';
+import './panel/event-refresh.mjs';
 import './panel/review-lifetime.mjs';
 
 test('empty data never implies protection or draws a fake spectrum', async t => {
@@ -15922,12 +15923,13 @@ test('a queued selection survives timeout and never filters receiver paths', asy
 });
 
 test('a queued selection resumes once when a stalled export frees a slot, without polling', async t => {
-  const { calls, requests, root, refresh, expire, deadlines } = stalledPanel(t, 'spectrum');
+  const { calls, requests, root, expire, deadlines } = stalledPanel(t, 'events');
   calls[0].resolve({ ...live, recent_rises: [exportRise] });
   await tick();
   root.querySelector('#rises-rows button').click();
   expire();
-  refresh.click();
+  root.querySelector('#tab-spectrum').click();
+  assert.equal(requests[2].view, 'power');
   const select = root.querySelector('#receiver');
   for (const source of ['sdr', 'garage']) {
     select.value = source;

@@ -149,7 +149,7 @@ test('sleeping performance clock cannot revive an overdue snapshot or export', a
   let wall = 100000;
   t.mock.method(Date, 'now', () => wall);
   t.mock.method(performance, 'now', () => 1);
-  const { root, calls, refresh, deadlines } = stalledPanel(t);
+  const { root, calls, refresh, deadlines } = stalledPanel(t, 'events');
   calls[0].resolve({ ...live, recent_rises: [exportRise] });
   await tick();
   let created = 0;
@@ -287,7 +287,7 @@ test('hide detaches a blocked waiter without freeing either transport slot', asy
 });
 
 test('a pending export survives hiding but loses access on a hidden role change', async t => {
-  const { root, calls, setHidden, setViewer, deadlines } = stalledPanel(t);
+  const { root, calls, setHidden, setViewer, deadlines } = stalledPanel(t, 'events');
   const revoked = [];
   dom.window.URL.createObjectURL = () => 'blob:hidden-export';
   dom.window.URL.revokeObjectURL = url => revoked.push(url);

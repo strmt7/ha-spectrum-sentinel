@@ -5008,6 +5008,47 @@ return root.querySelector('#event-pages output').textContent === 'Events 17–20
     ):
         raise AssertionError("Could not return to newer events")
     print(f"PASS: keyboard access to all 24 events at {width}px")
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+              const done = arguments[0], scenario = {fullHistory:true};
+              const root = loadFixture('review', true, scenario).shadowRoot;
+              const get = id => root.getElementById(id);
+              const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+              (async () => {
+                await document.fonts.ready;
+                await frame();
+                get('tab-events').click();
+                await frame();
+                const rows = [...get('rises-rows').children], button = rows[3].querySelector('button');
+                button.focus();
+                button.scrollIntoView({block:'center', behavior:'instant'});
+                await frame();
+                let blurred = false;
+                button.addEventListener('blur', () => { blurred = true; }, {once:true});
+                scenario.arrival = true;
+                get('refresh').click();
+                await frame();
+                await frame();
+                const box = button.getBoundingClientRect();
+                const table = get('rises-table'), bounds = table.getBoundingClientRect();
+                const top = Math.max(document.querySelector('.fixture').getBoundingClientRect().bottom,
+                  bounds.top + table.querySelector('thead').offsetHeight);
+                if (blurred || root.activeElement !== button || button.closest('[hidden]') ||
+                    rows.filter(row => row.isConnected).length !== 23 ||
+                    get('event-pages').querySelector('output').innerText !== 'Events 5–8 of 24' ||
+                    box.top < top || box.bottom > Math.min(innerHeight, bounds.bottom))
+                  return {blurred, active:root.activeElement?.outerHTML.slice(0,160), box, top, bounds};
+                return 'ok';
+              })().then(done).catch(error => done(String(error)));
+            """,
+            "args": [],
+        },
+    )
+    if result != "ok":
+        raise AssertionError(f"Focused event moved out of view at {width}px. {result}")
+    print(f"PASS: a new event kept the focused review button on page two at {width}px")
 
 
 def check_event_filter(root, session, post, output):

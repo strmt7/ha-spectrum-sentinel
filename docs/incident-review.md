@@ -13,6 +13,10 @@ to move through four events at a time. Switching pages keeps your review
 open. Closing the review takes you back to its event, even if a new
 arrival moved it onto another page.
 
+If Home Assistant is slow to update the list, you can still save a
+file you’ve already prepared. Wait for the list to update before
+opening another review or refreshing the file.
+
 Choose **Review event** for one rise. The review describes the prepared
 file even if the table refreshes. **Back to review** returns to the file
 without requesting it again. **Refresh review** asks Home Assistant to

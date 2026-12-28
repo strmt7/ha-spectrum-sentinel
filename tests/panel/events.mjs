@@ -251,7 +251,7 @@ test('ignores an overdue evidence reply even when the timeout callback is delaye
   let finish;
   const { root } = mount(t, request => request.type.endsWith('/snapshot')
     ? { ...empty, recent_rises: [exportRise] }
-    : new Promise(resolve => { finish = resolve; }));
+    : new Promise(resolve => { finish = resolve; }), {}, false, 'events');
   await tick();
   let created = 0;
   dom.window.URL.createObjectURL = () => { created += 1; return 'blob:unexpected'; };
@@ -959,7 +959,7 @@ test('prepared review separates late telemetry, refuses unknown labels and clear
       { reason: 'private-label' },
     ] } };
   const { root, setViewer, requests } = mount(t, request => request.type.endsWith('/snapshot')
-    ? { ...empty, recent_rises: [exportRise] } : file);
+    ? { ...empty, recent_rises: [exportRise] } : file, {}, false, 'events');
   dom.window.URL.createObjectURL = () => 'blob:review';
   dom.window.URL.revokeObjectURL = () => {};
   await tick();
@@ -1093,7 +1093,7 @@ test('clears a timed-out row status on eviction and ignores its late reply durin
   const finishes = [];
   const { dom, root } = mount(t, request => request.type.endsWith('/snapshot')
     ? { ...empty, recent_rises: rows }
-    : new Promise(resolve => finishes.push(resolve)));
+    : new Promise(resolve => finishes.push(resolve)), {}, false, 'events');
   await tick();
 
   let created = 0;
@@ -1119,7 +1119,7 @@ test('clears a timed-out row status on eviction and ignores its late reply durin
 });
 
 test('expired evidence requests share the panel transport limit with refresh', async t => {
-  const { root, calls, refresh, expire, deadlines } = stalledPanel(t);
+  const { root, calls, refresh, expire, deadlines } = stalledPanel(t, 'events');
   calls[0].resolve({ ...empty, recent_rises: [exportRise] });
   await tick();
   const prepare = root.querySelector('#rises-rows button');

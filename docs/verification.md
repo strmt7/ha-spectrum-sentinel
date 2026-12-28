@@ -215,6 +215,24 @@ Press Escape at 320px with enlarged text and at 1360px. The focus
 indicator should be visible on Overview. The DOM tests separately
 simulate scrolling away before an interruption and recovery.
 
+## Event history refresh
+
+Run `node --test tests/panel/event-refresh.mjs` after installing the test
+dependencies. With a full list at bc304f2, inserting one event and
+dropping the oldest disconnected all 24 rows. The new test counts
+23 retained rows. The fourth event moves to page two with no writes to
+its focused Review event button. This measures DOM changes only. Chrome
+checks for blur and clipping as the same event crosses the page boundary.
+
+An evidence ID alone cannot establish that an event is unchanged.
+Check the recorded fields before restoring focus. Rebuild a row when
+its related reports or display format change. A repeated legacy key
+cannot identify which of two events was expanded. Neither row should
+inherit the disclosure. Also test the [prepared file](incident-review.md)
+across a delayed poll and the same ID under a different administrator.
+Keep the [review lifetime checks](../tests/panel/review-lifetime.mjs)
+for timeouts, denials, corrections and interrupted connections.
+
 ## Core compatibility
 
 The [stable Core release](https://github.com/home-assistant/core/releases/tag/2026.12.3)

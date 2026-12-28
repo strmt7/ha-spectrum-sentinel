@@ -210,9 +210,20 @@ the route to Overview and ignores repeated Escape events. Verify the
 [keyboard checks](verification.md#returning-from-radio-measurements)
 in Chrome on desktop and phone.
 
-Next, review whether replacing live readings with historical ones leaves
-any active shortcuts in Events. Check stored context, stale receiver
-reports and the return to live data after a change of account.
+**Events review after [bc304f2](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52360043634).**
+Chrome returned to Overview after scanner, Wi-Fi signal and link section
+loss at both widths. An arrival replaced every row in a full event
+history. The [event tests](../tests/panel/event-refresh.mjs) now keep
+23 of 24 rows connected and detect changes to the focused button.
+Duplicate legacy events and corrections that change the recorded rise
+no longer inherit expanded details or keyboard focus. Hidden buttons and
+overdue snapshots cannot start a review. A prepared file remains available
+while the list updates. Verify the [page transition](verification.md#event-history-refresh)
+with the browser on both screen sizes.
+
+Next, review the controls that replace an empty event list when external
+reports are turned on or off. Check whether a pressed key can trigger
+a different destination after a refresh, including during setup.
 Keep the observed UX-1 study separate from browser fixtures.
 
 **Decision after review.** Keep REL-2 on hold until the review and
