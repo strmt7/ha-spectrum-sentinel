@@ -294,8 +294,20 @@ during the comparison review. The workflow retains the 2026.12.2 floor
 and pins the new stable image. The registry index, platform manifests
 and image labels matched. Repeat installation, cold restart, rollback and Core
 checks for the [two targets](verification.md#core-compatibility).
-Next, check on-demand traffic groups for stale selection, missing
-or replaced radios and unnecessary work when their table is closed.
+
+**Traffic review after [13c03b0](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52376313753).**
+The two Core versions passed on AMD64 and ARM64, including installation,
+upgrade, cold restart and rollback. All 321 files matched the GitHub
+archive. A delayed picker change could switch from a relay to a local
+radio with the same number. Replacing one counter detached all 17 rows.
+The [traffic tests](verification.md#traffic-by-id) now cover hidden and
+expired choices, link loss and account changes. In the 40-link fixture,
+a single changed count updates one cell. An update to another radio
+leaves this table untouched. The previous split capture at 960px
+started with counts whose traffic ID had scrolled out of view. Check
+the pinned ID, the new two-column layout and keyboard return in Chrome.
+Next, review whether receiver and channel filters have the same issue
+with delayed events and hidden controls.
 Keep the observed UX-1 study separate from browser fixtures.
 
 **Decision after review.** Keep REL-2 on hold until the review and

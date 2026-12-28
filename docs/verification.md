@@ -329,6 +329,32 @@ by 8,001 ms while handling a new selection for Link B. Check the focus,
 held time and comparison tables before refreshing. After recovery,
 only radios from the latest group should appear.
 
+## Traffic by ID
+
+Run `node --test tests/panel/traffic.mjs`. The [fixtures](../tests/panel/traffic.mjs)
+use the same radio number on the host and a relay named `local`.
+Check a late choice after switching views, disabling an option and
+replacing a radio. Check that expiry clears the rows and check time.
+Repeat with another administrator. A missing count must remain
+distinguishable from zero, including after a change of number format.
+
+The largest fixture has four local links plus nine relays with four
+links each. Each reports all 17 groups. Observe the disclosure subtree
+during refresh. No rows or choices should be built while closed.
+With a link selected, changing a count on another link should leave
+the subtree untouched. Changing a single reported value on the selected
+link should update the corresponding cell. These are DOM checks, not
+measurements of adapter speed or browser paint time.
+
+In [hosted Chrome](../tests/sidebar_browser.py), open the native
+[disclosure](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/)
+by keyboard. At 320px with enlarged text, select the relay and replace
+its connection. Check focus returns to the link report. At 960px, scroll
+partway through ID 6 before using End to reach Non-QoS. Keep the ID above
+its counts. Check Escape from the table at all five sizes. A
+[toggle event can be delayed](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/details#events),
+so check the current open state when handling a choice.
+
 ## Core compatibility
 
 The [stable Core release](https://github.com/home-assistant/core/releases/tag/2026.12.4)

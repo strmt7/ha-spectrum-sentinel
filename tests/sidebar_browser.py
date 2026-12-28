@@ -7322,6 +7322,26 @@ def check_traffic_ids(root, session, post, output):
             raise AssertionError(f"Traffic by ID at {width}px: {result}")
         press_key(post, "\ue004")  # Tab into the counts region.
         if name == "split":
+            if not post(
+                "/execute/sync",
+                {
+                    "script": """
+              const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+              const table = root.getElementById('tid-table');
+              const row = root.getElementById('tid-rows').rows[6];
+              const heading = row.cells[0];
+              const top = table.getBoundingClientRect().top + table.clientTop;
+              table.scrollTop += row.getBoundingClientRect().top - top + heading.offsetHeight + 4;
+              const box = heading.getBoundingClientRect();
+              const pinned = Math.abs(box.top - top) <= 1 && row.getBoundingClientRect().top < top &&
+                box.bottom < row.getBoundingClientRect().bottom && heading.textContent === 'ID 6';
+              table.scrollTop = 0;
+              return pinned;
+            """,
+                    "args": [],
+                },
+            ):
+                raise AssertionError("Traffic ID scrolled away from its counts")
             press_key(post, "\ue010")  # End must reach the non-QoS group.
         if not post(
             "/execute/async",
@@ -7346,9 +7366,105 @@ def check_traffic_ids(root, session, post, output):
         save_capture(
             output / f"wifi-tids-{name}.png", screenshot(root, session, width, 1080)
         )
+        press_key(post, "\ue00c")
+        if not post(
+            "/execute/sync",
+            {
+                "script": """
+              const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+              const details = root.getElementById('wifi-tids');
+              const summary = details.querySelector('summary');
+              return !details.open && root.activeElement === summary && summary.matches(':focus-visible') &&
+                !root.getElementById('tid-rows').childElementCount && !root.getElementById('tid-stamp').textContent;
+            """,
+                "args": [],
+            },
+        ):
+            raise AssertionError(f"Escape lost the traffic disclosure at {width}px")
+        if name == "phone":
+            check_traffic_picker(root, session, post, output)
     print(
-        "PASS: Traffic by ID kept zeroes, missing counts and non-QoS on phone and desktop"
+        "PASS: Traffic by ID kept zeroes, missing counts, sticky IDs and keyboard return"
     )
+
+
+def check_traffic_picker(root, session, post, output):
+    """Same radio number on the host and a relay, then a replacement."""
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[0], scenario = {tids:true, dual:true, revision:3};
+const root = loadFixture('link-traffic', true, scenario).shadowRoot;
+const get = id => root.getElementById(id);
+window.trafficPicker = {root, get, scenario};
+requestAnimationFrame(() => {
+  get('tab-sources').click();
+  const summary = get('wifi-tids').querySelector('summary');
+  summary.focus();
+  done(root.activeElement === summary);
+});
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Traffic chooser unavailable")
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[0], {get} = window.trafficPicker;
+requestAnimationFrame(() => requestAnimationFrame(() => {
+  done(get('tid-select').options.length === 3 && get('tid-table').hidden && get('tid-note').hidden);
+}));
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Traffic chose a host automatically")
+    press_key(post, "\ue004")
+    press_key(post, "\ue010")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const {get, root} = window.trafficPicker;
+const details = get('wifi-tids'), picker = get('tid-select');
+details.scrollIntoView({block:'center',behavior:'instant'});
+const box = get('tid-value').getBoundingClientRect();
+return root.activeElement === picker && picker.matches(':focus-visible') &&
+  picker.value === 'studio-upstairs/radio-3/3' && get('tid-link').textContent === 'radio-3 · Relay studio-upstairs' &&
+  get('tid-rows').rows[0].cells[4].textContent === '0' && !get('tid-note').hidden &&
+  box.height >= 44 && box.left >= 0 && box.right <= innerWidth &&
+  box.top > document.querySelector('.fixture').getBoundingClientRect().bottom && box.bottom <= innerHeight &&
+  get('tid-value').scrollWidth <= get('tid-value').clientWidth + 1;
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Traffic picker clipped or opened the wrong radio")
+    save_capture(
+        output / "wifi-tids-picker-phone.png", screenshot(root, session, 320, 1080)
+    )
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[0], {get, root, scenario} = window.trafficPicker;
+delete window.trafficPicker;
+scenario.revision++;
+get('refresh').click();
+requestAnimationFrame(() => requestAnimationFrame(() => {
+  done(!get('wifi-tids').open && !get('tid-stamp').textContent && !get('tid-rows').childElementCount &&
+    !get('tid-select').options.length && root.activeElement === get('wifi-link-table'));
+}));
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Traffic followed a replaced radio or lost keyboard focus")
+    print("PASS: Traffic picker separated matching host and relay radios at 320px")
 
 
 def check_view_list(root, session, post, output):

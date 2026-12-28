@@ -881,6 +881,15 @@
         ] },
       };
       const scoped = { ...data, view };
+      if (mode === 'link-traffic' && scenario.dual) {
+        scoped.wifi_link = { state:'checked', checked_at:now - 2, links:[
+          { id:'radio-3', state:'reported', link_revision:3, tid_stats:[{tid:0, failed:9}] },
+        ] };
+        const [relay] = data.wifi_sources;
+        scoped.wifi_sources = [{ ...relay, station: { ...relay.station, links: [
+          { ...relay.station.links[0], link_revision:scenario.revision },
+        ] } }];
+      }
       if (mode === 'relay-links' && scenario.linkRevision) {
         scoped.wifi_link = { ...data.wifi_link, links: [
           { id: 'radio-3', state: 'reported', signal_dbm: -55, link_revision: 4 },

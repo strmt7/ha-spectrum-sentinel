@@ -227,6 +227,12 @@ counts traffic on a connection. If several links have counts, choose
 one by radio number and source. If the driver supplies no counts by ID,
 the section stays hidden.
 
+Press Enter or Space on **Traffic by ID** to open it. Tab to the link
+picker if it appears, then to the counts. Press Escape from the table
+to close it and return to the heading. If your link disappears or its
+radio number gets reassigned, the table closes. Open it again to see
+which links are available.
+
 Each row counts Wi-Fi data units (MSDUs). A traffic ID groups data on
 this link. It doesn’t identify a device or tell you which app sent the
 data. **Non-QoS** covers data sent without a traffic ID.
