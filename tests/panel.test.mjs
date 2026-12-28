@@ -12219,6 +12219,31 @@ test('survey picks use measured widths, preserve the cursor in gaps and clear on
   assert.equal(get('reading').textContent, '');
 });
 
+test('receiver labels follow native selection immediately during slow requests and clear on access loss', async t => {
+  const { root, calls, requests, setViewer } = stalledPanel(t, 'spectrum');
+  const get = id => root.getElementById(id);
+  const id = 'East'.repeat(8);
+  const snapshot = { ...live, power_sources: [...live.power_sources, { id, state: 'stale' }] };
+  calls[0].resolve(snapshot);
+  await tick();
+  const select = get('receiver'), label = select.nextElementSibling;
+  assert.equal(label.getAttribute('aria-hidden'), 'true');
+  assert.equal(label.textContent, 'Automatic (power rises first)');
+  select.value = id;
+  select.dispatchEvent(new dom.window.Event('change'));
+  assert.equal(label.textContent, id + ' · Stale');
+  assert.equal(requests.at(-1).source, id);
+  calls[1].resolve({ ...snapshot, power: null });
+  await tick();
+  get('receiver-other').click();
+  assert.equal(label.textContent, select.selectedOptions[0].textContent);
+  assert.match(label.textContent, /^sdr · /);
+  assert.equal(root.activeElement, select);
+  setViewer({ id: 'guest', is_admin: false });
+  assert.equal(get('receiver-control').hidden, true);
+  assert.doesNotMatch(label.textContent, /East|sdr/);
+});
+
 test('draws only measured sweep intervals and can zoom to a band', async t => {
   const overview = { id: 'wideband', state: 'fresh', backend: 'rtl_power', unit: 'dB relative', first_at: empty.at - 3, measured_at: empty.at, low_hz: 90e6, high_hz: 112e6, span_hz: 22e6, covered_hz: 4e6, band_count: 2, bin_count: 4 };
   const survey = { ...overview, peak_db: -60, peak_hz: 111.5e6, bands_hz: [[90e6, 92e6], [110e6, 112e6]], segments: [[90e6, 92e6, empty.at - 3, [-82, -76]], [110e6, 112e6, empty.at, [-70, -60]]] };
@@ -12231,8 +12256,11 @@ test('draws only measured sweep intervals and can zoom to a band', async t => {
   const trace = () => root.querySelector('#sweep-chart .sweep-trace').getAttribute('d');
   assert.equal((trace().match(/M/g) ?? []).length, 2);
   const select = root.querySelector('#sweep-band');
+  assert.equal(select.nextElementSibling.textContent, 'All measured ranges');
   select.value = '1';
   select.dispatchEvent(new dom.window.Event('change'));
+  assert.equal(select.nextElementSibling.textContent, select.selectedOptions[0].textContent);
+  assert.match(select.nextElementSibling.textContent, /110 MHz.*112 MHz/);
   assert.equal((trace().match(/M/g) ?? []).length, 1);
   assert.equal(root.querySelector('#signal-status').textContent, '1 receiver has a recent survey');
   assert.match(root.querySelector('#page-surveys').textContent, /Recorded surveys don’t trigger live alerts/);
@@ -16997,12 +17025,14 @@ test('viewer changes never send the previous viewer receiver selections', async 
   const survey = root.querySelector('#sweep-source');
   survey.value = 'prior-survey';
   survey.dispatchEvent(new dom.window.Event('change'));
+  assert.match(survey.nextElementSibling.textContent, /prior-survey/);
   await tick();
   assert.equal(requests.at(-1).source, undefined);
   assert.equal(requests.at(-1).sweep_source, 'prior-survey');
   setViewer({ id: 'another-admin', is_admin: true });
   assert.deepEqual(requests.at(-1), { type: 'spectrum_observatory/snapshot', view: 'survey' });
   await tick();
+  assert.equal(survey.nextElementSibling.textContent, 'Newest survey');
 });
 
 test('ignores an overdue evidence reply even when the timeout callback is delayed', async t => {

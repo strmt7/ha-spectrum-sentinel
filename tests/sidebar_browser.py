@@ -4467,6 +4467,13 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   label.remove();
   if (label.textContent !== 'Newest survey' || labelWidth + 40 > source.clientWidth)
     throw Error('Survey receiver label clipped');
+  for (const select of [source, get('band')]) {
+    const value = select.nextElementSibling;
+    if (value.textContent !== select.selectedOptions[0].text || value.getAttribute('aria-hidden') !== 'true' ||
+        value.scrollWidth > value.clientWidth + 1 || value.clientHeight < 42 ||
+        select.offsetWidth !== value.offsetWidth || select.offsetHeight !== value.offsetHeight)
+      throw Error('Survey label and native control do not overlap');
+  }
   const gap = get('chart').querySelector('.sweep-gap');
   const newest = get('time').lastElementChild;
   const ageRange = document.createRange();
@@ -12113,14 +12120,19 @@ requestAnimationFrame(() => {
   item.firstElementChild.click();
   requestAnimationFrame(() => {
     const button = get('receiver-other');
+    const select = get('receiver'), value = select.nextElementSibling;
     if (!button || button.textContent !== 'View ' + currentId ||
         !get('rf-empty').textContent.includes(missingId) ||
-        ![button, get('rf-empty'), get('rf-welcome')].every(fits) ||
+        value.textContent !== missingId + ' · Missing' || value.offsetHeight <= 44 ||
+        value.offsetHeight !== select.offsetHeight || value.offsetWidth !== select.offsetWidth ||
+        ![value, button, get('rf-empty'), get('rf-welcome')].every(fits) ||
         button.offsetWidth !== get('receiver-auto').offsetWidth ||
         document.documentElement.scrollWidth > innerWidth + 1) return done(false);
     button.click();
     requestAnimationFrame(() => done(
       get('receiver').value === currentId && !get('rf-body').hidden &&
+      value.textContent === select.selectedOptions[0].text && value.textContent.includes(currentId) &&
+      fits(value) && getComputedStyle(value).outlineStyle !== 'none' &&
       get('capture-summary').textContent.includes(currentId) &&
       fits(get('capture-summary')) && document.documentElement.scrollWidth <= innerWidth + 1
     ));
@@ -12159,6 +12171,8 @@ requestAnimationFrame(() => {
               ids[0].getBoundingClientRect().left === ids[1].getBoundingClientRect().left &&
               get('rf-empty').textContent.includes('Receiver IDs to watch') &&
               root.activeElement === link && link.offsetHeight >= 44 && link.getBoundingClientRect().bottom <= innerHeight &&
+              link.getBoundingClientRect().top - box.bottom >= 8 &&
+              get('receiver-other').getBoundingClientRect().top - link.getBoundingClientRect().bottom >= 8 &&
               link.scrollWidth <= link.clientWidth + 1 && get('receiver-other').textContent === 'View studio' &&
               get('receiver-watch').dataset.fault === 'true' &&
               box.height > 0 && box.top >= 0 && box.bottom <= innerHeight &&
@@ -12211,7 +12225,10 @@ requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           const link = get('watch-settings');
           link.focus();
+          const value = get('receiver').nextElementSibling;
           done(root.activeElement === link && link.href === get('settings-link').href &&
+            value.textContent === 'Automatic (power rises first)' && value.scrollWidth <= value.clientWidth + 1 &&
+            value.offsetHeight === get('receiver').offsetHeight &&
             link.textContent === 'Receiver settings' && link.offsetHeight >= 44 &&
             get('receiver-watch').dataset.fault === 'false' && get('rf-setup').hidden &&
             get('rf-empty').textContent.includes('Allow external receiver reports') &&

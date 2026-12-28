@@ -1519,7 +1519,7 @@
       .section-top > * { min-width: 0; max-width: 100%; }
       .control { display: grid; gap: 4px; font-size: var(--note); font-weight: 620; min-width: 0; max-width: 100%; }
       .control select { max-width: 100%; min-width: min(160px,100%); }
-      #receiver { text-overflow: ellipsis; }
+      #receiver-control, .sweep-pickers .control { width: min(100%, 17rem); gap: 8px; }
       .chart-module, #rf-body figure, #sweep-body figure { margin-top: 14px; padding: 10px 11px; background: var(--neutral-wash); border: 1px solid var(--line); border-radius: 10px; }
       #trace + figcaption, #context-review .chart-module figcaption { justify-content: flex-start; }
       #rf-unit, #context-review .chart-module figcaption > :last-child { margin-inline-start: auto; }
@@ -1665,7 +1665,8 @@
         font-variant-ligatures: none; text-wrap: wrap;
       }
       #rf-empty mark { background: transparent; color: var(--alert); text-decoration: underline; text-underline-offset: .2em; }
-      #watch-settings:not([hidden]) + .inline-actions { margin-top: 4px; }
+      #watch-settings { margin-top: 8px; }
+      #watch-settings:not([hidden]) + .inline-actions { margin-top: 10px; }
       @container observatory (min-width: 62rem) {
         #rf-welcome:has(#rf-sources:not([hidden])) {
           display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 24px;
@@ -1808,7 +1809,6 @@
       .peak-toggle { min-height: 44px; cursor: pointer; }
       .peak-toggle input { margin: 0; }
       .sweep-pickers { display: flex; flex-wrap: wrap; gap: 8px 14px; max-width: 100%; }
-      .sweep-pickers select { width: 100%; max-width: 23ch; }
       #sweep-range-line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 14px; font-size: var(--body); margin-bottom: 8px; overflow-wrap: anywhere; }
       #sweep-time { display: flex; flex-wrap: wrap; column-gap: 1.25rem; }
       #sweep-time span, #sweep-peak span, #sweep-range span { display: inline-block; max-width: 100%; vertical-align: top; }
@@ -3006,7 +3006,12 @@
       <section class="sheet" aria-labelledby="rf-title">
         <div class="section-top">
           <div><h1 id="rf-title">Spectrum</h1><p id="trace-guide" class="muted" hidden>Select a frequency to see the average power in that bin.</p></div>
-          <label class="control" id="receiver-control" hidden>Receiver<select id="receiver"></select></label>
+          <label class="control" id="receiver-control" hidden>Receiver
+            <span class="link-field">
+              <select id="receiver"></select>
+              <span class="link-value" aria-hidden="true"></span>
+            </span>
+          </label>
         </div>
         <div id="rf-welcome" class="empty receiver-empty">
           <h2 id="rf-empty-title">Live spectrum needs a receiver</h2>
@@ -3101,7 +3106,20 @@
       <section class="sheet sweep-sheet" aria-labelledby="sweep-title">
         <div class="section-top">
           <div><h2 id="sweep-title">Spectrum surveys</h2><p class="muted"><span id="sweep-guide" hidden></span>Recorded surveys don’t trigger live alerts.</p></div>
-          <div class="sweep-pickers"><label id="sweep-source-control" class="control" hidden>Survey receiver<select id="sweep-source"></select></label><label id="sweep-band-control" class="control" hidden>Frequency range<select id="sweep-band"></select></label></div>
+          <div class="sweep-pickers">
+            <label id="sweep-source-control" class="control" hidden>Survey receiver
+              <span class="link-field">
+                <select id="sweep-source"></select>
+                <span class="link-value" aria-hidden="true"></span>
+              </span>
+            </label>
+            <label id="sweep-band-control" class="control" hidden>Frequency range
+              <span class="link-field">
+                <select id="sweep-band"></select>
+                <span class="link-value" aria-hidden="true"></span>
+              </span>
+            </label>
+          </div>
         </div>
         <p id="sweep-empty" class="empty muted" role="status">Waiting for a capture or sweep.</p>
         <div class="inline-actions" id="sweep-actions" hidden>
@@ -8689,6 +8707,7 @@
       this.$('sweep-newest').addEventListener('click', () => this.#chooseSurvey(''));
       this.$('sweep-band').addEventListener('change', event => {
         this.#sweepBand = event.target.value;
+        this.#syncSelectLabel(event.target);
         if (this.#data?.sweep && !this.$('sweep-body').hidden) this.#wideband(this.#data.sweep);
       });
     }
@@ -9147,6 +9166,16 @@
         select.replaceChildren(nodes);
       }
       select.value = selected;
+      this.#syncSelectLabel(select);
+    }
+
+    // Keep the native picker and its accessible name. The visible text can
+    // wrap and follows local choices even before the next snapshot arrives.
+    #syncSelectLabel(select) {
+      const label = select.nextElementSibling;
+      if (!label?.classList.contains('link-value')) return;
+      const text = select.selectedOptions[0]?.text ?? '';
+      if (label.textContent !== text) label.textContent = text;
     }
 
     #render(data, online = true, received = true) {
@@ -9377,6 +9406,7 @@
     #chooseReceiver(source) {
       this.#selectionRevision++;
       this.#selected = source;
+      this.#syncSelectLabel(this.$('receiver'));
       this.#clearPower();
       this.#receiverHelp();
       this.#offerReceiver('power');
@@ -11302,7 +11332,6 @@
         for (const option of select.options) {
           option.disabled = !option.value || needsLinkChoice(option.value) || option.value === sides[1 - index].choice;
         }
-        select.nextElementSibling.textContent = select.selectedOptions[0]?.text ?? '';
         const prefix = row?.relay ? 'Check started ' : 'Checked at ';
         const stamp = row && (held ? this.#fmt.stamp(row.at) : this.#fmt.time(row.at));
         this.#text(id + '-time', row ? (held && !index ? 'Held · ' : '') + prefix + stamp : '');
@@ -11358,7 +11387,6 @@
       if (!multiple) this.#tidKey = links[0]?.key ?? '';
       const options = multiple ? [['', 'Choose a link'], ...links.map(({ key }) => [key, linkLabel(key)])] : [];
       this.#select(select, options, multiple ? this.#tidKey : '');
-      this.#text('tid-value', select.selectedOptions[0]?.text ?? '');
       const link = links.find(item => item.key === this.#tidKey);
       const table = this.$('tid-table');
       const body = this.$('tid-rows');
@@ -11411,7 +11439,6 @@
       const select = this.$('wifi-link-select');
       this.#select(select, options, choice);
       if (needsLinkChoice(choice) && options.length) select.options[0].disabled = true;
-      this.#text('wifi-link-value', select.selectedOptions[0]?.text ?? '');
       this.$('wifi-link-tools').hidden = !options.length;
       this.$('wifi-link-return').hidden = !previous;
       this.#text('wifi-link-return', previous ? 'Back to ' + linkLabel(previous) : '');
@@ -12880,6 +12907,7 @@
     #chooseSurvey(source) {
       const select = this.$('sweep-source');
       select.value = source;
+      this.#syncSelectLabel(select);
       select.focus({ preventScroll: true });
       this.#selectionRevision++;
       this.#sweepSource = source;
@@ -13158,6 +13186,7 @@
       this.$('sweep-bin').max = '0';
       this.$('sweep-bin').value = '0';
       this.$('sweep-band').replaceChildren();
+      this.#syncSelectLabel(this.$('sweep-band'));
       this.$('sweep-bin').removeAttribute('aria-valuetext');
       this.#sweepBinKey = null;
       this.#sweepSegment = undefined;

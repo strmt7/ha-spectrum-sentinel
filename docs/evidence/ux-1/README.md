@@ -588,6 +588,13 @@ The DOM test also changes the receiver priority while the shortcut has focus
 and again after selection. The hosted phone test checks two 32-character IDs
 before and after the switch.
 
+The receiver and frequency range pickers use the same wrapping labels as
+Wi-Fi link selection. Each native select covers its full visible label.
+Only the select is exposed to assistive technology. Check that the selected
+ID and its status stay visible at 320 px with enlarged text, including
+while the detail request is pending. A removed selection keeps its
+unavailable status until the reader changes it.
+
 ### Live frequency comparison
 
 Without a receiver, open **Show sample** and set a marker on the peak.

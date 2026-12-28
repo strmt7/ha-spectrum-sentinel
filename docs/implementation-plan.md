@@ -1409,6 +1409,9 @@ differ only in capitalization. Can they inspect the reporting sender
 without changing the watch, then find the field to edit if needed?
 The [recovery checks](evidence/ux-1/README.md#receiver-id-guidance)
 cover a competing power rise, a paused watch and 32-character IDs.
+The [receiver pickers](evidence/ux-1/README.md#live-receiver-recovery)
+wrap long labels in Spectrum and Surveys. Check the focus outline and
+the complete ID before and after switching senders.
 
 **When monitoring is off.** Ask a first-time user where they would turn on
 [signal sensors](ha-signal-strength.md#choose-your-sensors) and how they
