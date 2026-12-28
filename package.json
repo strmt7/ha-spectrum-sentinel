@@ -4,5 +4,5 @@
   "private": true,
   "type": "module",
   "scripts": { "test": "node --test tests/panel.test.mjs" },
-  "devDependencies": { "jsdom": "27.4.0" }
+  "devDependencies": { "jsdom": "31.3.0" }
 }

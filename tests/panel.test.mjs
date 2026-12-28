@@ -597,14 +597,24 @@ function pagedViews(root) {
   const tabs = root.getElementById('workspaces');
   const back = root.getElementById('views-back');
   const next = root.getElementById('views-next');
-  Object.defineProperty(root.getElementById('view-nav'), 'clientWidth', { value: 276 });
-  Object.defineProperty(tabs, 'offsetWidth', { value: 500 });
-  Object.defineProperties(rail, { clientWidth: { value: 200 }, scrollWidth: { value: 500 } });
-  rail.getBoundingClientRect = () => ({ left: 0, right: 200 });
+  // Two 100px tabs fit. Include the 4px gap and both 4px rail insets in
+  // the mocked layout, just as the browser does when the arrows appear.
+  const width = 100, gap = 4, inset = 4;
+  const tabSpan = count => count * width + (count - 1) * gap;
+  const viewport = tabSpan(2) + 2 * inset;
+  const track = tabSpan(tabs.childElementCount);
+  Object.defineProperty(root.getElementById('view-nav'), 'clientWidth', { value: viewport + 3 * 44 });
+  Object.defineProperty(tabs, 'offsetWidth', { value: track });
+  Object.defineProperties(rail, { clientWidth: { value: viewport }, scrollWidth: { value: track + 2 * inset } });
+  rail.getBoundingClientRect = () => ({ left: 0, right: rail.clientWidth });
   Array.from(tabs.children).forEach((tab, i) => {
-    tab.getBoundingClientRect = () => ({ width: 100, left: i * 100 - rail.scrollLeft, right: (i + 1) * 100 - rail.scrollLeft });
+    tab.getBoundingClientRect = () => {
+      const left = inset + i * (width + gap) - rail.scrollLeft;
+      return { width, left, right: left + width };
+    };
   });
   tabs.firstElementChild.click();
+  assert.equal(rail.scrollLeft, 0);
   return { rail, tabs, back, next, toggle: root.getElementById('views-all'), list: root.getElementById('view-list') };
 }
 
@@ -617,7 +627,7 @@ test('passing a receiver tab leaves a pending summary intact and restores the ac
   key('End');
   key('ArrowLeft');
   assert.equal(root.activeElement.id, 'tab-surveys');
-  assert.equal(rail.scrollLeft, 300);
+  assert.equal(rail.scrollLeft, 312);
   assert.match(root.getElementById(root.activeElement.getAttribute('aria-describedby')).textContent, /Enter or Space/);
   assert.deepEqual(requests.map(r => r.view), ['summary']);
   calls[0].resolve(live);
@@ -640,7 +650,7 @@ test('scrolling to see more tabs keeps the current reading and makes no requests
   assert.equal(next.hidden, false);
   assert.equal(tabs.style.getPropertyValue('--tab-width'), '100px');
   next.click();
-  assert.equal(rail.scrollLeft, 200);
+  assert.equal(rail.scrollLeft, 208);
   assert.equal(back.getAttribute('aria-disabled'), 'false');
   back.click();
   assert.equal(rail.scrollLeft, 0);
@@ -649,7 +659,7 @@ test('scrolling to see more tabs keeps the current reading and makes no requests
   assert.equal(requests.length, count);
   assert.equal(tabs.firstElementChild.getAttribute('aria-selected'), 'true');
   tabs.lastElementChild.click();
-  assert.equal(rail.scrollLeft, 300);
+  assert.equal(rail.scrollLeft, 312);
   assert.equal(next.getAttribute('aria-disabled'), 'true');
 });
 
@@ -691,7 +701,7 @@ test('all views lists the real tabs and loads only the chosen scope', async t =>
   list.lastElementChild.querySelector('svg').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
   assert.equal(root.activeElement, selected());
   assert.equal(selected().dataset.page, 'events');
-  assert.equal(rail.scrollLeft, 300);
+  assert.equal(rail.scrollLeft, 312);
   assert.equal(list.hidden, true);
   toggle.click();
   assert.equal(current().value, 'events');
@@ -17144,7 +17154,9 @@ test('receiver paths clear on connection loss and return keyboard focus after a 
   const table = root.querySelector('#paths-table');
   const status = root.querySelector('#paths-empty');
   assert.match(table.textContent, /No Bluetooth scanner in Home Assistant/);
+  root.getElementById('tab-sources').click();
   table.focus();
+  assert.equal(root.activeElement, table);
   fail = true;
   root.querySelector('#refresh').click();
   await tick();
@@ -17559,6 +17571,8 @@ test('puts reported overlap behind a stable disclosure without changing RF state
   assert.match(disclosure.textContent, /can’t tell you what caused the increase/i);
   assert.doesNotMatch(root.getElementById('rises-guide').textContent, /Related reports/);
   assert.match(root.querySelector('#signal-status').textContent, /No recent radio readings/);
+  root.getElementById('tab-events').click();
+  assert.equal(root.getElementById('signal-status').textContent, 'No recent power readings');
   disclosure.open = true;
   disclosure.querySelector('summary').focus();
   assert.equal(root.activeElement, disclosure.querySelector('summary'));
@@ -18587,9 +18601,11 @@ test('prepares only the requested rise and provides an explicit local JSON downl
   dom.window.URL.revokeObjectURL = value => revoked.push(value);
   await tick();
   assert.equal(requests.length, 1);
+  root.getElementById('tab-events').click();
   const prepare = root.querySelector('#rises-rows button');
   assert.match(prepare.getAttribute('aria-label'), /Review event for receiver-1/);
   prepare.focus();
+  assert.equal(root.activeElement, prepare);
   prepare.click();
   prepare.click();
   assert.deepEqual(requests.slice(1).map(request => ({ ...request })), [{ type: 'spectrum_observatory/export_rise', evidence_id: exportId }]);
@@ -18611,6 +18627,8 @@ test('prepares only the requested rise and provides an explicit local JSON downl
   });
   assert.deepEqual(JSON.parse(bytes), exportFile);
   assert.match(root.querySelector('#evidence-tools').textContent, /keep the JSON file private.*receiver labels and timestamps/i);
+  assert.equal(root.getElementById('signal-status').textContent, 'No recent power readings');
+  root.getElementById('tab-overview').click();
   assert.match(root.querySelector('#signal-status').textContent, /No recent radio readings/);
   node.remove();
   assert.deepEqual(revoked, ['blob:test-evidence']);
@@ -18627,6 +18645,7 @@ test('rejects a mismatched export and ignores a late response after the row is g
   let created = 0;
   dom.window.URL.createObjectURL = () => { created += 1; return 'blob:unexpected'; };
   await tick();
+  root.getElementById('tab-events').click();
   const prepare = root.querySelector('#rises-rows button');
   prepare.click();
   finish({ ...exportFile, evidence_id: 'b'.repeat(32) });
@@ -18634,6 +18653,7 @@ test('rejects a mismatched export and ignores a late response after the row is g
   assert.match(root.querySelector('#evidence-status').textContent, /Could not prepare JSON/);
   assert.equal(root.querySelector('#evidence-save').hidden, true);
   prepare.focus();
+  assert.equal(root.activeElement, prepare);
   prepare.click();
   hasRise = false;
   root.querySelector('#refresh').click();
@@ -18654,9 +18674,11 @@ test('losing admin rights for the same user revokes a prepared file and restores
   dom.window.URL.createObjectURL = () => 'blob:admin-evidence';
   dom.window.URL.revokeObjectURL = url => revoked.push(url);
   await tick();
+  root.getElementById('tab-events').click();
   const prepare = root.querySelector('#rises-rows button');
   const save = root.querySelector('#evidence-save');
   prepare.focus();
+  assert.equal(root.activeElement, prepare);
   prepare.click();
   await tick();
   assert.equal(root.activeElement, save);

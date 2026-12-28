@@ -1661,8 +1661,8 @@ exercise firmware suspend or physical hotplug.
 
 ## Comparing Wi-Fi radios
 
-When at least two Linux radios report center frequencies, open **Radio
-sources** and read the band table. **Shared** counts exact centers also
+When at least two Linux radios report center frequencies, open **Sources**
+and read the band table. **Shared** counts exact centers also
 listed by another radio. **Only on this adapter** counts the rest. Both
 counts exclude disabled entries. For example, if one radio lists 13
 non-disabled centers and another lists 11 of those, the first adds two

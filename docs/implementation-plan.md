@@ -1,20 +1,78 @@
 # Spectrum Sentinel implementation plan
 
-**Decision on 17 December 2026: keep the current stable release available
-by custom link. Continue with UX-1.** The product
-is useful today, but the default catalog listing, distribution of Bluetooth
-history, reliable reporting of partial coverage, a real receiver broker and
-field qualification are different deliverables. None follows from a green
-build of the others.
+**28 December 2026 · Keep v0.16.0 available by custom link. Hold promotion.**
+The next work is a quality review of the app and repository. Use the
+[review order below](#quality-review) before further feature work. The
+17 December baseline and its receipts remain historical evidence.
 
 | Task | Start here |
 | --- | --- |
-| Next code change | [Setup](../AGENTS.md), then [UX-1](#ux-1-keep-advanced-hardware-optional) |
+| Next code change | [Setup](../AGENTS.md), then [quality review](#quality-review) |
 | Release | [REL-1][rel1], then REL-2 only with authorization |
 | Catalog | [HACS requirements and review](hacs-readiness.md) |
 | Evidence | [Receipts, screenshots and probes][evidence] |
 | Hardware | [Qualification gates](#receiver-qualification) |
 | Detection | [Evaluation](#evaluation-and-claims) before tuning |
+
+## Quality review
+
+The [development tree at 1599709](https://github.com/strmt7/ha-spectrum-sentinel/commit/1599709a219c9634db265b43a6fd2531d97aacb9)
+is ready for isolated evaluation. The [published version][stable] is
+still v0.16.0. There is no v0.17.0 tag at this checkpoint. The two
+versions differ by 538 commits, 262 paths and 24 integration files.
+Reproduce the counts with `git rev-list --count v0.16.0..1599709` and
+`git diff --shortstat v0.16.0 1599709`, then limit the diff to
+`custom_components/spectrum_observatory`. The old Bluetooth-only
+candidate cannot stand in for this scope.
+
+Work in small changes with a failing example, a correction and a second
+review of the result. Retest the affected journeys after each refactor.
+Keep a second pass for problems found in screenshots, timings and
+recovery exercises. Record the commit and any unresolved findings.
+
+| Order | Evidence and gap | What closes the work |
+| --- | --- | --- |
+| 1. Scope and tooling | The unreleased notes at 1599709 cover only Bluetooth. Review the [changes since stable](https://github.com/strmt7/ha-spectrum-sentinel/compare/v0.16.0...1599709). Check the tool versions below. | Match the user guide and change log to the actual menus, configuration choices and limits. Qualify current stable tools in clean environments, keep exact pins and review lockfile changes. |
+| 2. Maintainability | The panel grew from 1,483 to 14,104 lines and from 94,914 to 800,581 bytes. Its DOM tests span 20,752 lines. These are review costs, not latency measurements. | Map the panel, Python collectors and tests by responsibility. Separate state, formatting, rendering and navigation in stages. Start with one independently testable view. Preserve the single installed asset, cache invalidation, focus and legacy snapshots. Measure before and after each extraction. |
+| 3. Reliability and privacy | [Core lifecycle](evidence/qa-1/README.md), [passive continuity](observation-continuity.md) and [incident review](incident-review.md) cover different failure modes. | Recheck reload, cancellation, stale data, partial inventories, role changes, receiver key rotation, redaction and export lifetime using synthetic cases. Review dependency provenance, permissions and [deployment boundaries](../SECURITY.md). Keep production credentials and devices out of fixtures. |
+| 4. Every user journey | The [browser checks](../tests/sidebar_browser.py) cover layout. No first-use participant results are recorded. | Walk setup, all five views, nested settings, filters, charts, recovery and exports with keyboard, touch and assistive technology. Compare dark layouts at small and wide container widths, with enlarged text. Record [UX-1 observations](evidence/ux-1/README.md) with consent, correct the failures and repeat. |
+| 5. Cost and compatibility | Synthetic Core and DOM workloads exclude browser paint and live host memory. | Repeat [QA-1](#qa-1-bound-cost-and-verify-the-whole-sidebar) on both architectures. Compare first load, repeated refresh, memory, hidden panels and slow connections. Investigate regressions against matched inputs. Keep missing capabilities, zero and stale readings distinct across [driver fixtures](evidence/device-compatibility/README.md). |
+| 6. Final review | [Verification](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52322063348) and [Marketplace validation](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52322063424) refer only to 1599709. | Resolve open findings, review scope and captures, then repeat [REL-1][rel1] on one frozen commit. Check upgrade from the current stable, restart, failed update recovery and every installed byte. A later documentation change also changes the archive. |
+
+**First pass on 28 December.** The updated [unreleased notes](../CHANGELOG.md)
+cover the five views, setup, history and restart behavior. Host checks
+move from [Python](https://www.python.org/downloads/) 3.14.10 to 3.15.3
+and [Node](https://nodejs.org/en/download/archive/) 24.22.3 to 26.15.1 LTS.
+[Ruff](https://pypi.org/project/ruff/) moves from 0.17.7 to 0.17.8 and
+[jsdom](https://github.com/jsdom/jsdom/releases/tag/31.3.0) from 27.4.0
+to 31.3.0. The test lockfile drops from 45 packages to 29. Keep
+`data-urls` and `whatwg-mimetype` within the versions supported by their
+parents. The workflows use the reviewed v7 commits for
+[checkout](https://github.com/actions/checkout/releases/tag/v7.0.1),
+[setup-python](https://github.com/actions/setup-python/releases/tag/v7.1.0)
+and [setup-node](https://github.com/actions/setup-node/releases/tag/v7.2.0)
+instead of the v6 pins. NumPy 2.5.5 and upload-artifact 7.0.2 matched upstream.
+Recheck upstream before updating, including runner support and image
+digests. Keep the advertised Core floor alongside the newest stable Core
+on amd64 and arm64. Keep historical measurements tied to their original tools.
+
+The first clean jsdom 31 run exposed eight invalid test assumptions.
+Three navigation tests omitted the tab gaps and rail padding. Five
+focus tests used controls on a hidden page. The [fixtures](../tests/panel.test.mjs)
+now model the visible space and open Sources or Events before focusing
+controls. Keep the independent browser checks for clipped tabs, keyboard
+focus and returning to the active view. The [preceding runtime check](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52322063348)
+passed 364 embedded layouts. Its four native jobs agreed on the source
+archive, and its 28 integration files matched the reviewed Git tree.
+
+**Decision after review.** Keep REL-2 on hold until the review and
+follow-up passes are complete. Record what was tested and what remains
+unverified before considering promotion. Deployment to
+a home, account consent, publishing an image and changing the catalog PR
+are separate decisions. [PR 16607][catalog] remained open with 14 passing
+checks and review required on 28 December. Keep CAT-1 independent.
+RX-3, PKG-1 distribution and live prediction remain outside the passive
+integration. Claim hardware support only for capabilities actually verified.
 
 ## Development update
 
@@ -37,7 +95,7 @@ from the decision record. [RX-1](evidence/rx-1/README.md) passed the virtual rec
 matrix on amd64 and arm64. The [RX-2 simulation](receiver-architecture.md#rx-2-offline-lifecycle)
 exercises lease ownership and cleanup. RX-3 remains externally gated.
 [PKG-1](evidence/pkg-1/README.md) covers local archive reinstallation
-and rollback. Distribution review is open. Continue with UX-1.
+and rollback. Distribution review is open. UX-1 remains part of the quality review.
 
 The [scoped snapshot record](scoped-snapshots.md) covers API-1, UI-2,
 MESH-1 and PATH-1 after UI-1. It includes the synthetic workload sizes,
@@ -236,10 +294,9 @@ suite. Do not mix catalog changes, releases and feature work in one PR.
 | P2 | PKG-1, UX-1 | See individual gates | Optional deployment |
 | P2 | EVAL-1 to EVAL-3 | Frozen workloads | Test claims |
 
-CAT-1 runs independently of the product. A release-only decision can keep
-0.17.0 to the audited Bluetooth change; the new UI and mesh work can
-ship separately. If included, freeze again and apply all applicable
-acceptance tests to that new SHA. After publication do not reuse an issued
+CAT-1 runs independently of the product. The quality review supersedes
+the original Bluetooth-only proposal. Freeze again and apply all applicable
+acceptance tests to the chosen SHA. After publication do not reuse an issued
 version. Physical or research work must not block a properly scoped passive
 release, nor ride along as an unverified feature.
 

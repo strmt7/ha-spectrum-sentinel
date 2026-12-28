@@ -3,14 +3,20 @@
 See the [lifecycle matrix and sidebar workload procedure](evidence/qa-1/README.md)
 for the Core options race, synthetic cost measurements and large-text checks.
 
-Run these from the extracted project directory. Do not mount a live HA config,
+Run these in a fresh virtual environment in a full clone. Do not mount a live HA config,
 publish a port, attach a physical receiver, or point the test clients at a
-running Home Assistant instance.
+running Home Assistant instance. To match the [hosted checks](../.github/workflows/verification.yml),
+use Python 3.15.3 and Node.js 26.15.1 with the checked-in dependency
+versions. Each Core image runs its own Python interpreter.
 
 ```sh
-python -m unittest discover -s tests -v  # NumPy installed in the test environment
-npm ci --ignore-scripts && npm test     # isolated DOM; no Chromium/browser launch
+python -m pip install -r requirements-test.txt
+ruff check --select E4,E7,E9,F,I,B,ASYNC .
+ruff format --check .
+python -B -m unittest discover -s tests -v
+npm ci --ignore-scripts --no-audit --no-fund
 node --check custom_components/spectrum_observatory/panel.js
+npm test  # isolated DOM, no browser launch
 ```
 
 ## Panel test memory
@@ -21,7 +27,7 @@ removes mounted elements and clears visibility and download overrides.
 Avoid capturing each panel in a cleanup closure. The suite still exercises
 disconnect and remount on the same element within a test.
 
-A local diagnostic on Windows used Node 24.22.3, the locked jsdom 27.4.0
+A local diagnostic on Windows used Node 24.22.3, jsdom 27.4.0
 and the 42 tests matching `^Wi-Fi`. With a 480 MiB old-space limit, the
 probe waited one event-loop turn after every tenth test, requested garbage
 collection and sampled `process.memoryUsage().heapUsed`. At test 40 the

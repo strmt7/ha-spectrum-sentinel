@@ -2,13 +2,32 @@
 
 ## 0.17.0 (unreleased)
 
-- Add an interactive Bluetooth signal chart under **Radio sources**. The
-  median and strongest traces use newly timestamped reports from the existing
-  Home Assistant cache check. Repeated reads and missed checks leave gaps.
-- Keep Bluetooth discoveries with missing signal placeholders in the count
-  without including those values in either signal statistic.
-- Test expiry, unload, scanner selection and the chart on desktop and phone.
-  Rehearse an upgrade from v0.16.0 with Bluetooth and Wi-Fi disabled.
+**Before updating**, save any events you need to keep. Restart Home
+Assistant when prompted. A restart or a change to data sources clears
+the panel’s in-memory history and restarts baseline learning. Saving
+unchanged settings keeps the current history.
+
+- **Radio sources** is now **Sources**, and **Live spectrum** is now
+  **Spectrum**. Use **All views** on a narrow screen. The panel uses a
+  dark theme regardless of the Home Assistant theme.
+- **Overview** links readings to their source. When monitoring is off,
+  **Choose data sources** takes you to the integration page. Select
+  **Configure** to change what you monitor.
+- **Sources** shows how Bluetooth signal strength changes over time.
+  Addresses without a usable signal still count. The chart leaves a gap
+  when a check is missed or no new reports arrive.
+- Compare Wi-Fi channels and adapter reports where the driver provides
+  them. Saved results, link readings and radio settings stay separate.
+  Refreshing the panel does not start a scan.
+- Choose up to eight Home Assistant signal sensors and set their order.
+  See when Zigbee, Z-Wave, Thread or Matter reports cover only part of
+  the installation.
+- Explore the simulated chart with **Show sample**, compare frequencies
+  with a marker and review an event before saving its JSON file. Live
+  power still requires a separate receiver. Keep exports private.
+- The panel pauses polling while hidden and requests detailed charts
+  when you open them. Home Assistant continues collecting observations
+  for automations.
 
 ## 0.16.0
 

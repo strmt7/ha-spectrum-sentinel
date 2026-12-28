@@ -13,9 +13,11 @@ back up your working configuration before installing.
    GitHub and choose **Integration**.[1]
 3. Open **Spectrum Sentinel** and select **Install**.[1]
 
-If there is no published GitHub Release, Marketplace offers the current
-commit on `main`, displayed as a commit hash. A release tag is not required
-for this custom-link install.[2]
+Check the version Marketplace offers before installing. This repository
+has [published releases](https://github.com/strmt7/ha-spectrum-sentinel/releases/latest).
+The guide on `main` can describe changes that haven’t shipped yet.
+For repositories without a published release, Marketplace offers the
+default branch commit instead.[2]
 
 Follow the setup prompt for **Spectrum Observatory**, or add it under **Settings
 → Devices & services** if you closed the prompt. Follow any restart notice
