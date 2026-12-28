@@ -10667,10 +10667,16 @@
     }
 
     #markSignalRow(row) {
-      row.tabIndex = -1;
-      row.setAttribute('aria-current', 'true');
       let label = 'Back to sensors';
       if (this.#signalOrigin) label = this.#signalOrigin.isConnected ? 'Back to measurements' : 'Back to overview';
+      // Measurements can switch sensors while this report stays open.
+      const current = row.querySelector('.sensor-back');
+      if (current) {
+        if (current.textContent !== label) current.textContent = label;
+        return current;
+      }
+      row.tabIndex = -1;
+      row.setAttribute('aria-current', 'true');
       const back = element('button', label);
       back.type = 'button';
       back.className = 'sensor-back';
@@ -13710,8 +13716,7 @@
       }
       if (selected) {
         const same = this.#signalRow(selected.dataset.signalAlias, selected.hasAttribute('data-signal-gap'));
-        const back = !same || same.hidden ? null
-          : same === selected ? same.querySelector('.sensor-back') : this.#markSignalRow(same);
+        const back = !same || same.hidden ? null : this.#markSignalRow(same);
         if (!back) this.#signalOrigin = undefined;
         if (restoreSignal) {
           restoreReportFocus(back && active === selected ? same : back, fallback, table, reportVisible);

@@ -44,6 +44,42 @@ function watchList(t, list) {
   return () => changes.splice(0).concat(observer.takeRecords());
 }
 
+test('Back names Overview after another sensor takes over the Measurements shortcut', async t => {
+  const timers = controlTimers(t);
+  const gap = sensorGap(1, 'unknown');
+  const rows = [gap, signalPair(2, -60, -65)];
+  const { root, requests } = mount(t, () => ({ ...empty, receiver_paths: pathView(...rows) }));
+  const shortcut = () => root.querySelector('#measure-signal button');
+  await tick();
+  const original = shortcut();
+  original.click();
+  const report = root.activeElement;
+  assert.equal(report.dataset.currentSignal, 'HA signal 2');
+  const back = report.querySelector('.sensor-back');
+  assert.equal(back.textContent, 'Back to measurements');
+  back.focus();
+  rows[0] = signalPair(1, -60, -65);
+  await timers.advance(1);
+  assert.equal(original.isConnected, false);
+  assert.equal(root.activeElement, back);
+  assert.equal(back.textContent, 'Back to overview');
+  assert.match(shortcut().getAttribute('aria-label'), /HA signal 1/);
+  rows[0] = gap;
+  await timers.advance(1);
+  assert.match(shortcut().getAttribute('aria-label'), /HA signal 2/);
+  assert.notEqual(shortcut(), original);
+  assert.equal(root.activeElement, back);
+  assert.equal(back.textContent, 'Back to overview');
+  back.click();
+  original.click();
+  assert.equal(root.activeElement, root.getElementById('go-sources'));
+  assert.equal(root.getElementById('page-sources').hidden, true);
+  shortcut().click();
+  assert.equal(root.activeElement.dataset.currentSignal, 'HA signal 2');
+  assert.equal(root.activeElement.querySelector('.sensor-back').textContent, 'Back to measurements');
+  assert.equal(requests.length, 3);
+});
+
 test('an unchanged sensor poll writes nothing to the eight readings, including collapsed rows', async t => {
   const timers = controlTimers(t);
   const rows = [1, 2, 3, 4, 5, 6, 7, 8].map(i => i % 2 ? signalPair(i, -61, -80) : dbReport(i, 12, 8));

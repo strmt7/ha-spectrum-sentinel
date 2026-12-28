@@ -192,9 +192,17 @@ even when focus returned. Both lists now keep shortcuts by sensor number
 until the settings revision changes. In the [eight-reading fixture](verification.md#overview-sensor-focus),
 an identical poll went from 61 DOM mutations to zero inside the list.
 
-Next, review the Measurements shortcuts. Check the return destination
-if the first sensor changes while the reader is on Sources.
-Verify that an old shortcut cannot open another sensor’s report.
+**Measurements review after [b1fc682](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52355938917).**
+The hosted browser kept focus on sensor 7 as sensor 8 left and returned.
+When an earlier sensor started reporting, Back still named Measurements
+after its original shortcut disappeared. The [regression test](../tests/panel/sensor-preview.mjs)
+keeps the report open, checks the new Overview label and tries the old
+shortcut after its number returns. The button now updates in place.
+Check the destination on desktop and at 320px with enlarged text.
+
+Next, review whether the same handoff works for Bluetooth scanner and
+Wi-Fi measurements when the source becomes unavailable. Include hidden
+shortcuts and confirm labels still describe the destination after recovery.
 Keep the observed UX-1 study separate from browser fixtures.
 
 **Decision after review.** Keep REL-2 on hold until the review and

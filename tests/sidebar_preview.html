@@ -921,6 +921,13 @@
           })),
         ] };
       }
+      if (mode === 'many-sensors' && scenario.firstUnavailable) {
+        const [first, ...others] = data.receiver_paths.rows;
+        scoped.receiver_paths = { version: 1, rows: [
+          { kind: first.kind, scope: first.scope, source: first.source, basis: first.basis,
+            at: first.at, state: 'unavailable' }, ...others,
+        ] };
+      }
       if (mode === 'many-sensors' && scenario.removeLast) {
         scoped.receiver_paths = { version: 1, rows: data.receiver_paths.rows.slice(0, -1) };
       }

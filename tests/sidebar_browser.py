@@ -3108,6 +3108,51 @@ def check_sensor_units(post, width, capture=None, capture_guide=None):
     )
 
 
+def check_measurement_return(post, width):
+    """A retained report may lose its shortcut when another sensor recovers."""
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+              const done = arguments[0], scenario = {firstUnavailable:true};
+              const root = loadFixture('many-sensors', true, scenario).shadowRoot;
+              const get = id => root.getElementById(id);
+              const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+              (async () => {
+                await document.fonts.ready;
+                await frame();
+                const shortcut = get('measure-signal').querySelector('button');
+                shortcut.click();
+                await frame();
+                const report = root.activeElement, back = report.querySelector('.sensor-back');
+                if (report.dataset.currentSignal !== 'HA signal 2' || back?.innerText !== 'Back to measurements')
+                  return 'Missing measurement return';
+                back.focus();
+                let blurred = false;
+                back.addEventListener('blur', () => { blurred = true; }, {once:true});
+                scenario.firstUnavailable = false;
+                get('refresh').click();
+                await frame();
+                if (blurred || root.activeElement !== back || shortcut.isConnected ||
+                    back.innerText !== 'Back to overview' || back.scrollWidth > back.clientWidth + 1)
+                  return 'Old shortcut or return label survived recovery';
+                back.click();
+                await frame();
+                const target = get('go-sources'), box = target.getBoundingClientRect();
+                if (root.activeElement !== target || box.top < document.querySelector('.fixture').getBoundingClientRect().bottom ||
+                    box.bottom > innerHeight || get('measure-signal-source').innerText !== 'HA signal 1')
+                  return 'Overview fallback out of view or wrong measurement';
+                return 'ok';
+              })().then(done).catch(error => done(String(error)));
+            """,
+            "args": [],
+        },
+    )
+    if result != "ok":
+        raise AssertionError(f"Measurement return at {width}px. {result}")
+    print(f"PASS: Back named its new destination after sensor recovery at {width}px")
+
+
 def check_sensor_reload(post, width, capture=None):
     """Reusing a position must not carry a reader into another sensor's report."""
     result = post(
@@ -7629,6 +7674,7 @@ def exercise(root, session, output):
                     screenshot(root, session, width, height),
                 ),
             )
+            check_measurement_return(post, width)
             check_sensor_reload(post, width)
             check_sensor_gaps(post, width)
             check_reconnect(post, width)
@@ -9662,6 +9708,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         phone_height(1080)
     check_sensor_focus_loss(post)
     check_sensor_forced_colors(post)
+    check_measurement_return(post, 320)
     check_reconnect(post, 320)
     frame_phone_header(post, "#signal-status")
     save_capture(
