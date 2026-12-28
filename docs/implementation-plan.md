@@ -1434,6 +1434,9 @@ Overview groups the four choices and the settings link in one card
 when all four local sources are off. It omits the empty Measurements
 card only during this setup step. The panel tests check that a scanner
 reading, receiver recovery or earlier activity restores the usual view.
+The separate **Sample spectrum** card names the **Show sample** button.
+The browser checks that the two cards line up and keep their own padding
+at 320, 960 and 1360 px. Opening Spectrum still leaves the sample closed.
 For a missing sensor, the panel points to **Configure → Signal sensors**.
 The [options form](../custom_components/spectrum_observatory/config_flow.py)
 only offers **Close gaps in the panel** if another saved sensor remains.

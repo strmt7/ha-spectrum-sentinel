@@ -1631,7 +1631,7 @@
         background: var(--panel); border: 1px solid var(--line);
         border-radius: var(--radius); padding: var(--inset);
       }
-      [data-local-setup] .sheet { border: 0; padding: 0; }
+      [data-local-setup] .overview-layout .sheet { border: 0; padding: 0; }
       [data-local-setup] .roster-heading { display: none; }
       [data-local-setup] .roster { border-top: 1px solid var(--edge-color); }
       [data-local-setup] .roster dd { text-wrap: balance; }
@@ -10866,7 +10866,8 @@
       this.#powerCoverage(online ? model.receivers : [], data.at);
       const multiple = online && model.receivers.length > 1;
       const pending = pendingReceiver(model.receivers);
-      this.#text('next-step-title', multiple || pending ? 'Receiver coverage' : hasPower ? 'Live power' : data.feed_enabled ? 'Waiting for receiver data' : 'Spectrum receiver');
+      this.#text('next-step-title', multiple || pending ? 'Receiver coverage' : hasPower ? 'Live power'
+        : data.feed_enabled ? 'Waiting for receiver data' : guide ? 'Sample spectrum' : 'Spectrum receiver');
       this.#text('next-step-detail', !online ? 'Receiver status is unknown.'
         : multiple && hasPower ? 'Select a receiver. Each range runs from the first to the last frequency measured.'
         : hasPower ? 'View power by frequency. The sender runs on the device connected to your receiver.'
@@ -10874,6 +10875,7 @@
         : data.receiver_health?.state === 'disabled' ? 'Reports are paused. Your sender may still be running.'
         : data.power_sources.some(row => row.state === 'stale') ? 'The last reading is out of date. Check that the sender is running on the device connected to your receiver.'
         : data.feed_enabled ? 'Check the Home Assistant address and access key on your sender.'
+        : guide ? 'Open Spectrum and select “Show sample” to try the chart. Live readings need a separate spectrum receiver.'
         : 'Live readings need a separate spectrum receiver. A sample chart is available.');
     }
 

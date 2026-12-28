@@ -5937,6 +5937,27 @@ def check_panel_widths(post):
     )
 
 
+def check_setup_spacing(post, width):
+    """Keep the separate receiver card aligned with the setup card at every width."""
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+              const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+              const box = selector => root.querySelector(selector).getBoundingClientRect();
+              const setup = box('.overview-layout'), title = box('#trend-title');
+              const card = box('.next-step'), icon = box('.next-step > svg'), action = box('#go-spectrum');
+              return innerWidth === arguments[0] && card.top >= setup.bottom + 12 &&
+                card.left === setup.left && card.right === setup.right &&
+                icon.left === title.left && icon.left >= card.left + 12 && icon.top >= card.top + 12 &&
+                action.height >= 44 && action.right <= card.right - 12 && action.bottom <= card.bottom - 12;
+            """,
+            "args": [width],
+        },
+    ):
+        raise AssertionError(f"Receiver card lost its spacing at {width}px")
+
+
 def check_missing_measurements(post, width):
     """Keep each missing reading and its punctuation on the same line."""
     if not post(
@@ -7282,6 +7303,8 @@ def exercise(root, session, output):
             raise AssertionError((name, result))
         if name == "overview-empty-phone":
             check_missing_measurements(post, width)
+        if mode == "monitoring-off":
+            check_setup_spacing(post, width)
         selectors = marks.get((page, mode), ())
         if page == "overview" and mode == "activity" and width >= 700:
             selectors += ("#overview-wifi-plot meter",)
@@ -8445,6 +8468,7 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         },
     ):
         raise AssertionError("Missing or clipped local monitoring settings")
+    check_setup_spacing(post, 320)
     save_capture(
         output / "monitoring-off-phone.png", screenshot(root, session, 320, 1080)
     )

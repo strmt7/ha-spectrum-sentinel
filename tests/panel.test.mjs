@@ -3214,6 +3214,10 @@ test('disabled monitoring names the shipped options and offers one route back to
   const sheet = get('measurements').parentElement;
   assert.equal(sheet.hidden, true);
   assert.equal(get('measurement-note').closest('[hidden]'), sheet);
+  assert.equal(get('next-step-title').textContent, 'Sample spectrum');
+  assert.match(get('next-step-detail').textContent, /separate spectrum receiver/);
+  assert.ok(get('next-step-detail').textContent.includes('“' + get('example-toggle').textContent + '”'));
+  assert.equal(get('example-spectrum').hidden, true);
   assert.equal(get('roster-title').textContent, 'What you can monitor');
   assert.match(get('overview-mesh').textContent, /Zigbee, Z-Wave, Thread and Matter/);
   assert.equal(get('overview-sensor-row').hidden, false);
@@ -3243,6 +3247,7 @@ test('disabled monitoring names the shipped options and offers one route back to
     await update(sensor, mesh, wifi, ble);
     assert.equal(sheet.hidden, false);
     assert.equal(get('page-overview').hasAttribute('data-local-setup'), false);
+    assert.notEqual(get('next-step-title').textContent, 'Sample spectrum');
     assert.equal(get('roster-title').textContent, 'Sources');
     assert.equal(get('roster-ble').textContent, 'Bluetooth');
     assert.equal(get('overview-mesh').textContent, 'Diagnostics are off');
