@@ -2909,6 +2909,11 @@ the list, then close a review and return to the same event after an arrival.
 The [panel tests](../tests/panel.test.mjs) check that **File prepared**
 follows the available download through a timeout and a later successful
 refresh. Review `review-refresh-phone.png` for the event and file times.
+When both page controls fit on screen, changing pages keeps the scroll
+position. Compare the band and duration in **Related reports** with the
+saved review. Include a 1 Hz channel and a 1.04 s window. See the
+[selection tests](../tests/test_radio_context.py) for an earlier report
+with a shorter matching window and ties resolved by the earliest end.
 The [browser test](../tests/sidebar_browser.py) checks keyboard selection
 between two 32-character IDs at 320 px with enlarged text. See
 `event-filter-phone.png` and the [review guide](incident-review.md).

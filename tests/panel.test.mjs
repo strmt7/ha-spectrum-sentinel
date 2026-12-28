@@ -18456,6 +18456,66 @@ test('closing a prepared review revokes the file and returns to the same event a
   assert.deepEqual(revoked, ['blob:event', 'blob:event']);
 });
 
+test('event list and review show the same exact channel edges, duration and arrival evidence', async t => {
+  const narrow = { id: 'rx', medium: 'FSK', measured_at: empty.at + 1,
+    window_s: 1.04, center_hz: 2440000000, bandwidth_hz: 1, metrics: { busy_pct: 0 } };
+  const wide = { ...narrow, id: 'bridge', bandwidth_hz: 2000000 };
+  const reports = [narrow, wide];
+  const rise = { ...exportRise, radio_context: reports };
+  const file = { ...exportFile, radio_context: reports, context_review: {
+    at_detection: ['matched'], at_export: [
+      { ...narrow, reason: 'matched', context_index: 0, received_later: true },
+      { ...wide, reason: 'matched', context_index: 1, received_later: false },
+      { ...wide, reason: 'unknown_band', center_hz: 1e12 + 1, window_s: -2 },
+    ],
+  } };
+  const { root, setViewer, requests } = mount(t, request => request.type.endsWith('/snapshot')
+    ? { ...empty, recent_rises: [rise] } : file, {}, false, 'events');
+  dom.window.URL.createObjectURL = () => 'blob:bands';
+  dom.window.URL.revokeObjectURL = () => {};
+  const locale = number_format => setViewer(adminViewer, true, { locale: { number_format } });
+  locale('comma_decimal');
+  await tick();
+  root.querySelector('#rises-rows details').open = true;
+  root.querySelector('.prepare-evidence').click();
+  await tick();
+  const history = () => root.querySelector('#rises-rows details');
+  const review = root.getElementById('context-review');
+  for (const target of [history(), review]) {
+    assert.match(target.textContent, /2,439,999,999\.5 – 2,440,000,000\.5 Hz/);
+    assert.match(target.textContent, /2,439 – 2,441 MHz/);
+    assert.match(target.textContent, /1\.04 s/);
+  }
+  assert.match(review.textContent, /shortest matching window/);
+  assert.doesNotMatch(review.textContent, /Each source shows its latest report/);
+  const [late, prior, unknown] = review.querySelectorAll('li');
+  assert.match(late.textContent, /Received after detection/);
+  assert.match(prior.textContent, /Received before detection/);
+  assert.match(unknown.textContent, /Arrival order unknown.*Unknown duration.*Band unknown/);
+  assert.doesNotMatch(unknown.textContent, /bridge|Busy|Received before/);
+  locale('decimal_comma');
+  assert.ok(history().open);
+  for (const target of [history(), review]) {
+    assert.match(target.textContent, /2\.439\.999\.999,5 – 2\.440\.000\.000,5 Hz/);
+    assert.match(target.textContent, /2\.439 – 2\.441 MHz/);
+    assert.match(target.textContent, /1,04 s/);
+  }
+  assert.equal(requests.length, 2);
+});
+
+test('partial event reports keep a valid center and raw signals without inventing a width or rate', async t => {
+  const partial = { id: 'rx', medium: 'FSK', measured_at: empty.at, center_hz: 433920000,
+    metrics: { busy_pct: 100, rssi_dbm: -70 } };
+  const tiny = { ...partial, window_s: .99999999999, bandwidth_hz: 2 };
+  const row = { ...exportRise, radio_context: [partial, tiny] };
+  const { root } = mount(t, () => ({ ...empty, recent_rises: [row] }), {}, false, 'events');
+  await tick();
+  const [first, second] = root.querySelectorAll('#rises-rows li');
+  assert.match(first.textContent, /Unknown duration.*Center 433[.,]92 MHz · Width unknown.*RSSI -70 dBm/);
+  assert.doesNotMatch(first.textContent, /Busy/);
+  assert.match(second.textContent, /0[.,]99999999999 s window.*Busy 100%/);
+});
+
 test('prepared review separates late telemetry, refuses unknown labels and clears with its export', async t => {
   const match = { id: '<img src=x>', metrics: { busy_pct: 0 } };
   const report = { measured_at: empty.at + 1, window_s: 2, center_hz: 2440000000, bandwidth_hz: 1 };
@@ -18480,7 +18540,7 @@ test('prepared review separates late telemetry, refuses unknown labels and clear
   assert.equal(review.hidden, false);
   assert.match(review.textContent, /-41 dBFS.*No gaps.*At detection.*Incomplete frequency range.*Last checked/);
   assert.match(review.textContent, /Received after detection.*GMT.*999[.,]5.*Busy 0%.*Timestamps in UTC/);
-  assert.match(review.textContent, /Band unknown.*Report expired/);
+  assert.match(review.textContent, /Center .* MHz · Width unknown.*Report expired/);
   assert.equal(review.querySelectorAll('li').length, 3);
   assert.equal(review.querySelector('img'), null);
   assert.doesNotMatch(review.textContent, /private-label/);

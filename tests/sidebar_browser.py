@@ -4661,6 +4661,8 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   if (root.activeElement !== root.querySelector('#evidence-save') ||
       !section.querySelector('time').textContent.includes('2027-01-15, 13:44:48.000 GMT+5:45') ||
       !root.querySelector('#evidence-status').textContent.includes('2027-01-15, 13:44:48 GMT+5:45') ||
+      !section.textContent.includes('shortest matching window') ||
+      !section.textContent.includes('2.436 – 2.438 MHz') ||
       !section.textContent.includes('Received after detection') || section.querySelectorAll('li').length !== 2 ||
       box.left < 0 || box.right > innerWidth || section.scrollWidth > section.clientWidth + 1 ||
       document.documentElement.scrollWidth > innerWidth + 1) return next('Invalid review layout');
@@ -4791,6 +4793,7 @@ def check_event_list(post, width, font):
         const action = row.querySelector('button').getBoundingClientRect();
         next(innerWidth === width && cells.length === 7 &&
           row.querySelector('details').open && row.textContent.includes('Bridge 1') &&
+          row.textContent.includes('2.436 – 2.438 MHz') &&
           action.height >= 44 && action.left >= 0 && action.right <= width &&
           cells.every(cell => {
             const rect = cell.getBoundingClientRect();
@@ -4822,8 +4825,9 @@ requestAnimationFrame(() => {
   get('tab-events').click();
   requestAnimationFrame(() => {
     const bar = get('event-pages-end');
-    bar.lastElementChild.focus();
-    bar.scrollIntoView({block:'center', behavior:'instant'});
+    window.scrollTo({top:0, behavior:'instant'});
+    bar.lastElementChild.focus({preventScroll:true});
+    bar.scrollIntoView({block:'nearest', behavior:'instant'});
     done(root.activeElement === bar.lastElementChild && get('event-filter').hidden &&
       bar.querySelector('output').textContent === 'Events 1–4 of 24' &&
       bar.firstElementChild.getAttribute('aria-disabled') === 'true');
@@ -4847,6 +4851,7 @@ const buttons = [...root.querySelectorAll('.event-pages button')];
 const rows = [...get('rises-rows').children].filter(row => row.getClientRects().length);
 const range = 'Events ' + start + '–' + (start + 3) + ' of 24';
 return root.activeElement === top.lastElementChild && rows.length === 4 &&
+  (innerWidth !== 1360 || window.scrollY === 0) &&
   top.getBoundingClientRect().top >= document.querySelector('.fixture').getBoundingClientRect().bottom &&
   rows[0].getBoundingClientRect().top < innerHeight && get('rises-table').scrollTop === 0 &&
   rows.every((row, i) => parseInt(row.querySelector('button').dataset.evidenceId, 16) === start + i - 1) &&

@@ -983,7 +983,8 @@
       Number.isFinite(values?.[key]) && values[key] >= low && values[key] <= high)
       .map(([key, label, unit]) => ({ key, value: values[key], text: label + ' ' + fmt.metricNumber(values[key]) + unit }));
   }
-  const metricText = (fmt, values) => radioReadings(fmt, values, true).map(reading => reading.text).join(' · ');
+  const metricText = (fmt, values, seconds) =>
+    radioReadings(fmt, values, validWindow(seconds)).map(reading => reading.text).join(' · ');
   const radioID = value => typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,31}$/.test(value);
   function matchingBandButton(list, origin) {
     const matches = Array.from(list.querySelectorAll('button[data-band]')).filter(button =>
@@ -1003,6 +1004,26 @@
     button.setAttribute('aria-label', 'View readings for ' + label);
     return button;
   }
+  const validChannel = (center, width) => boundedInt(center, 1, 1e12) && boundedInt(width, 1, 2e12) &&
+    width < 2 * center && 2 * center + width <= 2e12;
+  const validWindow = seconds => Number.isFinite(seconds) && seconds >= .001 && seconds <= 300;
+
+  function reportBand(fmt, { center_hz: center, bandwidth_hz: width }) {
+    if (!boundedInt(center, 1, 1e12)) return 'Band unknown';
+    if (!validChannel(center, width)) return 'Center ' + fmt.mhz(center) + ' · Width unknown';
+    const low = center - width / 2, high = center + width / 2;
+    // Six places in MHz preserve whole hertz. An odd width has half-Hz edges.
+    return width % 2 || width < 1000 ? fmt.fine(low) + ' – ' + fmt.fine(high) + ' Hz'
+      : fmt.shortFreq(low) + ' – ' + fmt.shortFreq(high) + ' MHz';
+  }
+
+  function reportWindow(fmt, seconds) {
+    if (!validWindow(seconds)) return '';
+    const nanos = Math.round(seconds * 1e9);
+    if (seconds < 1 && nanos / 1e9 === seconds) return fmt.fine(nanos / 1e6) + ' ms';
+    return fmt.metricNumber(seconds) + ' s';
+  }
+
   function radioReports(fmt, data) {
     if (!Array.isArray(data.radio_sources)) return [];
     const reports = [];
@@ -1015,17 +1036,15 @@
       const channel = [];
       if (fresh && boundedInt(center, 1, 1e12)) {
         channel.push(fmt.mhz(center));
-        if (boundedInt(width, 1, 2e12) && width < 2 * center && 2 * center + width <= 2e12) {
+        if (validChannel(center, width)) {
           const label = fmt.frequencyWidth(width);
           channel.push(label + ' wide');
         }
       }
-      const seconds = row.window_s;
-      const hasWindow = fresh && Number.isFinite(seconds) && seconds >= 0.001 && seconds <= 300;
-      const readings = fresh ? radioReadings(fmt, row.metrics, hasWindow) : [];
+      const duration = fresh ? reportWindow(fmt, row.window_s) : '';
+      const readings = fresh ? radioReadings(fmt, row.metrics, !!duration) : [];
       if (fresh && !readings.length) continue;
-      const windowLabel = hasWindow
-        ? (seconds < 1 ? fmt.fine(seconds * 1000) + ' ms' : fmt.fine(seconds) + ' s') + ' window' : '';
+      const windowLabel = duration ? duration + ' window' : '';
       const timing = [age(row.measured_at, data.at), windowLabel].filter(Boolean);
       reports.push({ id: row.id, medium: row.medium, measuredAt: row.measured_at,
         key: row.id + '/' + row.medium, fresh, channel, readings, timing, windowLabel });
@@ -8449,7 +8468,7 @@
             this.table.scrollTop = 0;
             const top = this.bars[0];
             (step < 0 ? top.firstElementChild : top.lastElementChild).focus({ preventScroll: true });
-            if (bar !== top) top.scrollIntoView?.({ block: 'start', behavior: 'instant' });
+            if (bar !== top) top.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
           });
         }
       }
@@ -12488,17 +12507,15 @@
           ? file.radio_context?.[check.context_index] : null;
         const label = report ? report.id + ' · ' : '';
         item.append(element('strong', label + contextReasons.get(check.reason)));
-        const timing = check.received_later ? 'Received after detection' : 'Already available at detection';
+        const timing = check.received_later === true ? 'Received after detection'
+          : check.received_later === false ? 'Received before detection' : 'Arrival order unknown';
         item.append(element('div', timing));
         if (check.reason !== 'expired') {
-          const windowText = () => Number.isFinite(check.window_s) ? this.#fmt.fine(check.window_s) + ' s' : 'Unknown duration';
-          const band = () => Number.isFinite(check.center_hz) && Number.isFinite(check.bandwidth_hz)
-            ? this.#fmt.fine(check.center_hz - check.bandwidth_hz / 2) + ' – ' + this.#fmt.fine(check.center_hz + check.bandwidth_hz / 2) + ' Hz'
-            : 'Band unknown';
+          const windowText = () => reportWindow(this.#fmt, check.window_s) || 'Unknown duration';
           item.append(timestamp('Report ' + (list.childElementCount + 1) + ' ended', check.measured_at, () => windowText() + ' ending '),
-            labelled('div', band));
+            labelled('div', () => reportBand(this.#fmt, check)));
         }
-        if (report) item.append(labelled('div', () => metricText(this.#fmt, report.metrics)));
+        if (report) item.append(labelled('div', () => metricText(this.#fmt, report.metrics, check.window_s)));
         list.append(item);
       }
       const summary = element('div', '');
@@ -12516,9 +12533,10 @@
       const reports = element('div', '');
       reports.className = 'review-reports';
       reports.append(element('h4', 'At detection'), labelled('p', () => detected() || 'No saved radio reports.'),
-        element('h4', 'Last checked'), exported,
-        element('p', 'Each source shows its latest report. Some sources share a radio.'),
-        list.childElementCount ? list : element('p', 'No saved radio reports.'));
+        element('h4', 'Last checked'), exported);
+      if (list.childElementCount) {
+        reports.append(element('p', 'Each source shows its shortest matching window. If none matched, you see its latest report. Sources can share a radio.'), list);
+      } else reports.append(element('p', 'No saved radio reports.'));
       if (exact.childElementCount > 1) reports.append(exact);
       comparison.append(reports);
       section.append(summary, comparison);
@@ -12773,8 +12791,10 @@
           const list = element('ul', '');
           for (const report of reports) {
             const item = element('li', '');
-            const band = `${this.#fmt.mhz(report.center_hz - report.bandwidth_hz / 2)} – ${this.#fmt.mhz(report.center_hz + report.bandwidth_hz / 2)}`;
-            item.append(element('strong', `${report.id} · ${report.medium}`), element('div', `${this.#fmt.stamp(report.measured_at)} · ${this.#fmt.duration(report.window_s)} window · ${band}`), element('div', metricText(this.#fmt, report.metrics)));
+            const duration = reportWindow(this.#fmt, report.window_s);
+            item.append(element('strong', `${report.id} · ${report.medium}`),
+              element('div', this.#fmt.stamp(report.measured_at) + ' · ' + (duration ? duration + ' window' : 'Unknown duration')),
+              element('div', reportBand(this.#fmt, report)), element('div', metricText(this.#fmt, report.metrics, report.window_s)));
             list.append(item);
           }
           const note = element('p', 'Related reports overlap in time and frequency. They can’t tell you what caused the increase.');

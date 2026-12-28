@@ -77,9 +77,14 @@ bin center f. A bin spacing is not an observed receiver bandwidth.
 | outside_band | f falls outside [center − width/2, center + width/2). |
 | matched | Both comparisons succeeded. |
 
-For a 1 Hz channel the lower half-Hz boundary counts and the upper one
-does not. Touching only part of the bin away from its center never
-qualifies. Missing measurement timestamps are rejected at admission.
+The list and review show channel edges in Hz for widths below 1 kHz or
+an odd number of hertz. For example, a 1 Hz channel centered on 900 Hz
+runs from 899.5 Hz up to 900.5 Hz. The lower edge counts and the upper
+one does not. Wider even widths use MHz. Touching only part of the bin
+away from its center never qualifies. Missing measurement timestamps are
+rejected at admission. When the report has a center frequency without
+a width, the review shows the center alone. Percentage readings require
+a valid time window. A missing arrival flag leaves the order unknown.
 Each source retains at most 32 usable reports plus its latest reading.
 A source replacement retires its previous context. A noisy route cannot
 evict a different route's reports by filling its own queue. Routes can
