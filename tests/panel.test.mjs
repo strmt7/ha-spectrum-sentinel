@@ -3094,9 +3094,15 @@ test('disabled monitoring names the shipped options and offers one route back to
   const links = () => [...get('page-overview').querySelectorAll('a:not([hidden])')]
     .filter(link => link.getAttribute('href') === get('settings-link').getAttribute('href'));
   await tick();
-  assert.equal(get('overview-mesh').textContent, 'Diagnostics are off');
+  assert.equal(get('signal-status').textContent, 'Nearby monitoring is off');
+  assert.equal(get('trend-title').textContent, 'Set up monitoring');
+  assert.match(get('trend-empty-detail').textContent, /gear next to Spectrum Observatory/);
+  assert.equal(get('roster-title').textContent, 'What you can monitor');
+  assert.match(get('overview-mesh').textContent, /Zigbee, Z-Wave, Thread and Matter/);
   assert.equal(get('overview-sensor-row').hidden, false);
-  assert.equal(get('overview-sensors').textContent, 'Monitoring is off');
+  assert.match(get('overview-sensors').textContent, /8 sensors.*dBm or dB/);
+  assert.match(get('overview-ble').textContent, /addresses.*last minute/);
+  assert.match(get('overview-wifi').textContent, /Linux adapters/);
   assert.equal(get('sensor-disabled-link').hidden, true);
   assert.equal(get('signal-detail').textContent, '');
   assert.equal(get('go-sources').textContent, 'View source details');
@@ -3106,11 +3112,32 @@ test('disabled monitoring names the shipped options and offers one route back to
   for (const [index, key] of ['use_ha_signal_strength', 'use_mesh_diagnostics', 'use_local_wifi', 'use_bluetooth'].entries()) {
     const label = options.step.init.data[key];
     assert.equal(label, config.step.user.data[key]);
+    assert.equal(get('roster-' + ['sensor', 'mesh', 'wifi', 'ble'][index]).textContent, label);
     assert.ok(guides[index].textContent.includes('“' + label + '”'), guides[index].textContent);
   }
+  for (const extra of [
+    { trends: [{ at: empty.at, wifi: 0, ble: null }] },
+    { feed_enabled: true },
+    { receiver_health: { state: 'disabled', receivers: [] } },
+    { wifi_sources: live.wifi_sources },
+    { power_sources: live.power_sources },
+  ]) {
+    Object.assign(snapshot, extra);
+    await update(sensor, mesh, wifi, ble);
+    assert.equal(get('page-overview').hasAttribute('data-local-setup'), false);
+    assert.equal(get('roster-title').textContent, 'Sources');
+    assert.equal(get('roster-ble').textContent, 'Bluetooth');
+    assert.equal(get('overview-mesh').textContent, 'Diagnostics are off');
+    assert.equal(get('overview-sensors').textContent, 'Monitoring is off');
+    for (const key of Object.keys(extra)) delete snapshot[key];
+    Object.assign(snapshot, empty, { ble: { state: 'disabled' } });
+  }
+  await update(sensor, mesh, wifi, ble);
+  assert.equal(get('trend-title').textContent, 'Set up monitoring');
   snapshot.ble = live.ble;
   for (const rows of [[sensor, mesh], [mesh], [sensor]]) {
     await update(...rows);
+    assert.equal(get('page-overview').hasAttribute('data-local-setup'), false);
     assert.deepEqual(links(), [get('source-settings')]);
   }
   get('source-settings').focus();

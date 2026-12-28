@@ -279,6 +279,11 @@ class SpectrumOptionsFlow(config_entries.OptionsFlow):
             if selected:
                 result[SIGNAL_IDS] = selected
             if not errors:
+                # Until the first edit, entry.data already supplies these
+                # settings. Copying them into empty options triggers a reload
+                # and drops the receiver baselines and recent events.
+                if not self.config_entry.options and result == current:
+                    result = {}
                 return self.async_create_entry(title="", data=result)
         return self.async_show_form(
             step_id="init",

@@ -1587,6 +1587,25 @@
       .plot-empty strong { font-size: 1.07rem; }
       #trend-empty[data-setup] { min-height: 0; margin-top: 8px; padding: 0; border: 0; background: none; }
       #trend-empty[data-setup] svg { display: none; }
+      [data-local-setup] #overview-wifi-settings {
+        margin-top: 8px; padding: 8px 16px; border-radius: 8px;
+        background: var(--wave); color: var(--page); text-decoration: none; text-align: center;
+      }
+      [data-local-setup] #overview-wifi-settings:hover { text-decoration: underline; }
+      [data-local-setup] .overview-layout { grid-template-columns: minmax(0, 1fr); }
+      @container observatory (width > 36rem) {
+        [data-local-setup] .roster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; }
+        [data-local-setup] .roster > div { border: 0; padding-bottom: 0; }
+      }
+      @container observatory (width > 72rem) {
+        [data-local-setup] .roster { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      }
+      @container observatory (width > 52rem) {
+        [data-local-setup] #trend-empty {
+          grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 20px;
+        }
+        [data-local-setup] #overview-wifi-settings { margin-top: 0; }
+      }
       #sensor-outages { width: 100%; margin: 0; font-size: var(--body); container: sensor-gaps / inline-size; }
       #sensor-outages div {
         position: relative; min-height: 45px; /* 44px hit area plus the divider */
@@ -2940,7 +2959,7 @@
             <h2 id="roster-title">Sources</h2>
             <dl class="roster">
               <div id="overview-radio-row" hidden><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12h5l3-8 4 16 3-8h5"/></svg>External radios</dt><dd id="overview-radio"></dd></div>
-              <div id="overview-sensor-row" hidden><dt id="overview-sensor-label"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20v-3m5 3v-8m5 8V8m5 12V3"/></svg>Signal sensors</dt>
+              <div id="overview-sensor-row" hidden><dt id="overview-sensor-label"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 20v-3m5 3v-8m5 8V8m5 12V3"/></svg><span id="roster-sensor">Signal sensors</span></dt>
                 <dd><span id="overview-sensors" role="status" aria-labelledby="overview-sensor-label" aria-atomic="true"><button class="source-count" id="sensor-count-link" type="button" aria-controls="page-sources" hidden></button><span id="sensor-summary"></span></span>
                   <div id="sensor-limit" hidden></div>
                   <button type="button" id="sensor-gap-link" hidden>Check missing readings</button>
@@ -2948,7 +2967,7 @@
                   <a class="wifi-settings" id="sensor-disabled-link" href="/config/entities" hidden>Open Entities</a>
                 </dd>
               </div>
-              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1"/></svg>Wi-Fi</dt><dd><span id="overview-wifi"><button class="source-count" id="wifi-count-link" type="button" aria-controls="page-sources" hidden></button><span id="wifi-summary">Waiting for an update</span></span>
+              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-3 8 0M12 20h.1"/></svg><span id="roster-wifi">Wi-Fi</span></dt><dd><span id="overview-wifi"><button class="source-count" id="wifi-count-link" type="button" aria-controls="page-sources" hidden></button><span id="wifi-summary">Waiting for an update</span></span>
                 <details id="wifi-limits" class="reading-guide" hidden>
                   <summary id="overview-wifi-limit" hidden></summary>
                   <div class="overview-pages" id="overview-limit-pages" role="group" aria-label="Sources with omitted interfaces" hidden></div>
@@ -2972,8 +2991,8 @@
                 <button id="wifi-detail-link" type="button" aria-controls="page-sources" hidden>View Wi-Fi link</button>
                 <button id="wifi-queue-link" type="button" hidden></button>
                 <button id="wifi-radio-link" type="button" hidden>View radio timing</button><button id="wifi-cache-link" type="button" hidden></button><button id="wifi-stale-link" type="button" hidden></button></dd></div>
-              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg>Bluetooth</dt><dd><span id="overview-ble"><button class="source-count" id="ble-count-link" type="button" aria-controls="page-sources" hidden></button><span id="ble-summary">Waiting for an update</span><span id="ble-selection"></span><span id="ble-unmatched-summary"></span><span id="ble-stopped"></span></span><button id="ble-activity-link" type="button" hidden>View scanner activity</button><span id="overview-ble-setup" class="ble-setup"></span></dd></div>
-              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 7 6 16m12 0-5-9M8 18h8M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M2 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0M16 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg>Mesh networks</dt><dd><span id="overview-mesh" role="status" aria-atomic="true"><button class="source-count" id="mesh-count-link" type="button" aria-controls="page-sources" hidden></button><span id="mesh-summary">Waiting for an update</span><span id="mesh-outages"></span></span>
+              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg><span id="roster-ble">Bluetooth</span></dt><dd><span id="overview-ble"><button class="source-count" id="ble-count-link" type="button" aria-controls="page-sources" hidden></button><span id="ble-summary">Waiting for an update</span><span id="ble-selection"></span><span id="ble-unmatched-summary"></span><span id="ble-stopped"></span></span><button id="ble-activity-link" type="button" hidden>View scanner activity</button><span id="overview-ble-setup" class="ble-setup"></span></dd></div>
+              <div><dt><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M11 7 6 16m12 0-5-9M8 18h8M9 5a3 3 0 1 0 6 0 3 3 0 1 0-6 0M2 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0M16 18a3 3 0 1 0 6 0 3 3 0 1 0-6 0"/></svg><span id="roster-mesh">Mesh networks</span></dt><dd><span id="overview-mesh" role="status" aria-atomic="true"><button class="source-count" id="mesh-count-link" type="button" aria-controls="page-sources" hidden></button><span id="mesh-summary">Waiting for an update</span><span id="mesh-outages"></span></span>
                 <button id="mesh-limit-link" type="button" hidden>See what was skipped</button>
                 <button id="mesh-entry-link" type="button" hidden>Check inactive integrations</button>
                 <button id="mesh-history-link" type="button" hidden>View mesh history</button></dd></div>
@@ -6424,6 +6443,11 @@
 
   const hasActivity = row => Number.isFinite(row.wifi) || Number.isFinite(row.ble);
 
+  const localSourceNames = {
+    wifi: 'Nearby Wi-Fi', ble: 'Nearby Bluetooth',
+    sensor: 'Signal strength sensors', mesh: 'Mesh and Matter diagnostics',
+  };
+
   // Only an anonymous, unchecked placeholder describes a local opt-out.
   // A checked provider or an individual sensor can be disabled independently.
   function sourceOptions(paths, bleState) {
@@ -6438,14 +6462,14 @@
     const off = rows => rows.length === 1 && rows[0].state === 'disabled' &&
       rows[0].source == null && rows[0].at == null && rows[0].basis == null;
     const localWifi = wifi.length === 1 && (wifi[0].state !== 'disabled' || off(wifi)) ? wifi[0].state : undefined;
-    if (localWifi === 'disabled') labels.set(wifi[0], 'Nearby Wi-Fi');
-    if (off(ble) && bleState === 'disabled') labels.set(ble[0], 'Nearby Bluetooth');
+    if (localWifi === 'disabled') labels.set(wifi[0], localSourceNames.wifi);
+    if (off(ble) && bleState === 'disabled') labels.set(ble[0], localSourceNames.ble);
     const sensor = sensors[0];
     const sensorsOff = off(sensors) && sensor.kind === 'ha_signal' && sensor.selected == null &&
       sensor.waiting_reason == null && sensor.disabled_signal == null && sensor.signal_dbm == null && sensor.signal_db == null;
-    if (sensorsOff) labels.set(sensor, 'Signal strength sensors');
+    if (sensorsOff) labels.set(sensor, localSourceNames.sensor);
     const meshOff = off(mesh) && mesh[0].family === 'mesh' && mesh[0].check_age_s == null;
-    if (meshOff) labels.set(mesh[0], 'Mesh and Matter diagnostics');
+    if (meshOff) labels.set(mesh[0], localSourceNames.mesh);
 
     // Matter can report several transports. A single transport cannot
     // establish the state of the entire integration.
@@ -10358,6 +10382,18 @@
       this.$('go-sources').dataset.target = target;
       this.$('go-sources').dataset.observer = target === 'wifi-title' ? model.observers.primary?.key ?? '' : '';
       const cache = model.localWifi;
+      // Offer a starting point only for a confirmed opt-out. Preserve the
+      // normal overview for history, remote sources and receiver recovery.
+      const guide = online && model.options.labels.size === 4 && target === 'coverage-title' &&
+        !hasChart && !model.reports.length && !model.receivers.length && !data.feed_enabled &&
+        !data.wifi_sources.length && !data.sweep_sources?.length && !data.recent_rises?.length &&
+        data.receiver_health?.state !== 'disabled';
+      this.$('page-overview').toggleAttribute('data-local-setup', guide);
+      this.#text('roster-title', guide ? 'What you can monitor' : 'Sources');
+      this.#text('roster-wifi', guide ? localSourceNames.wifi : 'Wi-Fi');
+      this.#text('roster-ble', guide ? localSourceNames.ble : 'Bluetooth');
+      this.#text('roster-sensor', guide ? localSourceNames.sensor : 'Signal sensors');
+      this.#text('roster-mesh', guide ? localSourceNames.mesh : 'Mesh networks');
       const wifiMessage = wifi.length ? wifiResultCount(this.#fmt, wifiCount)
         : model.observers.radioSource ? 'Whole-radio timing available'
         : model.surveySource?.channelBusy?.length ? 'Busy time by channel'
@@ -10382,7 +10418,7 @@
       // Only a fully reconciled count can take the reader to a particular interface.
       const single = online && !omitted && wifi.length === 1 && model.contributions.length === 1;
       const channelSource = this.#wifiTarget('wifi-count-link', single ? model.contributions : [], item => item.identity);
-      this.#sourceCount('wifi', online ? wifiMessage : 'Unavailable',
+      this.#sourceCount('wifi', guide ? 'See saved results and link quality from Linux adapters.' : online ? wifiMessage : 'Unavailable',
         channelSource && 'View channels for ' + channelSource.label);
       this.#showWifiLimits(omitted ? model : null);
       this.#wifiCounts(online ? model.contributions : []);
@@ -10415,7 +10451,8 @@
       this.#text('wifi-stale-link', staleCount ? 'Check ' + this.#fmt.num(staleCount) + (staleCount === 1 ? ' stale source' : ' stale sources') : '');
       const scanners = online ? model.scanners : {};
       const showCount = online && Number.isFinite(bleCount);
-      this.#sourceCount('ble', online ? bleMessage : 'Unavailable', showCount && 'View Bluetooth readings');
+      this.#sourceCount('ble', guide ? 'Count addresses seen by your scanners in the last minute.' : online ? bleMessage : 'Unavailable',
+        showCount && 'View Bluetooth readings');
       const { unmatched } = scanners;
       const redundant = unmatched && !scanners.group && (unmatched.all || scanners.incomplete);
       this.#text('ble-selection', redundant ? '' : scanners.selection || '');
@@ -10454,7 +10491,8 @@
       const sensorSummary = sensorsOff ? 'Monitoring is off' : disabled ? 'Disabled sensor found' : selected || model.signalGaps
         ? this.#fmt.num(sensors.length) + ' of ' + this.#fmt.num(tracked) + ' reporting'
         : tracked ? this.#fmt.num(tracked) + (tracked === 1 ? ' recent report' : ' recent reports') : '';
-      this.#sourceCount('sensor', sensorSummary, online && tracked && 'View all signal sensor reports');
+      this.#sourceCount('sensor', guide ? 'Track up to ' + this.#fmt.num(MAX_SIGNAL_SENSORS) + ' sensors that report dBm or dB.' : sensorSummary,
+        online && tracked && 'View all signal sensor reports');
       this.$('sensor-limit').hidden = !disabled && !selected && tracked !== MAX_SIGNAL_SENSORS;
       this.#text('sensor-limit', disabled ? 'Filter by Disabled in Entities.' : missingSelection ? 'Missing sensors keep their numbers.'
         : selected ? 'Numbers match your list in settings.' : tracked === MAX_SIGNAL_SENSORS
@@ -10490,11 +10528,13 @@
       this.$('overview-sensor-row').hidden = !tracked && !disabled && !sensorsOff;
       const meshSummary = this.#hass?.user && !this.#evidenceViewer ? 'Administrator access required'
         : !online || !paths ? 'Unavailable' : model.options.meshSummary || status.message;
-      this.#sourceCount('mesh', status.reports || meshSummary, status.reports && 'View mesh reports', status.message);
+      this.#sourceCount('mesh', guide ? 'Check reports from Zigbee, Z-Wave, Thread and Matter.' : status.reports || meshSummary,
+        status.reports && 'View mesh reports', status.message);
       const showGaps = online && !hasChart && target === 'sensor-gap' && model.selectedGaps.length > 0;
       this.#sensorOutages(showGaps ? model.selectedGaps : []);
-      const [activityTitle, activityDetail, offerSettings] = showGaps
-        ? ['Signal strength', 'Choose a sensor to see what to check.']
+      const [activityTitle, activityDetail, offerSettings] = guide
+        ? ['Set up monitoring', 'Select the gear next to Spectrum Observatory, then turn on the sources you want.', true]
+        : showGaps ? ['Signal strength', 'Choose a sensor to see what to check.']
         : activityMessage(online, model, data.ble, cache);
       // Keep one settings link. When a chart or another preview fills the
       // activity area, the same action stays accessible in Sources.

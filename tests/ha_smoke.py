@@ -1695,8 +1695,9 @@ async def check_scanner_selection(hass, admin, ids, entry):
     )
 
 
-async def check_rise_retention(admin, ids, runtime):
+async def check_rise_retention(hass, entry, admin, ids):
     """Populate real detections without a wall-clock wait between fixtures."""
+    runtime = entry.runtime_data
     frame_type = sys.modules[f"custom_components.{DOMAIN}.power"].SpectrumFrame
     now, steady = time.time(), time.monotonic()
     oldest = None
@@ -1727,6 +1728,30 @@ async def check_rise_retention(admin, ids, runtime):
     history = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
     retained = [row["evidence_id"] for row in history["recent_rises"]]
     assert len(retained) == len(set(retained)) == 24 and oldest not in retained
+    # First-run preferences live in entry.data. Even an identical copy in
+    # entry.options would trigger a reload and discard all 24 events.
+    before = entry.options
+    assert not before
+    for collapsed in (True, False):
+        flow = await hass.config_entries.options.async_init(entry.entry_id)
+        fields = flow["data_schema"]({})
+        if collapsed:
+            fields.pop("external_receivers")
+            fields.pop("signal_selection")
+        result = await hass.config_entries.options.async_configure(
+            flow["flow_id"], fields
+        )
+        assert result["type"] == "create_entry"
+        await asyncio.wait_for(hass.async_block_till_done(), 5)
+        assert entry.runtime_data is runtime, (
+            "Unchanged options reloaded the integration"
+        )
+        assert entry.options is before and runtime.current_options
+        current = await ws_call(admin, next(ids), DOMAIN + "/snapshot", view="summary")
+        assert [row["evidence_id"] for row in current["recent_rises"]] == retained
+    print(
+        "PASS: unchanged initial options preserved the running receiver and 24 events"
+    )
     await ws_call(
         admin, next(ids), EVIDENCE_COMMAND, error="not_found", evidence_id=oldest
     )
@@ -3232,7 +3257,15 @@ async def run(config_dir):
                 == "Allow external receiver reports"
             )
             assert messages[f"{receiver_prefix}.data_description.collector_key"]
+            hints = f"{prefix}.step.{step}.data_description"
+            assert (
+                "addresses seen in the last minute"
+                in messages[f"{hints}.use_bluetooth"]
+            )
+            assert "start a scan" in messages[f"{hints}.use_local_wifi"]
             if category == "options":
+                warning = messages[f"{prefix}.step.{step}.description"]
+                assert "Save any events" in warning and "history" in warning
                 signal_prefix = f"{prefix}.step.{step}.sections.signal_selection"
                 hint = messages[
                     f"{signal_prefix}.data_description.remove_missing_signals"
@@ -5575,7 +5608,7 @@ async def run(config_dir):
                         error="not_found",
                         evidence_id=evidence_id,
                     )
-                    await check_rise_retention(admin, admin_ids, entry.runtime_data)
+                    await check_rise_retention(hass, entry, admin, admin_ids)
                     await check_collector_rotation(
                         hass, client, entry, key, admin, admin_ids
                     )

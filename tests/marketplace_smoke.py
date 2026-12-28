@@ -184,6 +184,26 @@ async def check_entry(hass, root, manifest):
             assert path["family"] == "mesh"
     [wifi_interface] = [row for row in paths if row["kind"] == "wifi_interface"]
     assert wifi_interface["state"] == "disabled" and "counts" not in wifi_interface
+
+    # A first visit to options must not restart even an all-off installation.
+    # A real edit and a return to the setup values must both take effect.
+    for enabled in (False, True, False):
+        options = await hass.config_entries.options.async_init(entry.entry_id)
+        fields = options["data_schema"]({})
+        changed = fields["use_ha_signal_strength"] != enabled
+        fields["use_ha_signal_strength"] = enabled
+        saved = await hass.config_entries.options.async_configure(
+            options["flow_id"], fields
+        )
+        assert saved["type"] == "create_entry"
+        await asyncio.wait_for(hass.async_block_till_done(), 5)
+        assert entry.state is config_entries.ConfigEntryState.LOADED
+        assert (entry.runtime_data is not runtime) == changed
+        runtime = entry.runtime_data
+        assert (runtime.managed_signals is not None) == enabled
+        assert runtime.current_options and not runtime.digest
+    print("PASS: unchanged setup kept history in place and real edits reloaded")
+
     module = sys.modules[f"custom_components.{DOMAIN}.config_flow"]
     assert Path(module.__file__) == root / COMPONENT / "config_flow.py"
     panel = hass.data[frontend.DATA_PANELS][PANEL]

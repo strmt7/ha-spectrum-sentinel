@@ -522,7 +522,10 @@ The chart uses the report from detection and stays fixed as new reports
 arrive. **Refresh review** checks for related reports that arrived later.
 **Save JSON** downloads the file if you want a copy.
 Home Assistant admins can export one of the latest 24 rises kept in memory.
-Reloading the integration clears that history. Preparing a file reads only
+You can open the settings and save them unchanged without losing events.
+Before changing a setting, save any events you need. The integration reloads
+when settings change, clearing this history and restarting baseline learning.
+Preparing a file reads only
 existing data: there is no additional sampling, server file, or cloud upload.
 Treat the downloaded file as private; it contains source labels and times.
 

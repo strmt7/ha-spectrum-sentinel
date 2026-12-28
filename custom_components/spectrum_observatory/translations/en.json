@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Choose data sources",
-        "description": "You can change these settings later.",
+        "description": "Start with the readings Home Assistant already has. You can change these settings later.",
         "data": {
           "use_bluetooth": "Nearby Bluetooth",
           "use_local_wifi": "Nearby Wi-Fi",
@@ -11,10 +11,10 @@
           "use_mesh_diagnostics": "Mesh and Matter diagnostics"
         },
         "data_description": {
-          "use_bluetooth": "Count nearby devices seen by Home Assistant’s Bluetooth scanners.",
-          "use_local_wifi": "Show saved results from Linux Wi-Fi adapters available to Home Assistant. This won’t start a scan.",
-          "use_ha_signal_strength": "Use readings already in Home Assistant without polling your sensors.",
-          "use_mesh_diagnostics": "Show available readings from Zigbee, Z-Wave, Thread and Matter."
+          "use_bluetooth": "Count Bluetooth addresses seen in the last minute. One device can use several addresses.",
+          "use_local_wifi": "Read saved results and link details from Linux Wi-Fi adapters. This won’t start a scan.",
+          "use_ha_signal_strength": "Show readings from Home Assistant without polling your sensors.",
+          "use_mesh_diagnostics": "Show readings from Zigbee, Z-Wave, Thread and Matter when available."
         },
         "sections": {
           "external_receivers": {
@@ -52,7 +52,7 @@
     "step": {
       "init": {
         "title": "Data sources",
-        "description": "Choose which readings to show. If a device stops reporting, its readings become unavailable.",
+        "description": "Save any events you want to keep first. Changing these settings clears the panel’s history and restarts baseline learning.",
         "data": {
           "use_bluetooth": "Nearby Bluetooth",
           "use_local_wifi": "Nearby Wi-Fi",
@@ -60,10 +60,10 @@
           "use_mesh_diagnostics": "Mesh and Matter diagnostics"
         },
         "data_description": {
-          "use_bluetooth": "Count nearby devices seen by Home Assistant’s Bluetooth scanners.",
-          "use_local_wifi": "Show saved results from Linux Wi-Fi adapters available to Home Assistant. This won’t start a scan.",
-          "use_ha_signal_strength": "Use readings already in Home Assistant without polling your sensors.",
-          "use_mesh_diagnostics": "Show available readings from Zigbee, Z-Wave, Thread and Matter."
+          "use_bluetooth": "Count Bluetooth addresses seen in the last minute. One device can use several addresses.",
+          "use_local_wifi": "Read saved results and link details from Linux Wi-Fi adapters. This won’t start a scan.",
+          "use_ha_signal_strength": "Show readings from Home Assistant without polling your sensors.",
+          "use_mesh_diagnostics": "Show readings from Zigbee, Z-Wave, Thread and Matter when available."
         },
         "sections": {
           "signal_selection": {

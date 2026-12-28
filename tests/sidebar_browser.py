@@ -106,7 +106,19 @@ function verify() {
       return fail('Bar scales do not align');
   }
   const expectedColumns = narrow ? 1 : 2;
-  if (mode === 'sensors') {
+  if (mode === 'monitoring-off') {
+    const link = root.querySelector('#trend-empty #overview-wifi-settings');
+    const sources = [...root.querySelectorAll('.roster > div')].filter(visible);
+    const columns = width === 1360 ? 4 : 2;
+    if (!visible(link) || link.offsetHeight < 44 || link.scrollWidth > link.clientWidth + 1 ||
+        link.getBoundingClientRect().bottom > innerHeight || sources.length !== 4)
+      return fail('Missing monitoring setup or source descriptions');
+    const boxes = sources.map(source => source.getBoundingClientRect());
+    if (new Set(boxes.map(box => box.left)).size !== columns ||
+        new Set(boxes.map(box => box.top)).size !== 4 / columns ||
+        sources.some(source => source.scrollWidth > source.clientWidth + 1))
+      return fail('Misaligned or clipped setup choices');
+  } else if (mode === 'sensors') {
     const meters = [...root.querySelectorAll('#sensor-preview meter')];
     if (visible(root.querySelector('#trend-empty')) || !meters.every(visible) ||
         meters.map(m => m.value).join() !== '-62,-84,-51' ||
@@ -6821,6 +6833,8 @@ def exercise(root, session, output):
     cases = (
         ("overview-desktop", "activity", False, "overview", 1360, 1150),
         ("overview-tablet", "activity", True, "overview", 960, 1200),
+        ("monitoring-off-desktop", "monitoring-off", True, "overview", 1360, 900),
+        ("monitoring-off-tablet", "monitoring-off", False, "overview", 960, 980),
         ("wifi-desktop", "activity", False, "sources", 1360, 1050),
         ("spectrum-desktop", "live", True, "spectrum", 1360, 1080),
         ("event-review-desktop", "review", True, "events", 1360, 1240),
@@ -6835,6 +6849,7 @@ def exercise(root, session, output):
         ("overview", "activity"): ("#trend .trend-wifi", "#trend .trend-ble"),
         ("overview", "sensors"): ("#sensor-preview meter",),
         ("overview", "empty"): ("#overview-wifi-plot meter",),
+        ("overview", "monitoring-off"): ("#overview-wifi-settings",),
         ("sources", "activity"): ("#wifi-channel-viz meter", "#wifi-busy-meter"),
         ("sources", "empty"): ("#wifi-band-viz meter",),
         ("spectrum", "live"): ("#trace path.current", "#waterfall path.heat"),
@@ -8043,16 +8058,22 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
               return done(false);
             if (links.length !== 1 || link !== links[0] || link.parentElement !== get('trend-empty') ||
                 link.textContent !== 'Choose data sources' || get('signal-detail').textContent ||
-                !get('mesh-summary').offsetHeight || get('overview-mesh').textContent !== 'Diagnostics are off' ||
-                !get('sensor-summary').offsetHeight || get('overview-sensors').textContent !== 'Monitoring is off' ||
+                get('signal-status').textContent !== 'Nearby monitoring is off' ||
+                get('roster-title').textContent !== 'What you can monitor' ||
+                ['sensor', 'wifi', 'ble', 'mesh'].some((kind, index) => {
+                  const name = get('roster-' + kind), summary = get(kind + '-summary');
+                  const label = ['Signal strength sensors', 'Nearby Wi-Fi', 'Nearby Bluetooth', 'Mesh and Matter diagnostics'][index];
+                  return name.textContent !== label || !name.offsetHeight || !summary.offsetHeight ||
+                    [name, summary].some(el => el.getBoundingClientRect().right > innerWidth);
+                }) ||
                 !get('measurements').hidden || get('measurement-note').hidden ||
                 link.getAttribute('href') !== get('settings-link').getAttribute('href') ||
-                !get('trend-empty-detail').textContent.includes('Nearby Wi-Fi')) return done(false);
+                !get('trend-empty-detail').textContent.includes('gear next to Spectrum Observatory')) return done(false);
             link.focus({preventScroll: true});
             window.scrollTo({top:0, behavior:'instant'});
             const box = link.getBoundingClientRect();
             done(root.activeElement === link && box.top >= 40 && box.bottom <= Math.min(720, innerHeight) &&
-              get('trend-title').textContent === 'Nearby activity' && get('trend-empty-title').hidden &&
+              get('trend-title').textContent === 'Set up monitoring' && get('trend-empty-title').hidden &&
               box.height >= 44 && box.left >= 0 && box.right <= innerWidth &&
               link.scrollWidth <= link.clientWidth + 1);
           });

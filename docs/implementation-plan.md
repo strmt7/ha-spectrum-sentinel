@@ -1420,7 +1420,19 @@ would check a [disabled ZHA integration](mesh-diagnostics.md). The
 the shipped English forms and check each integration link. The
 [marketplace fixture](../tests/marketplace_smoke.py) checks Core's output
 with all four options off. Review `monitoring-off-phone.png` for the
-single **Choose data sources** link at 320 px with enlarged text.
+single **Choose data sources** link at 320 px with enlarged text. Compare
+`monitoring-off-tablet.png` and `monitoring-off-desktop.png` for alignment
+of the same four choices. Check whether people can find the Configure gear
+and explain why a count of Bluetooth addresses can exceed the number of
+devices. Home Assistant documents [address rotation](https://www.home-assistant.io/integrations/ibeacon/#randomized-mac-addresses).
+
+**Saving settings.** The first unchanged save used to copy setup data into
+empty options. Core treated that as an edit and reloaded the integration.
+The [Core test](../tests/ha_smoke.py) now checks the same running receiver
+and all 24 event IDs after submitting the [options form](https://contributors.home-assistant.io/core/integrations/options-flow/)
+with optional sections both omitted and filled in. The marketplace test
+also turns signal monitoring on and back off. Ask what the user expects to
+keep after a real edit and how they would save a rise before making one.
 
 **Integration status.** Overview now pages through [all setup reports](evidence/mesh-setup/README.md#checking-later-reports)
 instead of stopping after four. The [panel tests](../tests/panel.test.mjs)
