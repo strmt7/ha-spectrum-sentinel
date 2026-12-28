@@ -3221,6 +3221,99 @@ requestAnimationFrame(() => {
     print(f"PASS: {pointer} release during a Wi-Fi radio swap at {width}px")
 
 
+def check_link_navigation(post, width, capture=None):
+    """Keep local and relayed connections distinct through a reconnect."""
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[0], scenario = {linkRevision:4};
+const root = loadFixture('relay-links', true, scenario).shadowRoot;
+const get = id => root.getElementById(id);
+const visible = button => {
+  const box = button.getBoundingClientRect();
+  return box.top >= document.querySelector('.fixture').getBoundingClientRect().bottom &&
+    box.bottom <= innerHeight && box.height >= 44 && box.left >= 0 && box.right <= innerWidth &&
+    button.scrollWidth <= button.clientWidth + 1;
+};
+requestAnimationFrame(() => {
+  const first = get('wifi-detail-link');
+  window.linkNavigation = {scenario, root, get, first, visible};
+  first.focus();
+  first.scrollIntoView({block:'center', behavior:'instant'});
+  done(first.textContent === 'View link for radio-3 · Relay studio-upstairs' &&
+    root.activeElement === first && visible(first));
+});
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError(f"Missing or clipped relay link at {width}px")
+    send_keys(post, [("keyDown", "\ue00d")])
+    try:
+        post(
+            "/execute/async",
+            {
+                "script": """
+const done = arguments[0], {scenario, get} = window.linkNavigation;
+scenario.linkRevision++;
+get('refresh').click();
+requestAnimationFrame(() => requestAnimationFrame(() => done(true)));
+""",
+                "args": [],
+            },
+        )
+    finally:
+        send_keys(post, [("keyUp", "\ue00d")])
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const {root, get, first, visible} = window.linkNavigation;
+const current = get('wifi-detail-link');
+if (first.isConnected || current.textContent !== first.textContent || !get('page-sources').hidden ||
+    root.activeElement !== get('go-sources')) return false;
+current.focus();
+current.scrollIntoView({block:'center', behavior:'instant'});
+window.linkNavigation.current = current;
+return current.matches(':focus-visible') && visible(current);
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError(f"Relay reconnect lost keyboard position at {width}px")
+    if capture:
+        capture()
+    press_key(post, "\ue00d")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const {get, root} = window.linkNavigation;
+return root.activeElement === get('wifi-link-table') &&
+  root.querySelector('[data-link-detail]')?.textContent.includes('Relay studio-upstairs');
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError(f"Wrong Wi-Fi link opened at {width}px")
+    press_key(post, "\ue00c")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const {get, root, current, visible} = window.linkNavigation;
+delete window.linkNavigation;
+return get('page-sources').hidden && root.activeElement === current &&
+  current.matches(':focus-visible') && visible(current);
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError(f"Escape lost the relay shortcut at {width}px")
+    print(f"PASS: Wi-Fi link reconnect and keyboard return at {width} CSS pixels")
+
+
 def check_overview_shortcut(post, width):
     """A new interface can have exactly the same label as the previous one."""
     if not post(
@@ -3985,25 +4078,42 @@ def check_sensor_focus_loss(post):
 
 
 def check_reconnect(post, width):
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[0], root = loadFixture('live', false).shadowRoot;
+root.getElementById('tab-spectrum').click();
+requestAnimationFrame(() => {
+  const bin = root.getElementById('bin');
+  bin.focus();
+  done(root.activeElement === bin);
+});
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError(f"Cannot focus live cursor at {width}px")
+    # Establish keyboard input even when the previous check used touch.
+    press_key(post, "\ue012")
     result = post(
         "/execute/async",
         {
             "script": """
 const done = arguments[arguments.length - 1];
-const panel = loadFixture('live', false);
+const panel = document.querySelector('spectrum-observatory-panel');
 const get = id => panel.shadowRoot.getElementById(id);
 const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 (async () => {
   const admin = get('menu').hass;
   const offline = {...admin, connected: false};
-  get('tab-spectrum').click();
-  await frame();
-  get('bin').focus();
-  if (panel.shadowRoot.activeElement !== get('bin')) throw Error('Cannot focus live cursor');
+  if (!get('bin').matches(':focus-visible')) throw Error('Missing keyboard focus on cursor');
   panel.hass = offline;
   await frame();
   const status = get('signal-status');
-  if (panel.shadowRoot.activeElement !== status || !status.textContent.includes('Disconnected') ||
+  const focused = () => panel.shadowRoot.activeElement === status && status.matches(':focus-visible') &&
+    parseFloat(getComputedStyle(status).outlineWidth) > 0;
+  if (!focused() || !status.textContent.includes('Disconnected') ||
       get('refresh').getClientRects().length || get('workspace-body').getClientRects().length ||
       !get('signal-detail').textContent.includes('automatically') ||
       get('strip').scrollWidth > get('strip').clientWidth) throw Error('Missing disconnect notice');
@@ -4014,6 +4124,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     throw Error('Failed to restore live chart');
   panel.hass = offline;
   await frame();
+  if (!focused()) throw Error('Missing keyboard focus on repeat disconnect');
   done('ok');
 })().catch(error => done(String(error)));
 """,
@@ -8073,6 +8184,7 @@ def exercise(root, session, output):
             check_radio_return(post, width)
             check_overview_shortcut(post, width)
             check_radio_swap(post, width)
+            check_link_navigation(post, width)
             check_measurement_return(post, width)
             check_sensor_reload(post, width)
             check_sensor_gaps(post, width)
@@ -10110,6 +10222,13 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     check_radio_return(post, 320)
     check_overview_shortcut(post, 320)
     check_radio_swap(post, 320)
+    check_link_navigation(
+        post,
+        320,
+        lambda: save_capture(
+            output / "wifi-connection-phone.png", screenshot(root, session, 320, 1080)
+        ),
+    )
     check_measurement_return(post, 320)
     check_reconnect(post, 320)
     frame_phone_header(post, "#signal-status")

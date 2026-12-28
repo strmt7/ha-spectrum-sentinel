@@ -881,6 +881,15 @@
         ] },
       };
       const scoped = { ...data, view };
+      if (mode === 'relay-links' && scenario.linkRevision) {
+        scoped.wifi_link = { ...data.wifi_link, links: [
+          { id: 'radio-3', state: 'reported', signal_dbm: -55, link_revision: 4 },
+        ] };
+        const [relay] = data.wifi_sources;
+        scoped.wifi_sources = [{ ...relay, station: { ...relay.station, links: [
+          { ...relay.station.links[0], link_revision: scenario.linkRevision },
+        ] } }];
+      }
       if (mode === 'event-setup') {
         scoped.feed_enabled = scenario.enabled;
         scenario.views.push(view);

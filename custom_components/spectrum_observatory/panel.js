@@ -3116,7 +3116,7 @@
                 </details>
                 <button id="wifi-tx-link" type="button" hidden></button>
                 <button id="wifi-airtime-link" type="button" hidden></button>
-                <button id="wifi-detail-link" type="button" aria-controls="page-sources" hidden>View Wi-Fi link</button>
+                <button id="wifi-detail-link" type="button" aria-controls="page-sources" hidden></button>
                 <button id="wifi-queue-link" type="button" hidden></button>
                 <button id="wifi-radio-link" type="button" hidden></button>
                 <button id="wifi-cache-link" type="button" hidden></button>
@@ -5238,6 +5238,245 @@
     }
     if (!keys.has(previous) && !rotating(previous)) previous = '';
     return { options, choice, previous, result, rows: choice ? rows.filter(row => linkKey(row) === choice) : rows };
+  }
+
+  // Browsing from Overview may temporarily displace an explicit choice.
+  // Let the picker reconcile both keys against the same inventory.
+  class WifiLinkSelection {
+    choice = '';
+    previous = '';
+
+    choose(key) {
+      this.choice = key;
+      this.previous = '';
+    }
+
+    inspect(row) {
+      if (!row || !this.choice) return false;
+      const key = linkKey(row);
+      if (key === this.choice) return false;
+      this.previous = key === this.previous ? '' : this.previous || this.choice;
+      this.choice = key;
+      return true;
+    }
+
+    reconcile(fmt, station) {
+      const picker = linkPicker(fmt, station, this.choice, this.previous);
+      this.choice = picker.choice;
+      this.previous = picker.previous;
+      return picker;
+    }
+  }
+
+  // The signature and renderer consume the same projection. Keep raw
+  // reports, unused driver fields and per-traffic-group details out of it.
+  function linkTableReading(row) {
+    const { id, relay, state } = row;
+    const source = { id, relay, state, at: relay && Number.isFinite(row.at) ? row.at : undefined };
+    if (state !== 'reported') return source;
+    const { signals, totals, change, connected, idle, rates, estimate, beaconTu,
+      dtim, weight, options, cached, groups, counters } = row;
+    return {
+      ...source, signals, totals, change, connected, idle, rates, estimate, beaconTu,
+      dtim, weight, options, cached, groups, counters, trafficCount: row.trafficIds.length,
+      connected_s: connected ? row.connected_s : undefined,
+      inactive_ms: idle ? row.inactive_ms : undefined,
+      window_s: change ? row.window_s : undefined,
+      reason: totals ? intervalReasons.get(row.interval_reason) : undefined,
+    };
+  }
+
+  const linkStates = {
+    no_metrics: 'No readings in this report.', no_association: 'The driver didn’t report an active Wi-Fi connection.',
+    ambiguous: 'The driver couldn’t identify a single link.', unavailable: 'Can’t read this connection.',
+  };
+
+  function wifiLinkRow(fmt, row, headers, relayed, fields) {
+    const tr = element('tr', '');
+    const radio = element('td', row.id);
+    if (relayed) {
+      radio.prepend(element('strong', row.relay ? 'Relay ' + row.relay : 'Home Assistant'), element('br', ''));
+      if (row.relay) {
+        const started = element('div', 'Check started ');
+        started.className = 'link-checked muted';
+        started.append(element('span', fmt.time(row.at)));
+        radio.append(started);
+      }
+    }
+    if (row.state !== 'reported') {
+      const note = element('td', linkStates[row.state] ?? 'Connection status unknown.');
+      note.className = 'muted link-state';
+      note.colSpan = 2;
+      tr.append(radio, note);
+      labelTableRow(tr, headers);
+      radio.dataset.label = 'Radio';
+      note.headers = 'link-signal link-counters';
+      note.dataset.label = 'Connection status';
+      return tr;
+    }
+    if (row.connected) {
+      fields.add('connected');
+      radio.append(element('div', 'Connected for ' + durationText(row.connected_s, { fmt })));
+    }
+    if (row.idle) {
+      fields.add('idle');
+      radio.append(element('div', 'Idle at check: ' + fmt.num(row.inactive_ms) + ' ms'));
+    }
+    if (row.rates.length || row.estimate) {
+      radio.append(rateReadings(fmt, row, fields));
+    }
+    if (row.beaconTu || row.dtim || row.weight || row.options.length) {
+      const { list, field } = measurementList('link-readings');
+      for (const [label, value] of stationSettings(fmt, row, true)) {
+        fields.add(label);
+        field(label, value);
+      }
+      radio.append(list);
+    }
+    const { signals, totals, change } = row;
+    const signal = element('td', signals.length || row.cached ? '' : 'Not reported');
+    if (signals.length) {
+      tr.dataset.linkSignal = '';
+      const { list, field } = measurementList('link-readings');
+      fields.add('signal');
+      for (const [name, level, kind] of signals) {
+        fields.add(kind);
+        field(name, fmt.dbm(level));
+      }
+      signal.append(list);
+    }
+    if (row.cached) {
+      const { list, field } = measurementList('link-readings');
+      fields.add('cached');
+      if (row.cached.levels.length) fields.add('chain');
+      if (row.cached.score !== undefined) fields.add('score');
+      for (const [label, value] of savedReadings(fmt, row.cached)) field(label, value);
+      signal.append(element('strong', 'Saved access point'), list);
+    }
+    const { airtime, receive, beacons, traffic, packets } = row.groups;
+    const counters = element('td', row.counters || row.trafficCount ? '' : 'Not reported');
+    if (totals) {
+      fields.add('counts');
+      const { list, field } = measurementList('link-counts');
+      if (change) {
+        fields.add('change');
+        const span = fmt.duration(row.window_s);
+        field((span === fmt.duration(40) ? 'Under ' : 'Over ') + span, describeTransmits(fmt, change));
+      }
+      field('Driver totals', describeTransmits(fmt, totals));
+      counters.append(list);
+    }
+    for (const [group, title] of [[traffic, 'Bytes'], [packets, 'Packets'], [receive, 'Receive counts'], [beacons, 'Wi-Fi beacons']]) {
+      if (!group) continue;
+      group.values.forEach(item => fields.add(item.key));
+      counters.append(linkCountTable(fmt, group, title));
+    }
+    if (airtime) {
+      fields.add('airtime');
+      if (airtime.values.some(item => item.delta === 0)) fields.add('unchanged');
+      counters.append(linkAirtime(fmt, airtime));
+    }
+    if (row.trafficCount) {
+      const count = row.trafficCount;
+      counters.append(element('div', count === 1 ? '1 traffic group' : fmt.num(count) + ' traffic groups'));
+    }
+    const optional = Object.values(row.groups);
+    if (optional.some(group => group?.compared)) fields.add('change');
+    const reasons = new Set([totals && row.reason, ...optional.map(group => group?.reason)]);
+    for (const reason of reasons) {
+      if (reason) counters.append(Object.assign(element('div', reason), { className: 'muted' }));
+    }
+    tr.append(radio, signal, counters);
+    labelTableRow(tr, headers);
+    if (!hasBitrate(row)) radio.dataset.label = row.estimate ? 'Radio and estimate' : row.rates.length ? 'Radio and format' : 'Radio';
+    return tr;
+  }
+
+  function wifiLinkGuide(guide, fields) {
+    const { list, field } = measurementList('link-terms');
+    if (fields.has('signal')) field('Signal strength', 'On the same radio, −60 dBm is stronger than −80 dBm. The driver doesn’t say when it measured the signal.');
+    if (fields.has('rates')) field('Link rates', 'Receive shows the rate of the last data frame from your access point. Transmit shows the rate your adapter reports for sending data. Both can be older than the last check. These readings don’t measure internet speed.');
+    if (fields.has('formatOnly')) field('Missing rate', 'When you see a format alone, the adapter didn’t give a link rate for that direction.');
+    if (fields.has('estimate')) field('Estimated throughput', 'How much data your adapter expects it can send to the access point each second, including Wi-Fi headers. No speed test runs.');
+    if (fields.has('coding')) field('Radio format and MCS', 'The letters identify the Wi-Fi format. The modulation and coding scheme (MCS) tells you how the radio encodes data. Compare indices only within the same format.');
+    if (fields.has('streams')) field('Streams', 'How many data streams the radio used in that direction. Your adapter may support more.');
+    if (fields.has('width')) field('Reported width', 'The bandwidth for this direction can be narrower than the channel.');
+    if (fields.has('tones')) field('Tones', 'A tone is a narrow slice of a Wi-Fi channel. The radio gets a group of tones called a resource unit. A plus sign joins groups used together. For example, 52 + 26 means two groups.');
+    if (fields.has('guard')) field('Guard interval', 'The radio adds a little extra time to each symbol to help the receiver handle echoes. Some adapters only tell you when the interval is short.');
+    if (fields.has('beacon')) field('Beacon average', 'The average strength of announcements from your Wi-Fi access point.');
+    if (fields.has('ack')) field('ACK', 'The strength of the reply confirming your data arrived.');
+    if (fields.has('cached')) field('Saved access point', 'Entry age shows how old the saved record was at the check. The adapter can update it without replacing the signal.');
+    if (fields.has('score')) field('Adapter score', 'This adapter reports signal on a scale from 0 to 100. Other adapters can use different scales.');
+    if (fields.has('chain')) field('Chain', 'Each number identifies a separate receive path on this adapter.');
+    if (fields.has('received')) field('Beacons received', 'Your access point sends regular announcements. Power saving can filter some of them before the driver counts them.');
+    if (fields.has('loss_events')) field('Beacon loss events', 'The adapter stopped hearing announcements from the access point. One event can cover several missed beacons. The connection may have stayed up.');
+    const shortBytes = fields.has('rx_bytes32') || fields.has('tx_bytes32');
+    if (shortBytes || fields.has('rx_bytes') || fields.has('tx_bytes')) {
+      field('Bytes', 'Data sent over this Wi-Fi connection includes Wi-Fi headers and can include local traffic.' +
+        (shortBytes ? ' A 32-bit counter can wrap between checks, so only its total is shown.' : ''));
+    }
+    if (fields.has('rx_packets') || fields.has('tx_packets')) field('Packets', 'These counts include Wi-Fi management messages. A packet can span several frames, so dividing retries by packets won’t give a loss rate.');
+    if (fields.has('frames')) field('Frames', 'Wi-Fi frames received from your access point. One transfer can use many frames.');
+    if (fields.has('fcs_errors')) field('FCS errors', 'Frames that failed an integrity check. If the sender’s address was damaged, the adapter may have missed the error.');
+    if (fields.has('drops')) field('Drops', 'The adapter discarded these packets without giving a reason. This count can overlap with other errors.');
+    if (fields.has('airtime')) field('Link airtime', 'Time spent receiving from or sending to your access point. Other devices can use the channel too.' +
+      (fields.has('unchanged') ? ' A zero means the counter didn’t advance. Some drivers leave it at zero even during traffic.' : ''));
+    if (fields.has('connected')) field('Connected for', 'How long the adapter had been connected to this access point at the last check. Some drivers leave out time spent asleep.');
+    if (fields.has('idle')) field('Idle time', 'Milliseconds since the radio last sent or received data.');
+    if (fields.has('Beacon interval')) field('Beacon interval', 'How far apart the access point schedules its beacons. One Wi-Fi time unit (TU) is 1.024 ms.');
+    if (fields.has('Airtime weight')) field('Airtime weight', 'How much priority the adapter gives this link when scheduling traffic. A higher weight can give it more airtime when links compete on the same adapter.');
+    if (fields.has('CTS protection')) field('CTS protection', 'A clear-to-send message can ask other Wi-Fi devices to wait during a transmission.');
+    if (fields.has('Short preamble')) field('Short preamble', 'Some Wi-Fi frames can start with a shorter signal to help the receiver get in sync.');
+    if (fields.has('Short slot time')) field('Short slot time', 'Devices can count down in shorter steps while waiting for a turn to send.');
+    if (fields.has('DTIM period')) field('DTIM period', 'How often a beacon announces queued broadcasts and multicast traffic. Each device can follow its own wake schedule.');
+    if (fields.has('change')) field('Time between checks', 'We compare each counter only if the connection and channel stayed the same and both checks included it.');
+    if (fields.has('counts')) {
+      field('Retries and failures', 'A retry is another attempt to send data. A failure means the radio ran out of retries without a reply.');
+      field('Driver totals', 'These totals can reset. The counts don’t measure packet loss or signal power.');
+    }
+    updateGuide(guide, list);
+  }
+
+  class WifiLinkTable {
+    #records = new Map();
+    #terms;
+
+    constructor(root, fmt) {
+      this.fmt = fmt;
+      this.body = root.getElementById('wifi-link-rows');
+      this.guide = root.getElementById('wifi-link-guide');
+      this.note = root.getElementById('wifi-link-note');
+    }
+
+    render(picker, detail, relayed, headers) {
+      const current = new Map();
+      const terms = new Set();
+      const labels = Array.from(headers, header => header.textContent);
+      const format = this.fmt.short;
+      const elements = picker.rows.map(source => {
+        const key = linkKey(source);
+        const row = linkTableReading(source);
+        const signature = picker.invalid ? undefined : JSON.stringify([labels, relayed, row],
+          (_, value) => Object.is(value, -0) ? '-0' : value);
+        let entry = this.#records.get(key);
+        if (picker.invalid || !entry || entry.signature !== signature || entry.format !== format) {
+          const fields = new Set();
+          const tr = wifiLinkRow(this.fmt, row, headers, relayed, fields);
+          entry = { tr, fields, signature, format };
+        }
+        // Never keep a disconnected row or carry an ambiguous alias forward.
+        if (!picker.invalid) current.set(key, entry);
+        for (const field of entry.fields) terms.add(field);
+        entry.tr.toggleAttribute('data-link-detail', source === detail);
+        return entry.tr;
+      });
+      this.#records = current;
+      orderRows(this.body, elements);
+      if (this.#terms?.size === terms.size && [...terms].every(field => this.#terms.has(field))) return;
+      this.#terms = terms;
+      this.note.hidden = !terms.has('signal');
+      wifiLinkGuide(this.guide, terms);
+    }
   }
 
   function canHoldLink(station, row) {
@@ -8563,8 +8802,8 @@
 
     #returnTarget(report, target) {
       if (target === report.heading || target === report.back) return true;
-      // Only a Measurements shortcut owns Escape on the table and on
-      // the status that receives focus when its last reading disappears.
+      // Shortcuts that land on the table can return from its empty state.
+      // Leave Escape on native pickers and nested actions alone.
       if (!report.region) return false;
       return target === report.region ||
         (report.region.id === 'paths-table' && target.id === 'paths-empty') ||
@@ -8597,7 +8836,8 @@
       const label = menu ? 'Sections' : from?.heading.id === 'ble-title' ? 'Bluetooth'
         : from ? from.heading.textContent : 'Overview';
       report.origin = origin;
-      report.region = origin.closest('#measurements') && target.matches('[role="region"]') ? target : undefined;
+      const direct = target.id === 'wifi-link-table' || origin.closest('#measurements');
+      report.region = direct && target.matches('[role="region"]') ? target : undefined;
       report.source = origin.dataset.interface ?? origin.dataset.observer;
       report.back.textContent = label;
       report.back.toggleAttribute('data-menu', menu);
@@ -9057,11 +9297,11 @@
     #wifiSelection = '';
     #wifiFilter = '';
     #airtimeKey = '';
-    #linkChoice = '';
+    #links = new WifiLinkSelection();
+    #linkTable;
     #tidLinks = [];
     #tidKey = '';
     #tidSignature;
-    #linkPrevious = '';
     #linkPair;
     #heldLink;
     #channelIndex = [];
@@ -9104,6 +9344,7 @@
       for (const link of this.$('ble-setup').children) {
         this.$('overview-ble-setup').append(link.cloneNode(true));
       }
+      this.#linkTable = new WifiLinkTable(this.shadowRoot, this.#fmt);
       this.#sourceNav = new SourceNavigation(this.shadowRoot, () => this.#showPage('overview'), id => {
         if (id === 'radio-title') this.#clearRadioOrigin();
         if (id === 'coverage-title') this.#clearReportSelection();
@@ -9198,7 +9439,6 @@
         ['mesh-history-link', 'mesh-cursor'], ['mesh-entry-link', 'mesh-entry'],
         ['mesh-limit-link', 'mesh-limit'],
         ['sensor-gap-link', 'sensor-gap'],
-        ['wifi-detail-link', 'wifi-link-detail'],
       ]) {
         this.$(id).addEventListener('click', ({ currentTarget }) => {
           if (!currentTarget.closest('[hidden]')) this.#inspectSource(target, currentTarget);
@@ -9325,8 +9565,7 @@
       });
       this.$('go-sources').parentElement.addEventListener('click', event => {
         const action = this.$('go-sources');
-        if (event.target !== action || action.closest('[hidden]')) return;
-        if (!this.#lastSnapshot || overdue(this.#lastSnapshot)) return this.#holdReadings();
+        if (event.target !== action || !this.#currentReading(action)) return;
         if (action.dataset.observer) this.#inspectWifi(action.dataset.observer, action);
         else this.#inspectSource(action.dataset.target, action);
       });
@@ -9414,7 +9653,7 @@
           this.#linkPair = undefined;
         } else {
           const available = station.rows.filter(row => row.state === 'reported');
-          const first = available.find(row => linkKey(row) === this.#linkChoice)
+          const first = available.find(row => linkKey(row) === this.#links.choice)
             ?? available.find(row => canHoldLink(station, row)) ?? available[0];
           if (!first) return;
           const second = available.find(row => row !== first);
@@ -9433,12 +9672,16 @@
         });
       }
       this.$('wifi-link-select').addEventListener('change', ({ currentTarget }) => {
-        if (this.$('wifi-link-tools').hidden) return;
+        if (!this.#currentReading(currentTarget) || currentTarget.selectedOptions[0]?.disabled !== false) {
+          currentTarget.value = this.#links.choice;
+          this.#syncSelectLabel(currentTarget);
+          return;
+        }
         this.#chooseLink(currentTarget.value);
       });
-      this.$('wifi-link-return').addEventListener('click', () => {
-        if (!this.#linkPrevious) return;
-        this.#chooseLink(this.#linkPrevious);
+      this.$('wifi-link-return').addEventListener('click', ({ currentTarget }) => {
+        if (!this.#links.previous || !this.#currentReading(currentTarget)) return;
+        this.#chooseLink(this.#links.previous);
         this.$('wifi-link-select').focus();
       });
       this.$('wifi-airtime-frequency').addEventListener('change', () => this.#wifi());
@@ -9754,7 +9997,7 @@
         this.#sweepKey = undefined;
         this.#wifiSelection = '';
         this.#wifiFilter = '';
-        this.#linkChoice = this.#linkPrevious = '';
+        this.#links.choose('');
         this.#linkPair = undefined;
         this.$('wifi-queue-more').open = false;
         this.$('wifi-adapter-queues').open = false;
@@ -9853,6 +10096,13 @@
       }, 4000);
       this.#timer = timer;
       this.#refresh();
+    }
+
+    #currentReading(control) {
+      if (!control.isConnected || control.closest('[hidden]')) return false;
+      if (this.#lastSnapshot && !overdue(this.#lastSnapshot)) return true;
+      this.#holdReadings();
+      return false;
     }
 
     // Retain selectors and authorized historical exports while live values
@@ -10616,26 +10866,31 @@
     }
 
     #wifiTarget(id, candidates, identify = wifiInterfaceKey) {
-      const link = this.$(id);
-      const previous = link.dataset.observer;
+      const previous = this.$(id).dataset.observer;
       const target = candidates.find(item => item.key === previous) ?? candidates[0];
-      const identity = target && identify(target);
-      if (identity === link.dataset.interface) return target;
+      this.#wifiShortcut(id, target && identify(target), target?.key);
+      return target;
+    }
+
+    #wifiShortcut(id, identity, observer) {
+      const link = this.$(id);
+      if (identity === link.dataset.interface) return;
       // Retire the button, including an unfinished press, before assigning
       // a replacement. A returning interface gets a fresh button too.
       this.#trackWifiShortcut(link, undefined, 'go-sources');
       link.onclick = null;
       link.dataset.observer = '';
-      if (target) {
+      if (identity) {
         const next = link.cloneNode(true);
         next.dataset.interface = identity;
-        next.dataset.observer = target.key;
+        next.dataset.observer = observer ?? '';
         next.onclick = () => {
-          if (!next.closest('[hidden]')) this.#inspectWifi(next.dataset.observer, next);
+          if (!this.#currentReading(next)) return;
+          if (observer) this.#inspectWifi(observer, next);
+          else this.#inspectSource('wifi-link-detail', next);
         };
         link.replaceWith(next);
       }
-      return target;
     }
 
     #inspectWifi(key, origin) {
@@ -10864,15 +11119,10 @@
 
     #inspectSource(id, origin, signalRow) {
       if (this.$('page-sources').hidden) this.#showPage('sources');
-      if (this.#linkChoice && (id === 'wifi-link-table' || id === 'wifi-link-detail')) {
+      if (this.#links.choice && (id === 'wifi-link-table' || id === 'wifi-link-detail')) {
         const station = stationModel(this.#data);
         const link = id === 'wifi-link-table' ? station.signal : station.detail;
-        if (link && linkKey(link) !== this.#linkChoice) {
-          const key = linkKey(link);
-          this.#linkPrevious = key === this.#linkPrevious ? '' : this.#linkPrevious || this.#linkChoice;
-          this.#linkChoice = key;
-          this.#wifiLinks(station);
-        }
+        if (this.#links.inspect(link)) this.#wifiLinks(station);
       }
       if (id === 'wifi-adapter-queue-title') this.$('wifi-adapter-queues').open = true;
       if (id === 'wifi-role-title') this.$('wifi-roles').open = true;
@@ -11232,6 +11482,10 @@
       this.#text('wifi-queue-link', otherQueue ? 'View transmit queue for ' + otherQueue.label : '');
       const otherRadio = this.#wifiTarget('wifi-radio-link', secondary.filter(item => item.radioTiming));
       this.#text('wifi-radio-link', otherRadio ? 'View radio timing for ' + otherRadio.label : '');
+      const detail = online && model.station.detail && model.station.detail !== previewLink
+        ? linkKey(model.station.detail) : undefined;
+      this.#wifiShortcut('wifi-detail-link', detail);
+      this.#text('wifi-detail-link', detail ? 'View link for ' + linkLabel(detail) : '');
       const otherChannel = this.#wifiTarget('wifi-airtime-link', secondary.filter(item => item.airtime));
       const airtimeLink = this.$('wifi-airtime-link');
       const airtimeLabel = otherChannel
@@ -11316,8 +11570,7 @@
         ['wifi-airtime-link', Boolean(otherChannel)],
         ['wifi-radio-link', Boolean(otherRadio)],
         ['wifi-queue-link', Boolean(otherQueue)],
-        ['wifi-detail-link', online && model.station.detail && target !== 'wifi-link-detail' &&
-          (target !== 'wifi-link-table' || model.station.detail !== model.linkSignal)],
+        ['wifi-detail-link', Boolean(detail)],
         ['mesh-history-link', !this.$('mesh-history').hidden],
         ['mesh-entry-link', status.pending],
         ['mesh-limit-link', status.limited],
@@ -12157,8 +12410,7 @@
     }
 
     #chooseLink(key) {
-      this.#linkChoice = key;
-      this.#linkPrevious = '';
+      this.#links.choose(key);
       this.#wifiLinks(stationModel(this.#data));
       this.$('wifi-link-table').scrollTop = 0;
       if (this.$('wifi-link-tools').hidden) this.$('wifi-link-table').focus();
@@ -12316,10 +12568,8 @@
 
     #wifiLinks(station) {
       const { reports, detail } = station;
-      const picker = linkPicker(this.#fmt, station, this.#linkChoice, this.#linkPrevious);
+      const picker = this.#links.reconcile(this.#fmt, station);
       const { rows, options, choice, previous, result } = picker;
-      this.#linkChoice = choice;
-      this.#linkPrevious = previous;
       this.#wifiComparison(station, picker);
       this.#trafficLinks(picker.invalid || this.#linkPair ? [] : rows);
       const select = this.$('wifi-link-select');
@@ -12363,11 +12613,6 @@
       }).filter(Boolean);
       status.hidden = !notices.length && (rows.length > 0 || !!result);
       this.#text('wifi-link-status', notices.join(' '));
-      const fields = new Set();
-      const linkStates = {
-        no_metrics: 'No readings in this report.', no_association: 'The driver didn’t report an active Wi-Fi connection.',
-        ambiguous: 'The driver couldn’t identify a single link.', unavailable: 'Can’t read this connection.',
-      };
       const hasRates = rows.some(hasBitrate);
       const hasEstimate = rows.some(row => row.estimate);
       const hasFormats = rows.some(row => row.rates.length);
@@ -12375,155 +12620,13 @@
       const hasAirtime = rows.some(row => row.groups.airtime);
       const extended = hasAirtime || rows.some(row => row.groups.receive || row.groups.beacons || row.groups.traffic || row.groups.packets || row.trafficIds.length);
       this.#text('link-counters', extended ? 'Link counters' : 'Transmit counts');
-      table.setAttribute('aria-label', (relayed ? '' : 'Local ') +
+      const description = (relayed ? '' : 'Local ') +
         (hasRates ? 'Wi-Fi rates, signal and counters'
           : hasEstimate ? 'Wi-Fi throughput estimate, signal and counters'
           : hasFormats ? 'Wi-Fi format, signal and counters'
-          : extended ? 'Wi-Fi signal and link counters' : 'Wi-Fi association signal and transmit counters'));
-      this.$('wifi-link-rows').replaceChildren(...rows.map(row => {
-        const tr = element('tr', '');
-        if (row === detail) tr.dataset.linkDetail = '';
-        const radio = element('td', row.id);
-        if (relayed) {
-          radio.prepend(element('strong', row.relay ? 'Relay ' + row.relay : 'Home Assistant'), element('br', ''));
-          if (row.relay) {
-            const started = element('div', 'Check started ');
-            started.className = 'link-checked muted';
-            started.append(element('span', this.#fmt.time(row.at)));
-            radio.append(started);
-          }
-        }
-        if (row.state !== 'reported') {
-          const note = element('td', linkStates[row.state] ?? 'Connection status unknown.');
-          note.className = 'muted link-state';
-          note.colSpan = 2;
-          tr.append(radio, note);
-          labelTableRow(tr, headers);
-          radio.dataset.label = 'Radio';
-          note.headers = 'link-signal link-counters';
-          note.dataset.label = 'Connection status';
-          return tr;
-        }
-        if (row.connected) {
-          fields.add('connected');
-          radio.append(element('div', 'Connected for ' + durationText(row.connected_s, { fmt: this.#fmt })));
-        }
-        if (row.idle) {
-          fields.add('idle');
-          radio.append(element('div', 'Idle at check: ' + this.#fmt.num(row.inactive_ms) + ' ms'));
-        }
-        if (row.rates.length || row.estimate) {
-          radio.append(rateReadings(this.#fmt, row, fields));
-        }
-        if (row.beaconTu || row.dtim || row.weight || row.options.length) {
-          const { list, field } = measurementList('link-readings');
-          for (const [label, value] of stationSettings(this.#fmt, row, true)) {
-            fields.add(label);
-            field(label, value);
-          }
-          radio.append(list);
-        }
-        const { signals, totals, change } = row;
-        const signal = element('td', signals.length || row.cached ? '' : 'Not reported');
-        if (signals.length) {
-          tr.dataset.linkSignal = '';
-          const { list, field } = measurementList('link-readings');
-          fields.add('signal');
-          for (const [name, level, kind] of signals) {
-            fields.add(kind);
-            field(name, this.#fmt.dbm(level));
-          }
-          signal.append(list);
-        }
-        if (row.cached) {
-          const { list, field } = measurementList('link-readings');
-          fields.add('cached');
-          if (row.cached.levels.length) fields.add('chain');
-          if (row.cached.score !== undefined) fields.add('score');
-          for (const [label, value] of savedReadings(this.#fmt, row.cached)) field(label, value);
-          signal.append(element('strong', 'Saved access point'), list);
-        }
-        const { airtime, receive, beacons, traffic, packets } = row.groups;
-        const counters = element('td', row.counters || row.trafficIds.length ? '' : 'Not reported');
-        if (totals) {
-          fields.add('counts');
-          const { list, field } = measurementList('link-counts');
-          if (change) {
-            fields.add('change');
-            const span = this.#fmt.duration(row.window_s);
-            field((span === this.#fmt.duration(40) ? 'Under ' : 'Over ') + span, describeTransmits(this.#fmt, change));
-          }
-          field('Driver totals', describeTransmits(this.#fmt, totals));
-          counters.append(list);
-        }
-        for (const [group, title] of [[traffic, 'Bytes'], [packets, 'Packets'], [receive, 'Receive counts'], [beacons, 'Wi-Fi beacons']]) {
-          if (!group) continue;
-          group.values.forEach(item => fields.add(item.key));
-          counters.append(linkCountTable(this.#fmt, group, title));
-        }
-        if (airtime) {
-          if (airtime.values.some(item => item.delta === 0)) fields.add('unchanged');
-          counters.append(linkAirtime(this.#fmt, airtime));
-        }
-        if (row.trafficIds.length) {
-          const count = row.trafficIds.length;
-          counters.append(element('div', count === 1 ? '1 traffic group' : this.#fmt.num(count) + ' traffic groups'));
-        }
-        const optional = Object.values(row.groups);
-        if (optional.some(group => group?.compared)) fields.add('change');
-        const reasons = new Set([totals && intervalReasons.get(row.interval_reason), ...optional.map(group => group?.reason)]);
-        for (const reason of reasons) {
-          if (reason) counters.append(Object.assign(element('div', reason), { className: 'muted' }));
-        }
-        tr.append(radio, signal, counters);
-        labelTableRow(tr, headers);
-        if (!hasBitrate(row)) radio.dataset.label = row.estimate ? 'Radio and estimate' : row.rates.length ? 'Radio and format' : 'Radio';
-        return tr;
-      }));
-      this.$('wifi-link-note').hidden = !fields.has('signal');
-      const guide = this.$('wifi-link-guide');
-      const { list, field } = measurementList('link-terms');
-      if (fields.has('signal')) field('Signal strength', 'On the same radio, −60 dBm is stronger than −80 dBm. The driver doesn’t say when it measured the signal.');
-      if (fields.has('rates')) field('Link rates', 'Receive shows the rate of the last data frame from your access point. Transmit shows the rate your adapter reports for sending data. Both can be older than the last check. These readings don’t measure internet speed.');
-      if (fields.has('formatOnly')) field('Missing rate', 'When you see a format alone, the adapter didn’t give a link rate for that direction.');
-      if (fields.has('estimate')) field('Estimated throughput', 'How much data your adapter expects it can send to the access point each second, including Wi-Fi headers. No speed test runs.');
-      if (fields.has('coding')) field('Radio format and MCS', 'The letters identify the Wi-Fi format. The modulation and coding scheme (MCS) tells you how the radio encodes data. Compare indices only within the same format.');
-      if (fields.has('streams')) field('Streams', 'How many data streams the radio used in that direction. Your adapter may support more.');
-      if (fields.has('width')) field('Reported width', 'The bandwidth for this direction can be narrower than the channel.');
-      if (fields.has('tones')) field('Tones', 'A tone is a narrow slice of a Wi-Fi channel. The radio gets a group of tones called a resource unit. A plus sign joins groups used together. For example, 52 + 26 means two groups.');
-      if (fields.has('guard')) field('Guard interval', 'The radio adds a little extra time to each symbol to help the receiver handle echoes. Some adapters only tell you when the interval is short.');
-      if (fields.has('beacon')) field('Beacon average', 'The average strength of announcements from your Wi-Fi access point.');
-      if (fields.has('ack')) field('ACK', 'The strength of the reply confirming your data arrived.');
-      if (fields.has('cached')) field('Saved access point', 'Entry age shows how old the saved record was at the check. The adapter can update it without replacing the signal.');
-      if (fields.has('score')) field('Adapter score', 'This adapter reports signal on a scale from 0 to 100. Other adapters can use different scales.');
-      if (fields.has('chain')) field('Chain', 'Each number identifies a separate receive path on this adapter.');
-      if (fields.has('received')) field('Beacons received', 'Your access point sends regular announcements. Power saving can filter some of them before the driver counts them.');
-      if (fields.has('loss_events')) field('Beacon loss events', 'The adapter stopped hearing announcements from the access point. One event can cover several missed beacons. The connection may have stayed up.');
-      const shortBytes = fields.has('rx_bytes32') || fields.has('tx_bytes32');
-      if (shortBytes || fields.has('rx_bytes') || fields.has('tx_bytes')) {
-        field('Bytes', 'Data sent over this Wi-Fi connection includes Wi-Fi headers and can include local traffic.' +
-          (shortBytes ? ' A 32-bit counter can wrap between checks, so only its total is shown.' : ''));
-      }
-      if (fields.has('rx_packets') || fields.has('tx_packets')) field('Packets', 'These counts include Wi-Fi management messages. A packet can span several frames, so dividing retries by packets won’t give a loss rate.');
-      if (fields.has('frames')) field('Frames', 'Wi-Fi frames received from your access point. One transfer can use many frames.');
-      if (fields.has('fcs_errors')) field('FCS errors', 'Frames that failed an integrity check. If the sender’s address was damaged, the adapter may have missed the error.');
-      if (fields.has('drops')) field('Drops', 'The adapter discarded these packets without giving a reason. This count can overlap with other errors.');
-      if (hasAirtime) field('Link airtime', 'Time spent receiving from or sending to your access point. Other devices can use the channel too.' +
-        (fields.has('unchanged') ? ' A zero means the counter didn’t advance. Some drivers leave it at zero even during traffic.' : ''));
-      if (fields.has('connected')) field('Connected for', 'How long the adapter had been connected to this access point at the last check. Some drivers leave out time spent asleep.');
-      if (fields.has('idle')) field('Idle time', 'Milliseconds since the radio last sent or received data.');
-      if (fields.has('Beacon interval')) field('Beacon interval', 'How far apart the access point schedules its beacons. One Wi-Fi time unit (TU) is 1.024 ms.');
-      if (fields.has('Airtime weight')) field('Airtime weight', 'How much priority the adapter gives this link when scheduling traffic. A higher weight can give it more airtime when links compete on the same adapter.');
-      if (fields.has('CTS protection')) field('CTS protection', 'A clear-to-send message can ask other Wi-Fi devices to wait during a transmission.');
-      if (fields.has('Short preamble')) field('Short preamble', 'Some Wi-Fi frames can start with a shorter signal to help the receiver get in sync.');
-      if (fields.has('Short slot time')) field('Short slot time', 'Devices can count down in shorter steps while waiting for a turn to send.');
-      if (fields.has('DTIM period')) field('DTIM period', 'How often a beacon announces queued broadcasts and multicast traffic. Each device can follow its own wake schedule.');
-      if (fields.has('change')) field('Time between checks', 'We compare each counter only if the connection and channel stayed the same and both checks included it.');
-      if (fields.has('counts')) {
-        field('Retries and failures', 'A retry is another attempt to send data. A failure means the radio ran out of retries without a reply.');
-        field('Driver totals', 'These totals can reset. The counts don’t measure packet loss or signal power.');
-      }
-      updateGuide(guide, list);
+          : extended ? 'Wi-Fi signal and link counters' : 'Wi-Fi association signal and transmit counters');
+      if (table.getAttribute('aria-label') !== description) table.setAttribute('aria-label', description);
+      this.#linkTable.render(picker, detail, relayed, headers);
     }
 
     #wifiHardware(hardware, now, inventory) {

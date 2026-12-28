@@ -288,6 +288,30 @@ the selected adapter and timing chart. Swap again, then use Back.
 The main shortcut should be visible and point to Radio 1. Exercise
 mouse input at 1360px and touch input at 320px with enlarged text.
 
+## Wi-Fi link navigation
+
+Run `node --test tests/panel/link-navigation.mjs`. The [fixtures](../tests/panel/link-navigation.mjs)
+give a local connection and a relay named `local` the same radio number
+and revision. Check replacement, removal, return, a late update and
+loss of the whole section. Escape from the table should return to the
+original button when available. It should leave a native picker alone.
+
+The full table contains four local links and four per relay on nine
+relays. A new local check time alone must leave the table and open guide
+untouched. Change one signal and check the other 39 rows stay connected.
+Check the source, labels, units and guide after a reorder or a change
+of fields. Never reuse rows across viewers, formats or duplicate aliases.
+These checks count DOM changes. They do not measure elapsed time.
+
+In [hosted Chrome](../tests/sidebar_browser.py), hold Space on the relay
+shortcut while the same radio reconnects. [Releasing the key](https://developer.mozilla.org/en-US/docs/Web/API/Element/keyup_event)
+must leave Overview open. Activate the new shortcut and use Escape to
+return. Check the focus ring and full label at 1360px and at 320px with
+enlarged text. Use an arrow key on the spectrum cursor before simulating
+two disconnects separated by a successful update. Verify
+[visible focus](https://www.w3.org/WAI/WCAG22/Understanding/focus-visible.html)
+on both notices regardless of the previous test's input method.
+
 ## Core compatibility
 
 The [stable Core release](https://github.com/home-assistant/core/releases/tag/2026.12.3)

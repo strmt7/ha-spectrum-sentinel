@@ -261,9 +261,21 @@ every metric and model parameter before and after the scikit-learn
 change. Verify the new test dependency in the full platform matrix.
 The Home Assistant manifest and runtime are unchanged.
 
-Next, review whether the secondary Wi-Fi link can lead to a different
-connection after a reconnect, including when a relay has the same radio
-name as the local adapter.
+**Link navigation review after [95609c0](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52369627628).**
+Both Linux jobs ran 613 panel tests with NumPy 2.6.0 installed. All four
+Core jobs passed. Ten new navigation cases failed on this revision.
+A press could follow a replacement connection. Escape could strand
+the reader in Sources. A delayed update could leave old controls active.
+The secondary shortcut now names the host and radio. Changing the host
+or connection revision retires that button. The picker and Back share
+one selection history. An overdue reading cannot change that history.
+
+An unchanged update replaced all 40 rows in the full link fixture.
+The new renderer keeps all 40 and leaves the open guide alone. Changing
+one signal replaces one row. All 62 focused tests passed locally.
+Verify the [keyboard paths](verification.md#wi-fi-link-navigation) in
+Chrome, then check whether the comparison controls can hold, replace or
+clear a reading after it expires or the viewer changes.
 Keep the observed UX-1 study separate from browser fixtures.
 
 **Decision after review.** Keep REL-2 on hold until the review and
