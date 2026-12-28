@@ -812,6 +812,10 @@ test('Overview channel details retain counts but never turn invalid readings int
     radio.channels = [{ ...base, ...invalid }];
     await timers.advance(1);
     assert.equal(list.querySelector('meter').value, 2);
+    for (const id of ['overview-wifi-note', 'wifi-channel-chart-note']) {
+      assert.match(root.getElementById(id).textContent, /No signal readings for this channel/);
+    }
+    assert.match(list.querySelector('details').textContent, /Signal unavailable/);
     for (const id of ['overview-wifi-bars', 'wifi-channel-bars', 'wifi-rows']) {
       const row = root.getElementById(id);
       assert.doesNotMatch(row.textContent, /dBm|\/100/);
@@ -822,7 +826,16 @@ test('Overview channel details retain counts but never turn invalid readings int
   radio.channels = [{ ...base, median_dbm: -127, strongest_dbm: 0 }];
   await timers.advance(1);
   assert.match(list.textContent, /-127 dBm.*0 dBm/);
+  assert.match(root.getElementById('overview-wifi-note').textContent, /Open the channel to see signal strength/);
+  assert.doesNotMatch(list.textContent, /Signal unavailable/);
   assert.equal(root.getElementById('measure-channel').textContent, '-127 dBm');
+  radio.channels.push({ ...base, channel: 6, frequency_mhz: 2437, median_dbm: null, strongest_dbm: null });
+  await timers.advance(1);
+  for (const id of ['overview-wifi-note', 'wifi-channel-chart-note']) {
+    assert.match(root.getElementById(id).textContent, /any available signal readings/);
+  }
+  assert.equal(list.querySelectorAll('details').length, 2);
+  assert.match(list.lastElementChild.textContent, /Signal unavailable/);
 });
 
 test('Overview channel details track the exact frequency through ranking changes and close on replacement', async t => {
@@ -4035,6 +4048,7 @@ test('chart clicks snap to check times across gaps, preserve selection on refres
   trends.splice(0, 3);
   await timers.advance(1);
   assert.ok(slider.disabled);
+  assert.equal(get('trend-note').textContent, '1 check.');
   assert.doesNotMatch(get('trend-note').textContent, /Select a time/);
   assert.equal(chart.querySelector('rect[cursor]'), null);
   click(90);
@@ -4060,6 +4074,8 @@ test('activity line choices rescale uneven counts and keep the selected check, g
   assert.ok(!lines.hidden);
   assert.equal(lines.querySelector(':checked').value, 'both');
   assert.deepEqual(ticks(), ['0','101','202','303','404']);
+  const note = () => get('trend-note').textContent.replaceAll('\u00a0', ' ');
+  assert.match(note(), /^5 checks over 40 s\. No Wi-Fi count for 1 check\. No Bluetooth count for 2 checks\./);
   const original = chart.querySelector('.trend-wifi').getAttribute('d');
   get('trend-previous').click();
   assert.equal(slider.value, '1');
@@ -4076,6 +4092,7 @@ test('activity line choices rescale uneven counts and keep the selected check, g
   assert.equal(get('trend-wifi-value').textContent, '');
   assert.ok(get('trend-wifi-value').parentElement.hidden);
   assert.doesNotMatch(speech() + get('trend-note').textContent + chart.getAttribute('aria-label'), /Wi-Fi/);
+  assert.equal(note(), '5 checks over 40 s. No Bluetooth count for 2 checks. Select a time for details.');
   assert.match(speech(), /Bluetooth addresses: 0/);
   assert.ok(get('trend-previous').hidden);
   get('trend-latest').click();
@@ -4088,6 +4105,8 @@ test('activity line choices rescale uneven counts and keep the selected check, g
   assert.match(speech(), /Selected.*Bluetooth addresses: 3/);
   select('wifi');
   assert.equal(chart.querySelector('.trend-wifi').getAttribute('d'), original);
+  assert.match(note(), /No Wi-Fi count for 1 check/);
+  assert.doesNotMatch(note(), /Bluetooth/);
   assert.equal(chart.querySelector('.trend-ble'), null);
   assert.match(speech(), /Wi-Fi: no reading/);
   assert.doesNotMatch(speech(), /Bluetooth/);
@@ -4213,7 +4232,7 @@ test('activity compares signal coverage in the same Bluetooth window, including 
     slider.dispatchEvent(new dom.window.Event('input'));
   };
   assert.match(context.textContent, /1 of 3 Bluetooth addresses.*Choose Bluetooth/);
-  assert.match(get('trend-note').textContent, /Up to 20 minutes.*Select a time/);
+  assert.match(get('trend-note').textContent, /5 checks over 40\s+s.*Select a time/);
   assert.ok(speech().includes(context.textContent));
   assert.equal(chart.querySelectorAll('path.current').length, 2);
   assert.equal(chart.querySelector('.trend-strength'), null);
@@ -4223,7 +4242,7 @@ test('activity compares signal coverage in the same Bluetooth window, including 
   assert.equal(chart.querySelector('.trend-wifi'), null);
   assert.ok(chart.querySelector('.trend-strength'));
   assert.match(speech(), /Bluetooth addresses: 3.*With signal strength: 1/);
-  assert.match(get('trend-note').textContent, /Each count covers up to a minute.*Gaps.*Select a time/);
+  assert.match(get('trend-note').textContent, /No Bluetooth count for 1 check.*Each count covers up to a minute.*Select a time/);
   assert.equal(chart.querySelectorAll('text')[4].textContent, '4');
   pick(0);
   assert.match(speech(), /no reading.*no reading.*resumed/);
@@ -4276,6 +4295,7 @@ test('Bluetooth-only activity compares automatically and leaves invalid or older
   const chart = get('trend'), slider = get('trend-cursor');
   assert.ok(get('trend-lines').hidden);
   assert.equal(chart.querySelector('.trend-wifi'), null);
+  assert.match(get('trend-note').textContent, /10 checks over 1\s+min 30\s+s.*No Bluetooth count for 1 check.*No signal count for 7 checks/);
   assert.equal(chart.querySelectorAll('text')[4].textContent, '4');
   assert.equal(chart.querySelectorAll('.trend-point').length, 0);
   assert.equal(get('trend-latest').textContent, 'Last reading');
@@ -4368,6 +4388,7 @@ test('a change of Wi-Fi interfaces keeps both readings and the Bluetooth line', 
   assert.deepEqual(commands('ble'), ['M', 'L', 'L', 'L']);
   assert.equal(root.querySelectorAll('#trend circle[r="3"]').length, 2);
   assert.match(root.getElementById('trend-note').textContent, /a source changes or resumes reporting/);
+  assert.doesNotMatch(root.getElementById('trend-note').textContent, /No Wi-Fi count|No Bluetooth count/);
   const control = root.getElementById('trend-cursor');
   control.value = '1';
   control.dispatchEvent(new dom.window.Event('input'));

@@ -28,6 +28,8 @@ panel will retry. You can also select **Refresh**.
 In **Nearby activity**, choose **Wi-Fi** or **Bluetooth** to see small
 changes more clearly. **Both** puts the lines back on the same scale.
 Switching lines keeps the time you picked on the chart or slider.
+The chart shows the time from the first check to the last and how many
+checks lacked a count for each visible line.
 A gap means there was no reading at that time. A zero is a reading.
 If the newest check is a gap, **Last reading** takes you to the most
 recent value on the chart. **Show latest** resumes live updates.

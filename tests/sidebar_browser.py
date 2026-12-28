@@ -139,6 +139,9 @@ function verify() {
         preview.querySelector('meter')?.value !== (mode === 'empty' ? 13 : 11)) return fail('Wrong overview Wi-Fi evidence');
     if (mode === 'activity') {
       const detail = root.querySelector('#signal-detail');
+      const note = root.querySelector('#trend-note');
+      if (!note.textContent.replaceAll(String.fromCharCode(160), ' ').includes('115 checks over 19 min. No Wi-Fi count for 5 checks.') ||
+          note.scrollWidth > note.clientWidth + 1) return fail('Incorrect history span, missing counts or clipped note');
       if (!root.querySelector('#signal-status').textContent.includes('Wi-Fi and Bluetooth activity') ||
           !detail.textContent.includes('saved results') || !detail.textContent.includes('last minute') ||
           detail.textContent.includes('receiver') || detail.scrollWidth > detail.clientWidth + 1)
@@ -11768,7 +11771,7 @@ return root.activeElement === root.getElementById('sweep-bin') &&
         },
     )
     press_key(post, "\ue010")  # End selects the oldest retained report.
-    if not post(
+    oldest = post(
         "/execute/sync",
         {
             "script": """
@@ -11776,21 +11779,25 @@ return root.activeElement === root.getElementById('sweep-bin') &&
       const get = id => root.getElementById(id);
       const point = get('heat-point');
       const reading = get('heat-reading').textContent;
-      return root.activeElement === get('heat-report') &&
-        get('heat-report').selectedIndex === 28 &&
-        reading.includes('54 s ago') && reading.includes('strongest in this column') &&
-        get('cursor-value').textContent.startsWith('Latest') && !get('heat-change').hidden &&
-        get('heat-change').textContent.includes('Within 0.1 dB of the latest mean') &&
-        get('heat-change').textContent.includes('1 gap since this report') &&
-        get('heat-change').getBoundingClientRect().bottom <= innerHeight &&
-        Number(point.getAttribute('cy')) > 125 &&
-        point.getAttribute('cx') === get('waterfall').querySelector('.cursor').getAttribute('x1') &&
-        document.documentElement.scrollWidth <= innerWidth + 1;
+      if (root.activeElement !== get('heat-report') || get('heat-report').selectedIndex !== 28)
+        return 'Report focus or selection';
+      if (!reading.includes('54 s ago') || !reading.includes('strongest in this column')) return reading;
+      const change = get('heat-change');
+      if (!get('cursor-value').textContent.startsWith('Latest') || change.hidden ||
+          !change.textContent.includes('Within 0.1 dB of the latest mean') ||
+          !change.textContent.includes('1 gap since this report')) return 'Comparison: ' + change.textContent;
+      if (change.getBoundingClientRect().bottom > innerHeight)
+        return 'Comparison below viewport by ' + (change.getBoundingClientRect().bottom - innerHeight);
+      if (!(Number(point.getAttribute('cy')) > 125) ||
+          point.getAttribute('cx') !== get('waterfall').querySelector('.cursor').getAttribute('x1'))
+        return 'Chart marker position';
+      return document.documentElement.scrollWidth <= innerWidth + 1 || 'Page overflow';
     """,
             "args": [],
         },
-    ):
-        raise AssertionError("Waterfall keyboard selection missed the oldest report")
+    )
+    if oldest is not True:
+        raise AssertionError(f"Oldest waterfall report: {oldest}")
     save_capture(output / "waterfall-phone.png", screenshot(root, session, 320, 1080))
     print("PASS: waterfall keyboard reading at 320 CSS pixels and 125% text")
     post(

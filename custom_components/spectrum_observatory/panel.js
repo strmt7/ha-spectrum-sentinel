@@ -1769,7 +1769,8 @@
       #heat-gap-count { font-size: var(--note); }
       #heat-gap-count::before { content: ""; display: inline-block; width: 1.5rem;
         margin-inline-end: 8px; border-top: 2px dashed #ffe9b9; vertical-align: middle; }
-      #heat-inspector { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding-top: 10px; font-size: var(--body); }
+      #heat-inspector { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding-top: 10px;
+        scroll-margin-block-end: 12px; font-size: var(--body); }
       #heat-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
         gap: 0 8px; border: 0; min-width: 0; flex: 1 1 16rem; font-size: inherit; font-weight: 620; }
       #heat-report { grid-column: 1 / -1; grid-row: 2; width: 100%; min-width: 0; text-align: start; }
@@ -6052,6 +6053,14 @@
     if (relative || absolute) return { relative, absoluteCount, absolute };
   }
 
+  function channelGuidance(rows) {
+    if (!rows.length) return '';
+    const withLevels = rows.filter(channelLevels).length;
+    if (!withLevels) return rows.length === 1 ? 'No signal readings for this channel.' : 'No signal readings for these channels.';
+    if (withLevels < rows.length) return 'Open a channel to see any available signal readings.';
+    return rows.length === 1 ? 'Open the channel to see signal strength.' : 'Open a channel to see signal strength.';
+  }
+
   // A channel can contain two independent populations. Keep each count
   // with its own statistics in both the expanded chart and the table.
   function channelSignals(fmt, row) {
@@ -7482,6 +7491,30 @@
   const activityReadings = [wifiActivity, bleActivity, signalActivity];
   const validCoverage = row => boundedInt(row.ble, 0, 2048) && boundedInt(row.ble_signals, 0, row.ble);
   const partialCoverage = row => validCoverage(row) && row.ble_signals < row.ble;
+
+  function activityNote(fmt, rows, series) {
+    if (!rows.length) return '';
+    const checks = n => fmt.num(n) + (n === 1 ? ' check' : ' checks');
+    const span = Math.round(rows.at(-1).at - rows[0].at);
+    const duration = Number.isSafeInteger(span) && span > 0 ? ' over ' + durationText(span, { fmt }) : '';
+    const notes = [checks(rows.length) + duration + '.'];
+    // Missing counts belong to the displayed lines. An absent Bluetooth total
+    // also rules out signal coverage, so mention that check only once.
+    for (const line of activityReadings) {
+      if (!series.includes(line)) continue;
+      const missing = rows.filter(row => !Number.isFinite(row[line.key]) &&
+        (line !== signalActivity || Number.isFinite(row.ble))).length;
+      if (!missing || missing === rows.length) continue;
+      const name = line === wifiActivity ? 'Wi-Fi' : line === bleActivity ? 'Bluetooth' : 'signal';
+      notes.push('No ' + name + ' count for ' + checks(missing) + '.');
+    }
+    if (series.includes(signalActivity)) notes.push('Each count covers up to a minute.');
+    if (series.includes(wifiActivity) && rows.some(row => row.wifi_changed === true)) {
+      notes.push('The Wi-Fi line breaks when a source changes or resumes reporting.');
+    }
+    if (rows.length > 1) notes.push('Select a time for details.');
+    return notes.join(' ');
+  }
   // One local report and up to eight relays, each listing four interfaces.
   const maxWifiOmissions = 9 * (0x7fffffff - 4);
 
@@ -10959,11 +10992,12 @@
       const limit = rows.length > rankedChannelLimit
         ? 'Showing the ' + this.#fmt.num(rankedChannelLimit) + ' channels with the most results' +
           (extra ? ' plus the operating channel. ' : '. ') + 'Search all channels below. ' : '';
+      const shown = extra ? [...top, current] : top;
       this.#text('wifi-channel-chart-note', limit +
-        'One access point can broadcast several network names. Expand a channel to see signal strength.');
+        'One access point can broadcast several network names. ' + channelGuidance(shown));
       // Keep the user's selection by name, but scope local view state to this cache.
       const cache = observed && wifiChannelKey(observed);
-      this.#channelBars(this.$('wifi-channel-bars'), cache, extra ? [...top, current] : top);
+      this.#channelBars(this.$('wifi-channel-bars'), cache, shown);
       this.$('wifi-channel-viz').hidden = !top.length;
       this.#channelTable(cache, rows);
     }
@@ -11049,7 +11083,7 @@
           metrics.setAttribute('aria-label', group.title);
           metrics.append(element('dt', 'Median'), element('dd', group.median),
             element('dt', 'Strongest'), element('dd', group.strongest));
-          const showScale = groups.length > 1 || (preview && group.scale === 'Adapter score');
+          const showScale = !group.scale || groups.length > 1 || (preview && group.scale === 'Adapter score');
           return showScale ? [element('p', group.title), metrics] : [metrics];
         }));
         if (frequency) {
@@ -11230,9 +11264,9 @@
       if (channels.length) {
         kind = 'channels';
         title = 'Wi-Fi results by channel';
-        note = observer.label + ' · ' + (channels.length > 3 ? 'Top 3 by result count.' : 'Saved results.') +
-          ' Expand for signal strength.';
         marks = channels.slice(0, 3);
+        note = observer.label + ' · ' + (channels.length > 3 ? '3 channels with the most results. ' : '') +
+          channelGuidance(marks);
       } else if (survey) {
         kind = 'busy';
         title = 'Adapter busy time';
@@ -13464,15 +13498,14 @@
         : linkOnly ? 'Wi-Fi link'
         : wifiOnly ? this.$('overview-wifi-title').textContent
         : setupOnly ? this.$('trend-empty-title').textContent : 'Nearby activity');
-      const sourceChange = series.includes(wifiActivity) && rows.some(row => row.wifi_changed === true);
-      const guidance = compare ? 'Each count covers up to a minute.' : 'Up to 20 minutes.';
-      this.#text('trend-note', sensorOnly ? '' : guidance + ' Gaps mark missing readings.' +
-        (sourceChange ? ' The Wi-Fi line also breaks when a source changes or resumes reporting.' : '') +
-        (rows.length > 1 ? ' Select a time to see the readings.' : ''));
       body.hidden = !valid;
-      if (!valid) return this.#activity.clear();
+      if (!valid) {
+        this.#text('trend-note', '');
+        return this.#activity.clear();
+      }
       // Keep every check on the time axis, including gaps in the selected line.
       const plotted = compare ? rows.map(row => validCoverage(row) ? row : { ...row, ble_signals: null }) : rows;
+      this.#text('trend-note', activityNote(this.#fmt, plotted, series));
       let peak = 4;
       for (const { key } of series) {
         for (const row of plotted) if (Number.isFinite(row[key])) peak = Math.max(peak, row[key]);

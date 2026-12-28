@@ -2672,6 +2672,13 @@ multiple checks and a reading from each source. Choose a line to rescale
 the counts without moving the selected time. The choice stays in the
 panel and resets if either history disappears. No extra data is fetched.
 
+The caption uses the [displayed time range](https://grafana.com/docs/grafana/latest/visualizations/dashboards/use-dashboards/#common-time-range-controls)
+from the first and last check, rounded to the nearest second. It counts
+missing values on visible lines. A zero or a change of source alone does
+not add to that count. Signal coverage is counted separately only where
+a Bluetooth total exists. For channel details, Overview and Sources now
+offer signal guidance based on the rows shown, including count-only results.
+
 The [panel tests](../tests/panel.test.mjs) compare a Wi-Fi peak of 401
 with Bluetooth counts from 0 to 3. **Last reading** uses the most recent
 check with a value on a visible line, including zero. The [browser checks](../tests/sidebar_browser.py)
