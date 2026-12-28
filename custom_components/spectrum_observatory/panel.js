@@ -8662,7 +8662,7 @@
     #visibilityChanged = () => this.#syncPolling();
     #pageHide = () => { this.#away = true; this.#syncPolling(); };
     #pageShow = () => { this.#away = this.#frozen = false; this.#syncPolling(); };
-    #windowFocus = () => {
+    #refreshIfOverdue = () => {
       // A device can sleep without a tab switch or a visibility event.
       if (this.#lastSnapshot && overdue(this.#lastSnapshot)) this.#refresh(false);
     };
@@ -9280,6 +9280,10 @@
     }
 
     #showPage(name, focus = false) {
+      const view = name === 'spectrum' ? 'power' : name === 'surveys' ? 'survey' : 'summary';
+      // Activation can precede the first poll after wake. Switching to
+      // another snapshot scope already starts its own refresh below.
+      if (view === this.#view) this.#refreshIfOverdue();
       const current = this.#views.selected;
       if (current?.dataset.page === name) {
         this.#views.close();
@@ -9302,7 +9306,6 @@
       this.#showStatus();
       if (name === 'sources' && this.$('wifi-tids').open) this.#showTraffic();
       if (name !== 'spectrum') this.#receiverHelp();
-      const view = name === 'spectrum' ? 'power' : name === 'surveys' ? 'survey' : 'summary';
       if (view !== this.#view) {
         this.#view = view;
         this.#offerReceiver('survey');
@@ -9410,7 +9413,7 @@
       this.#pollDocument.addEventListener('visibilitychange', this.#visibilityChanged);
       this.#pollDocument.addEventListener('freeze', this.#freeze);
       this.#pollDocument.addEventListener('resume', this.#resume);
-      this.#pollDocument.defaultView?.addEventListener('focus', this.#windowFocus);
+      this.#pollDocument.defaultView?.addEventListener('focus', this.#refreshIfOverdue);
       this.#pollDocument.defaultView?.addEventListener('pagehide', this.#pageHide);
       this.#pollDocument.defaultView?.addEventListener('pageshow', this.#pageShow);
       this.#syncPolling();
@@ -9428,7 +9431,7 @@
       this.#pollDocument.removeEventListener('visibilitychange', this.#visibilityChanged);
       this.#pollDocument.removeEventListener('freeze', this.#freeze);
       this.#pollDocument.removeEventListener('resume', this.#resume);
-      this.#pollDocument.defaultView?.removeEventListener('focus', this.#windowFocus);
+      this.#pollDocument.defaultView?.removeEventListener('focus', this.#refreshIfOverdue);
       this.#pollDocument.defaultView?.removeEventListener('pagehide', this.#pageHide);
       this.#pollDocument.defaultView?.removeEventListener('pageshow', this.#pageShow);
       this.#pollDocument = undefined;

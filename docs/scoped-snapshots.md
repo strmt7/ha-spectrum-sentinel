@@ -67,8 +67,11 @@ performance and wall time. Neither clock can extend the other's budget.
 A backward wall adjustment of more than one second relative to the start
 also retires the request. This conservative policy can require a retry
 after a manual clock change. A visible panel checks the age of its last
-successful render on refresh and window focus. At eight seconds it hides
-the old values pending an update. A suspended browser cannot run code,
+successful render on refresh, window focus and tab activation. At eight
+seconds it hides the old values pending an update. Overview, Sources and
+Events share one summary. Switching between them can reuse a current
+request, even if the previous reading has expired. Entering Spectrum
+or Surveys requests only the selected detail. A suspended browser cannot run code,
 so these checks take effect when the browser next delivers an event,
 timer or response. The Core detector and entity timers run independently.
 

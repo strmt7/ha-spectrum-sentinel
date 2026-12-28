@@ -29,6 +29,89 @@ test('workspace switches retire both old requests and coalesce the latest visibl
   await tick();
 });
 
+test('switching summary tabs after sleep hides expired readings before the next timer runs', async t => {
+  let wall = 100000;
+  t.mock.method(Date, 'now', () => wall);
+  t.mock.method(performance, 'now', () => 10);
+  const { root, calls, requests, poll } = stalledPanel(t);
+  const get = id => root.getElementById(id);
+  calls[0].resolve(live);
+  await tick();
+  assert.match(get('signal-status').textContent, /Sustained/);
+  assert.ok(get('as-of').textContent);
+  poll();
+  wall += 60000;
+  get('tab-sources').focus();
+  get('tab-sources').click();
+  assert.equal(get('readings').hidden, true);
+  assert.equal(get('as-of').textContent, '');
+  assert.match(get('signal-status').textContent, /Updating/);
+  assert.equal(root.activeElement, get('tab-sources'));
+  get('tab-events').click();
+  assert.deepEqual(requests.map(r => r.view), ['summary', 'summary', 'summary']);
+  calls[2].resolve(empty);
+  await tick();
+  calls[1].resolve(live);
+  await tick();
+  assert.equal(get('page-events').closest('[hidden]'), null);
+  assert.equal(get('signal-status').textContent, 'No recent power readings');
+  assert.equal(calls.length, 3);
+});
+
+test('reselecting a stale tab uses the current poll without queuing a duplicate', async t => {
+  let steady = 0;
+  t.mock.method(performance, 'now', () => steady);
+  const { root, calls, poll } = stalledPanel(t, 'sources');
+  calls[0].resolve(live);
+  await tick();
+  steady = 4000;
+  poll();
+  steady = 8000;
+  root.getElementById('tab-sources').click();
+  assert.equal(root.getElementById('readings').hidden, true);
+  calls[1].resolve(empty);
+  await tick();
+  assert.equal(root.getElementById('readings').hidden, false);
+  assert.equal(calls.length, 2);
+});
+
+test('All views after sleep requests only the chosen detail and rejects replies across access changes', async t => {
+  let wall = 100000;
+  t.mock.method(Date, 'now', () => wall);
+  const { root, calls, requests, setViewer, polls } = stalledPanel(t);
+  const get = id => root.getElementById(id);
+  calls[0].resolve(live);
+  await tick();
+  const { toggle, list } = pagedViews(root);
+  toggle.click();
+  wall += 60000;
+  list.querySelector('[value="spectrum"]').click();
+  assert.deepEqual(requests.map(r => r.view), ['summary', 'power']);
+  assert.equal(root.activeElement, get('tab-spectrum'));
+  assert.equal(get('as-of').textContent, '');
+  assert.equal(get('readings').hidden, true);
+
+  setViewer(adminViewer, false);
+  assert.equal(root.activeElement, get('signal-status'));
+  assert.equal(polls.size, 0);
+  setViewer({ ...adminViewer, is_admin: false });
+  calls[1].resolve(live);
+  await tick();
+  assert.equal(get('signal-status').textContent, 'Administrator access required');
+  assert.equal(get('workspace-body').hidden, true);
+  assert.equal(get('as-of').textContent, '');
+  assert.equal(get('trace').childElementCount, 0);
+
+  setViewer(adminViewer);
+  assert.equal(root.activeElement, get('tab-spectrum'));
+  assert.deepEqual(requests.map(r => r.view), ['summary', 'power', 'power']);
+  calls[2].resolve(empty);
+  await tick();
+  assert.equal(get('page-spectrum').closest('[hidden]'), null);
+  assert.doesNotMatch(get('signal-status').textContent, /Sustained/);
+  assert.equal(polls.size, 1);
+});
+
 test('tab status separates nearby activity, saved events and live power without extra reads', async t => {
   const { root, requests } = mount(t, () => ({
     ...empty, wifi_sources: live.wifi_sources, ble: live.ble, recent_rises: [exportRise],

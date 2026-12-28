@@ -121,9 +121,20 @@ all five readings and cancels three timers before waiting for Core.
 The [isolated Core tests](verification.md) also cover a refused unload
 and uploads interrupted by key replacement or disabling input.
 
-Next, check what a user sees when changing views during a slow refresh.
-Test a late reply, a lost connection and a change of access. Check focus,
-timestamps and whether the previous view can replace newer readings.
+**Navigation review after [7278350](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52337260514).**
+Two [navigation tests](../tests/panel/navigation.mjs) reproduced a stale
+alarm after simulated sleep. Switching between summary tabs or selecting
+the current tab could show the old reading before the first poll. Both
+now check the [eight-second limit](scoped-snapshots.md) on activation.
+The tests also cover delayed replies, focus, access loss and reconnect
+through **All views**. Actual device sleep remains untested.
+
+Next, review the first-use path from Overview to Sources and back with
+no adapters. The [empty preview](../tests/sidebar_preview.html) still
+has two Wi-Fi adapters. Keep that case for systems with no recent
+reports. Check that the instructions match the available settings and that
+the selected control stays visible with enlarged text in a short panel.
+Keep the observed UX-1 study separate from browser fixtures.
 
 **Decision after review.** Keep REL-2 on hold until the review and
 follow-up passes are complete. Record what was tested and what remains
