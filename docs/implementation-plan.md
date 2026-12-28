@@ -58,12 +58,28 @@ on amd64 and arm64. Keep historical measurements tied to their original tools.
 
 The first clean jsdom 31 run exposed eight invalid test assumptions.
 Three navigation tests omitted the tab gaps and rail padding. Five
-focus tests used controls on a hidden page. The [fixtures](../tests/panel.test.mjs)
+focus tests used controls on a hidden page. The [fixtures](../tests/panel/)
 now model the visible space and open Sources or Events before focusing
 controls. Keep the independent browser checks for clipped tabs, keyboard
 focus and returning to the active view. The [preceding runtime check](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52322063348)
 passed 364 embedded layouts. Its four native jobs agreed on the source
 archive, and its 28 integration files matched the reviewed Git tree.
+
+**Panel review after 85e1471.** The simulated spectrum now owns its
+cursor, marker and controls. It shares a renderer with saved event traces.
+The [sample test](../tests/panel/spectrum.mjs) alternates clock formats
+20 times with the marker visible. On the same Node and jsdom versions,
+the original panel replaced the trace 20 times and the revised panel
+kept it throughout. Both made one snapshot request. This measures DOM
+replacement only. Live readings still redraw when a new frame arrives.
+
+Six failing cases exposed redundant drawing and controls that took
+Escape from the host. The [keyboard checks](../tests/panel/harness.mjs)
+now cover shortcuts, text composition and keys already handled elsewhere.
+Keep [focus predictable](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/)
+when dismissing a nested view. Next, review ownership of pending requests
+and local downloads across role changes, timeouts and reconnects using
+the [isolated suites](verification.md#panel-test-memory).
 
 **Decision after review.** Keep REL-2 on hold until the review and
 follow-up passes are complete. Record what was tested and what remains
@@ -350,7 +366,7 @@ The jsdom probe observed one call at mount and one more in a hidden
 4.3-second window. This proves scheduling, not real browser throttling
 or the amount of energy saved. It does not show a new radio query.
 
-1. In [the panel tests](../tests/panel.test.mjs), extend `controlTimers`
+1. In [the panel harness](../tests/panel/harness.mjs), extend `controlTimers`
    and `mount` with explicit visible/hidden document state and cleanup.
    Assert the request type and count. First fail on visible → hidden
    followed by a poll. Also mount hidden. For ordinary tests, use a visual
@@ -1509,7 +1525,7 @@ keep after a real edit and how they would save a rise before making one.
 **Returning to an event.** Ask the participant to compare a second frequency,
 leave the review open, then return to the same file and check for newer
 reports. Can they tell which file **Save JSON** will download when the
-check fails? The [review tests](../tests/panel.test.mjs) cover timeouts,
+check fails? The [review tests](../tests/panel/events.mjs) cover timeouts,
 late replies, changed event details, denied access and a retry with a
 different file. Compare `review-actions-phone.png` and
 `review-refresh-phone.png` in the hosted layout run. The review uses a
@@ -2976,7 +2992,7 @@ show four events at a time. Filtering and paging use the current snapshot.
 Check the full 24-event history in `event-pages-phone.png` and
 `event-pages-desktop.png`. A keyboard user can page from either end of
 the list, then close a review and return to the same event after an arrival.
-The [panel tests](../tests/panel.test.mjs) check that **File prepared**
+The [panel tests](../tests/panel/events.mjs) check that **File prepared**
 follows the available download through a timeout and a later successful
 refresh. Review `review-refresh-phone.png` for the event and file times.
 When both page controls fit on screen, changing pages keeps the scroll

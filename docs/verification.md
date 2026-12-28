@@ -21,8 +21,15 @@ npm test  # isolated DOM, no browser launch
 
 ## Panel test memory
 
+For a focused check, run `node --test tests/panel/spectrum.mjs`.
+The [lifecycle](../tests/panel/lifecycle.mjs), [navigation](../tests/panel/navigation.mjs)
+and [event review](../tests/panel/events.mjs) modules also run individually.
+Use `npm test` for the full suite. Its [entry point](../tests/panel.test.mjs)
+imports these modules once and shares [one DOM](../tests/panel/harness.mjs)
+across them.
+
 The serial DOM suite mounts a fresh panel for each fixture. Its shared
-[cleanup hook](https://nodejs.org/docs/latest-v24.x/api/test.html#contextafterfn-options)
+[cleanup hook](https://nodejs.org/docs/latest-v26.x/api/test.html#contextafterfn-options)
 removes mounted elements and clears visibility and download overrides.
 Avoid capturing each panel in a cleanup closure. The suite still exercises
 disconnect and remount on the same element within a test.

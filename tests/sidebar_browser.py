@@ -4012,6 +4012,12 @@ def check_channel_search(post, output, root, session):
                   const rows = [...get('wifi-rows').rows].filter(row => !row.hidden);
                   const search = get('channel-filter');
                   const count = get('channel-count').textContent;
+                  if (rows.length === 2) {
+                    const handled = new KeyboardEvent('keydown', {key:'Escape', bubbles:true, cancelable:true});
+                    handled.preventDefault();
+                    search.dispatchEvent(handled);
+                    if (search.value !== '2437' || root.activeElement !== search) return 'Handled key cleared search';
+                  }
                   const fits = el => el.clientWidth && el.scrollWidth <= el.clientWidth + 1;
                   if (rows.length !== arguments[0] || root.activeElement !== search ||
                       get('wifi-table').hidden !== !rows.length || !fits(document.documentElement) ||
@@ -5213,6 +5219,13 @@ def check_sample_spectrum(root, session, post, output, phone_height):
     save_capture(
         output / "sample-marker-phone.png", screenshot(root, session, 320, 1080)
     )
+    if not check("""
+      const event = new KeyboardEvent('keydown', {key:'Escape', shiftKey:true, bubbles:true, cancelable:true});
+      return slider.dispatchEvent(event) && root.activeElement === slider &&
+        get('example-trace-marker') && slider.getAttribute('aria-valuetext') === value &&
+        get('example-toggle').getAttribute('aria-expanded') === 'true';
+    """):
+        raise AssertionError("Modified Escape changed the sample or its marker")
     press_key(post, "\ue004")
     press_key(post, "\ue004")
     press_key(post, "\ue00d")  # Return to the simulated peak.

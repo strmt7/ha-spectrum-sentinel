@@ -7555,6 +7555,104 @@
     slider.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
   }
 
+  // A fixed trace only needs new geometry after a layout or number-format
+  // change. The caller owns the cursor and any marker for this exact frame.
+  function fixedPowerPlot(fmt, chart, frame, baseline, onDraw) {
+    let width, lastFont, lastFormatter;
+    return () => {
+      const font = plotFont(chart);
+      if (width === chart.clientWidth && lastFont === font && lastFormatter === fmt.num) return;
+      lastFont = font;
+      lastFormatter = fmt.num;
+      width = chart.clientWidth;
+      const geometry = drawPowerTrace(fmt, chart, frame, baseline, null, font);
+      plotTarget(chart, geometry);
+      onDraw(geometry);
+    };
+  }
+
+  // The example owns only its simulated frame. No snapshot, live marker,
+  // receiver selection or transport crosses this boundary.
+  function bindSampleSpectrum(root, fmt) {
+    const get = id => root.getElementById('example-' + id);
+    const toggle = get('toggle'), figure = get('spectrum'), chart = get('trace');
+    const slider = get('bin'), output = get('reading');
+    const marker = traceMarker(root, fmt, 'example-', pick);
+    let frame, draw;
+
+    function inspect() {
+      if (!frame) return;
+      const index = Number(slider.value);
+      moveCursor(chart.querySelector('.cursor'), index / (frame.values_db.length - 1));
+      const frequency = fmt.mhz(frame.start_hz + index * frame.step_hz);
+      const mean = frame.values_db[index];
+      const delta = baselineComparison(fmt, mean, frame.baseline_db[index]);
+      const text = chartReading(output, frequency, [
+        'Simulated', frequency, `mean ${fmt.num(mean)} ${frame.unit}`, delta,
+      ]);
+      slider.setAttribute('aria-valuetext', text + marker.describe(index));
+    }
+
+    function pick(index) {
+      slider.value = String(index);
+      inspect();
+      focusChartCursor(slider);
+    }
+
+    function open() {
+      if (toggle.closest('[hidden]')) return;
+      figure.hidden = false;
+      toggle.setAttribute('aria-expanded', 'true');
+      toggle.textContent = 'Hide sample';
+      frame = sampleSpectrum();
+      slider.max = String(frame.values_db.length - 1);
+      slider.value = String(frame.peak);
+      draw = fixedPowerPlot(fmt, chart, frame, frame.baseline_db, geometry => {
+        marker.update(frame, geometry);
+        inspect();
+      });
+      draw();
+    }
+
+    function close() {
+      if (!frame) return;
+      figure.hidden = true;
+      toggle.setAttribute('aria-expanded', 'false');
+      toggle.textContent = 'Show sample';
+      frame = draw = undefined;
+      marker.reset();
+      chart.replaceChildren();
+      output.replaceChildren();
+      slider.removeAttribute('aria-valuetext');
+      slider.value = '0';
+    }
+
+    toggle.addEventListener('click', () => frame ? close() : open());
+    slider.addEventListener('input', inspect);
+    get('peak').addEventListener('click', () => {
+      if (frame) pick(frame.peak);
+    });
+    chart.addEventListener('click', event => {
+      const point = plotPoint(event);
+      if (frame && point) pick(traceIndex(point, frame));
+    });
+    figure.addEventListener('keydown', event => {
+      if (!frame || !plainEscape(event)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      close();
+      toggle.focus();
+    });
+
+    return {
+      setAvailable(available) {
+        toggle.hidden = !available;
+        if (!available) close();
+      },
+      draw() { draw?.(); },
+    };
+  }
+
   function buildEventPlot(fmt, section, frame, selectedHz) {
     const figure = element('figure', '');
     figure.className = 'chart-module';
@@ -7619,16 +7717,7 @@
       inspect();
       focusChartCursor(slider);
     });
-    let width, lastFont, lastFormatter;
-    return () => {
-      const font = plotFont(chart);
-      if (width === chart.clientWidth && lastFont === font && lastFormatter === fmt.num) return;
-      lastFont = font;
-      lastFormatter = fmt.num;
-      width = chart.clientWidth;
-      plotTarget(chart, drawPowerTrace(fmt, chart, frame, frame.reference_db, null, font));
-      inspect();
-    };
+    return fixedPowerPlot(fmt, chart, frame, frame.reference_db, inspect);
   }
 
   const wifiActivity = { key: 'wifi', label: 'Wi-Fi', breakKey: 'wifi_changed', style: 'current trend-wifi', marker: 'wifi', color: 'var(--wave)' };
@@ -8115,6 +8204,14 @@
     }
   }
 
+  // Leave browser history, host shortcuts and input composition alone.
+  function plainKey(event) {
+    return !(event.defaultPrevented || event.isComposing || event.altKey || event.metaKey ||
+      event.ctrlKey || event.shiftKey);
+  }
+
+  const plainEscape = event => event.key === 'Escape' && plainKey(event);
+
   // One return per report. Keep the actual caller, never a row number that
   // could point to a different radio after a refresh.
   class SourceNavigation {
@@ -8129,7 +8226,7 @@
       const page = root.getElementById('page-sources');
       this.toggle.addEventListener('click', () => this.#expand(this.sections.hidden));
       page.addEventListener('keydown', event => {
-        if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+        if (!plainEscape(event)) return;
         if (!this.sections.hidden && event.target.closest('#source-nav')) {
           this.#expand(false);
           this.toggle.focus();
@@ -8273,7 +8370,7 @@
         this.reveal();
       });
       this.tabs.addEventListener('keydown', event => {
-        if (!this.#plainKey(event)) return;
+        if (!plainKey(event)) return;
         const tabs = Array.from(this.tabs.children);
         const index = tabs.indexOf(event.target);
         if (index < 0) return;
@@ -8309,7 +8406,7 @@
       });
       for (const control of [this.toggle, this.list]) {
         control.addEventListener('keydown', event => {
-          if (event.key !== 'Escape' || !this.#plainKey(event) || this.list.hidden) return;
+          if (!plainEscape(event) || this.list.hidden) return;
           event.preventDefault();
           event.stopPropagation();
           this.close();
@@ -8326,12 +8423,6 @@
       this.#candidate.tabIndex = -1;
       this.#candidate = undefined;
       this.selected.tabIndex = 0;
-    }
-
-    // Leave browser history, OS shortcuts and text composition to the host.
-    #plainKey(event) {
-      return !(event.defaultPrevented || event.isComposing || event.altKey || event.metaKey ||
-        event.ctrlKey || event.shiftKey);
     }
 
     updateHints() {
@@ -8599,10 +8690,9 @@
     #drawEvent;
     #reviewLabels = [];
     #lastSource;
-    #example;
+    #sample;
     #traceReference;
     #liveMarker;
-    #exampleMarker;
     #heatClock;
     #heatGaps = [];
     #activity;
@@ -8640,7 +8730,7 @@
       this.$('coverage-rows').addEventListener('click', openRadio);
       this.$('radio-back').addEventListener('click', () => this.#returnFromRadio());
       this.$('radio-telemetry').addEventListener('keydown', event => {
-        if (!this.#radioOrigin || event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
+        if (!this.#radioOrigin || !plainEscape(event)) return;
         event.preventDefault();
         event.stopPropagation();
         this.#returnFromRadio();
@@ -8667,7 +8757,7 @@
         }
       });
       this.$('coverage-rows').addEventListener('keydown', event => {
-        if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+        if (!plainEscape(event)) return;
         const toggle = event.target.closest('.signal-time-toggle[aria-expanded="true"]');
         if (toggle) {
           event.preventDefault();
@@ -8739,7 +8829,7 @@
       };
       this.$('channel-clear').addEventListener('click', clearChannels);
       this.$('channel-tools').addEventListener('keydown', event => {
-        if (event.key !== 'Escape' || event.isComposing || !channelFilter.value) return;
+        if (!plainEscape(event) || !channelFilter.value) return;
         event.preventDefault();
         event.stopPropagation();
         clearChannels();
@@ -8782,7 +8872,7 @@
         });
       }
       this.$('scanner-review').addEventListener('keydown', event => {
-        if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+        if (!plainEscape(event)) return;
         event.preventDefault();
         event.stopPropagation();
         this.#closeScannerReview(true);
@@ -8800,7 +8890,7 @@
       }
       groups.addEventListener('change', () => this.#filterPaths(true));
       this.$('path-tools').addEventListener('keydown', event => {
-        if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented) return;
+        if (!plainEscape(event)) return;
         if (tips.hidden && this.$('path-clear').hidden) return;
         event.preventDefault();
         event.stopPropagation();
@@ -8814,8 +8904,7 @@
       });
       this.$('path-restore').addEventListener('click', () => this.#restorePathFilter());
       this.$('paths-table').addEventListener('keydown', event => {
-        if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing ||
-            event.target !== event.currentTarget || !this.#previousPathFilter) return;
+        if (!plainEscape(event) || event.target !== event.currentTarget || !this.#previousPathFilter) return;
         event.preventDefault();
         event.stopPropagation();
         this.#restorePathFilter();
@@ -8879,23 +8968,7 @@
         this.#showPage('sources');
         this.#sourceNav.browse();
       });
-      this.$('example-toggle').addEventListener('click', () => this.#showExample(!this.#example));
-      this.#exampleMarker = traceMarker(this.shadowRoot, this.#fmt, 'example-', index => this.#pickExample(index));
-      this.$('example-bin').addEventListener('input', () => this.#exampleCursor());
-      this.$('example-peak').addEventListener('click', () => {
-        if (this.#example) this.#pickExample(this.#example.peak);
-      });
-      this.$('example-trace').addEventListener('click', event => {
-        const point = plotPoint(event);
-        if (this.#example && point) this.#pickExample(traceIndex(point, this.#example));
-      });
-      this.$('example-spectrum').addEventListener('keydown', event => {
-        if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || !this.#example) return;
-        event.preventDefault();
-        event.stopPropagation();
-        this.#showExample(false);
-        this.$('example-toggle').focus();
-      });
+      this.#sample = bindSampleSpectrum(this.shadowRoot, this.#fmt);
       this.$('refresh').addEventListener('click', () => this.#refresh(false));
       this.$('receiver-actions').addEventListener('click', event => {
         const button = event.target.closest('button');
@@ -9064,8 +9137,7 @@
         if (!eventReceiver.closest('[hidden]')) eventReceiver.focus();
       });
       this.$('page-events').addEventListener('keydown', event => {
-        if (event.key !== 'Escape' || event.isComposing || event.defaultPrevented ||
-            this.$('review-close').hidden || !this.#inReview(event.target)) return;
+        if (!plainEscape(event) || this.$('review-close').hidden || !this.#inReview(event.target)) return;
         event.preventDefault();
         event.stopPropagation();
         this.$('review-close').click();
@@ -9238,57 +9310,9 @@
           ? 'Your sender may still be running. To resume, turn on “Allow external receiver reports” and enter an access key.'
           : recovery?.message ?? 'Waiting for a receiver report.');
       }
-      this.$('example-toggle').hidden = !preview;
+      this.#sample.setAvailable(preview);
       this.$('rf-sources').hidden = this.$('rf-setup').hidden = !setup;
       if (!setup) this.$('rf-setup').open = false;
-      if (!preview && this.#example) this.#showExample(false);
-    }
-    #showExample(open) {
-      if (open && this.$('example-toggle').closest('[hidden]')) return;
-      this.$('example-spectrum').hidden = !open;
-      this.$('example-toggle').setAttribute('aria-expanded', String(open));
-      this.#text('example-toggle', open ? 'Hide sample' : 'Show sample');
-      const bin = this.$('example-bin');
-      if (!open) {
-        this.#example = undefined;
-        this.#exampleMarker.reset();
-        this.$('example-trace').replaceChildren();
-        this.$('example-reading').replaceChildren();
-        bin.removeAttribute('aria-valuetext');
-        bin.value = '0';
-        return;
-      }
-      this.#example = sampleSpectrum();
-      bin.max = String(this.#example.values_db.length - 1);
-      bin.value = String(this.#example.peak);
-      this.#exampleTrace();
-    }
-    #exampleTrace() {
-      const chart = this.$('example-trace');
-      const g = drawPowerTrace(this.#fmt, chart, this.#example, this.#example.baseline_db, null);
-      plotTarget(chart, g);
-      this.#exampleMarker.update(this.#example, g);
-      this.#exampleCursor();
-    }
-    #pickExample(index) {
-      const bin = this.$('example-bin');
-      bin.value = String(index);
-      this.#exampleCursor();
-      focusChartCursor(bin);
-    }
-    #exampleCursor() {
-      const sample = this.#example;
-      if (!sample) return;
-      const bin = this.$('example-bin');
-      const i = Number(bin.value);
-      moveCursor(this.$('example-trace').querySelector('.cursor'), i / (sample.values_db.length - 1));
-      const frequency = this.#fmt.mhz(sample.start_hz + i * sample.step_hz);
-      const mean = sample.values_db[i];
-      const delta = baselineComparison(this.#fmt, mean, sample.baseline_db[i]);
-      const text = chartReading(this.$('example-reading'), frequency, [
-        'Simulated', frequency, `mean ${this.#fmt.num(mean)} ${sample.unit}`, delta,
-      ]);
-      bin.setAttribute('aria-valuetext', text + this.#exampleMarker.describe(i));
     }
     set hass(value) {
       const first = !this.#hass;
@@ -13693,7 +13717,7 @@
       this.#trend(this.#data.trends);
       this.#bluetoothHistory();
       // Skip the static illustration during routine snapshot refreshes.
-      if (!keepSample && !this.$('example-spectrum').hidden) this.#exampleTrace();
+      if (!keepSample) this.#sample.draw();
     }
 
     #clearPower() {
