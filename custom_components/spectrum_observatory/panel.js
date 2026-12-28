@@ -5061,7 +5061,7 @@
   function reportInView(control, table) {
     const rect = control.getBoundingClientRect();
     let top = 0, bottom = control.ownerDocument.documentElement.clientHeight;
-    if (table?.contains(control)) {
+    if (control !== table && table?.contains(control)) {
       const start = table.getBoundingClientRect().top + table.clientTop;
       top = Math.max(top, start + table.querySelector('thead').offsetHeight);
       bottom = Math.min(bottom, start + table.clientHeight);
@@ -8489,7 +8489,7 @@
       const page = root.getElementById('page-sources');
       this.toggle.addEventListener('click', () => this.#expand(this.sections.hidden));
       page.addEventListener('keydown', event => {
-        if (!plainEscape(event)) return;
+        if (!plainEscape(event) || event.repeat) return;
         if (!this.sections.hidden && event.target.closest('#source-nav')) {
           this.#expand(false);
           this.toggle.focus();
@@ -8497,7 +8497,7 @@
           // Measurements can focus the report's table directly. Nested controls
           // and the table's own search restoration still get Escape first.
           const report = this.#report(event.target);
-          if (!report?.origin || ![report.heading, report.back, report.region].includes(event.target)) return;
+          if (!report?.origin || !this.#returnTarget(report, event.target)) return;
           this.#return(report);
         }
         event.preventDefault();
@@ -8529,6 +8529,16 @@
 
     #report(node) {
       return this.#reports.get(node.closest('section[aria-labelledby]')?.getAttribute('aria-labelledby'));
+    }
+
+    #returnTarget(report, target) {
+      if (target === report.heading || target === report.back) return true;
+      // Only a Measurements shortcut owns Escape on the table and on
+      // the status that receives focus when its last reading disappears.
+      if (!report.region) return false;
+      return target === report.region ||
+        (report.region.id === 'paths-table' && target.id === 'paths-empty') ||
+        (report.region.id === 'wifi-link-table' && target.id === 'wifi-link-status');
     }
 
     #expand(open) {
@@ -8597,11 +8607,20 @@
       target.scrollIntoView?.({ block: 'center', behavior: 'instant' });
     }
 
-    refresh(online) {
+    refresh(online, focused) {
       if (!this.sections.hidden) this.#expand(online);
+      let replacement;
       for (const report of this.#reports.values()) {
-        if (report.origin && (!online || report.heading.closest('[hidden]'))) this.forget(report.heading.id);
+        if (!report.origin || (online && !report.heading.closest('[hidden]'))) continue;
+        // The entire link section can disappear, leaving only Wi-Fi channels.
+        // Transfer the return action only if its reader was still here.
+        if (online && focused && report.region?.id === 'wifi-link-table' && this.#returnTarget(report, focused)) {
+          replacement = this.#reports.get('wifi-title').heading;
+          this.remember(replacement, report.origin);
+        }
+        this.forget(report.heading.id);
       }
+      return replacement;
     }
   }
 
@@ -9927,7 +9946,8 @@
       const streamVisible = streamFocus && streamControlVisible(focused, this.$('wifi-hardware-table'));
       const meshPage = hadVisibleFocus && focused.classList.contains('mesh-action')
         ? focused.closest('[role="tabpanel"]') : null;
-      const reportVisible = hadVisibleFocus && (meshPage || this.$('paths-table').contains(focused)) &&
+      const reportVisible = hadVisibleFocus && (meshPage || focused === this.$('paths-empty') ||
+        this.$('paths-table').contains(focused) || this.$('path-tools').contains(focused)) &&
         reportInView(focused, this.$('paths-table'));
       // A hidden panel can miss a locale or layout change. Redraw once on return.
       const keepSample = received && !!this.#lastSnapshot;
@@ -10013,7 +10033,7 @@
       this.#bluetoothStats(data.ble);
       this.#receiverPaths(model, data.at, online, reportVisible);
       this.#rises(data, online, sources);
-      this.#sourceNav.refresh(online);
+      const returnHeading = this.#sourceNav.refresh(online, hadVisibleFocus && focused);
       this.#draw({ keepSample });
       const current = this.shadowRoot.activeElement;
       if (keepVisible && current === focused && !focused.closest('[hidden]') && !reportInView(focused)) {
@@ -10051,7 +10071,7 @@
       }
       if (hadVisibleFocus && (!current || current === focused) &&
           (focused.closest('[hidden]') || (focused.disabled && focused.closest('.history-time')))) {
-        const target = this.#readingFocusTarget(focused);
+        const target = returnHeading ?? this.#readingFocusTarget(focused);
         if (target && !target.closest('[hidden]')) {
           target.focus({ preventScroll: true });
           target.scrollIntoView?.({ block: 'center' });
@@ -13734,9 +13754,10 @@
         restoreReportFocus(visibleRadioButton(table, radioKey), fallback, table, reportVisible);
       } else if (active === this.$('scanner-search-dismiss') && active.hidden) {
         (searchable ? filter : empty).focus({ preventScroll: true });
-      } else if (!searchable && (table.contains(active) || tools.contains(active))) empty.focus({ preventScroll: true });
-      else if (table.hidden && table.contains(active)) filter.focus();
-      else if (searchable && active === empty) fallback.focus({ preventScroll: true });
+      } else if (searchable ? active === empty : table.contains(active) || tools.contains(active)) {
+        fallback.focus({ preventScroll: true });
+        if (reportVisible && !reportInView(fallback)) fallback.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+      } else if (table.hidden && table.contains(active)) filter.focus();
     }
 
     #chooseSurvey(source) {

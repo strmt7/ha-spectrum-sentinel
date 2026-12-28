@@ -195,6 +195,26 @@ Restore sensor 8, then return to the same visible shortcut. Finally,
 focus sensor 8 and remove it again. The fallback must be visible.
 Changing the settings revision still retires all old sensor shortcuts.
 
+## Returning from radio measurements
+
+Run `node --test tests/panel/measurement-return.mjs` to exercise the
+route from Overview to a scanner or Wi-Fi link. When a table disappears,
+[keep focus](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/)
+on its status message. If the entire link section disappears while
+the reader is there, Wi-Fi channels takes over its return action.
+A background change must leave a separate trip from Sections alone.
+Returning to Overview must never select a replacement measurement,
+even when it has the same number. Check a displaced search separately.
+One [held key](https://developer.mozilla.org/en-US/docs/Web/API/KeyboardEvent/repeat)
+must not take the reader past the search box.
+
+The [Chrome exercise](../tests/sidebar_browser.py) removes each source
+in a synthetic snapshot. It checks which control has focus, its bounds
+relative to the fixture banner, and the name of the return button.
+Press Escape at 320px with enlarged text and at 1360px. The focus
+indicator should be visible on Overview. The DOM tests separately
+simulate scrolling away before an interruption and recovery.
+
 ## Core compatibility
 
 The [stable Core release](https://github.com/home-assistant/core/releases/tag/2026.12.3)

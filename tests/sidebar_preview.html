@@ -881,6 +881,14 @@
         ] },
       };
       const scoped = { ...data, view };
+      if (mode === 'measurements' && scenario.loss) {
+        if (scenario.loss === 'scanner') {
+          scoped.receiver_paths = { version: 1, rows: [] };
+          scoped.ble = { state: 'no_scanner', scanners: 0, count: null };
+        } else {
+          scoped.wifi_link = scenario.loss === 'link' ? { state: 'unavailable', links: [] } : null;
+        }
+      }
       if (mode === 'report-search') {
         const rows = [];
         if (scenario.phase !== 'empty') {

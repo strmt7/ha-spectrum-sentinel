@@ -7,6 +7,7 @@ import { adminViewer, dbReport, empty, exportRise, frame, live, pathView, powerP
 import { checkReservedEscape, controlTimers, dom, mount, stalledPanel, tick, trackChartFocus } from './panel/harness.mjs';
 import './panel/lifecycle.mjs';
 import './panel/navigation.mjs';
+import './panel/measurement-return.mjs';
 import './panel/reports.mjs';
 import './panel/report-refresh.mjs';
 import './panel/sensor-preview.mjs';

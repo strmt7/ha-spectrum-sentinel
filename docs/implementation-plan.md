@@ -200,9 +200,19 @@ keeps the report open, checks the new Overview label and tries the old
 shortcut after its number returns. The button now updates in place.
 Check the destination on desktop and at 320px with enlarged text.
 
-Next, review whether the same handoff works for Bluetooth scanner and
-Wi-Fi measurements when the source becomes unavailable. Include hidden
-shortcuts and confirm labels still describe the destination after recovery.
+**Radio navigation review after [93537d1](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52356901877).**
+Chrome checked the new sensor return label at 320px and 1360px.
+Six of the first nine [radio return tests](../tests/panel/measurement-return.mjs)
+failed. Escape stopped working when a status message replaced the table.
+Removing the Wi-Fi link section lost the return action. A second pass
+found that holding Escape could skip the search box. The panel now keeps
+the route to Overview and ignores repeated Escape events. Verify the
+[keyboard checks](verification.md#returning-from-radio-measurements)
+in Chrome on desktop and phone.
+
+Next, review whether replacing live readings with historical ones leaves
+any active shortcuts in Events. Check stored context, stale receiver
+reports and the return to live data after a change of account.
 Keep the observed UX-1 study separate from browser fixtures.
 
 **Decision after review.** Keep REL-2 on hold until the review and

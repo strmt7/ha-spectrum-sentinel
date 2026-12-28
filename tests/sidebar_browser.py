@@ -6280,6 +6280,70 @@ return root.activeElement?.matches(arguments[0]) && !root.getElementById('page-s
     print("PASS: Overview linked both adapters and kept channel details independent")
 
 
+def check_radio_return(post, width):
+    """Keep the measurement return when a live snapshot loses the focused table."""
+    for loss, expected in (
+        ("scanner", "paths-empty"),
+        ("link", "wifi-link-status"),
+        ("section", "wifi-title"),
+    ):
+        result = post(
+            "/execute/async",
+            {
+                "script": """
+              const [loss, expected, done] = arguments, scenario = {};
+              const root = loadFixture('measurements', true, scenario).shadowRoot;
+              const get = id => root.getElementById(id);
+              const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+              (async () => {
+                await document.fonts.ready;
+                await frame();
+                const scanner = loss === 'scanner';
+                const shortcut = get(scanner ? 'measure-scanner' : 'measure-link').querySelector('button');
+                shortcut.focus();
+                shortcut.click();
+                await frame();
+                if (root.activeElement !== get(scanner ? 'paths-table' : 'wifi-link-table'))
+                  return 'Measurement did not open the table';
+                scenario.loss = loss;
+                get('refresh').click();
+                await frame();
+                const target = get(expected), box = target.getBoundingClientRect();
+                const heading = get(scanner ? 'coverage-title' : loss === 'link' ? 'wifi-link-title' : 'wifi-title');
+                const back = heading.nextElementSibling;
+                const top = document.querySelector('.fixture').getBoundingClientRect().bottom;
+                if (shortcut.isConnected || root.activeElement !== target || !box.height ||
+                    box.top < top || box.bottom > innerHeight || target.scrollWidth > target.clientWidth + 1 ||
+                    back.closest('[hidden]') || back.getAttribute('aria-label') !== 'Back to Overview')
+                  return {active:root.activeElement?.id, top, box, back:back.outerHTML};
+                return 'ok';
+              })().then(done).catch(error => done(String(error)));
+            """,
+                "args": [loss, expected],
+            },
+        )
+        if result != "ok":
+            raise AssertionError(f"Lost {loss} return at {width}px. {result}")
+        press_key(post, "\ue00c")
+        if not post(
+            "/execute/sync",
+            {
+                "script": """
+                  const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+                  const target = root.getElementById('go-sources'), box = target.getBoundingClientRect();
+                  return root.activeElement === target && root.getElementById('page-sources').hidden &&
+                    box.top >= document.querySelector('.fixture').getBoundingClientRect().bottom &&
+                    box.bottom <= innerHeight && target.matches(':focus-visible');
+                """,
+                "args": [],
+            },
+        ):
+            raise AssertionError(f"Escape after losing {loss} at {width}px")
+    print(
+        f"PASS: Escape after scanner, Wi-Fi signal and link section loss at {width}px"
+    )
+
+
 def check_adapter_comparison(root, session, post, output, name, width):
     """Reach a third radio with the keyboard and return to the same reading."""
 
@@ -7674,6 +7738,7 @@ def exercise(root, session, output):
                     screenshot(root, session, width, height),
                 ),
             )
+            check_radio_return(post, width)
             check_measurement_return(post, width)
             check_sensor_reload(post, width)
             check_sensor_gaps(post, width)
@@ -9708,6 +9773,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         phone_height(1080)
     check_sensor_focus_loss(post)
     check_sensor_forced_colors(post)
+    check_radio_return(post, 320)
     check_measurement_return(post, 320)
     check_reconnect(post, 320)
     frame_phone_header(post, "#signal-status")
