@@ -15,6 +15,39 @@ function search(input, text) {
   input.dispatchEvent(new dom.window.Event('input'));
 }
 
+test('text search reads a report once and indexes the replacement even when its alias stays the same', async t => {
+  const timers = controlTimers(t);
+  const row = { kind: 'ble_scanner', scope: 'ha', basis: 'check', state: 'reported',
+    source: 'BLE scanner 1', scanner_type: 'usb', selected_dbm: -69, selected_age_s: 2 };
+  const data = { ...empty, ble: { state: 'fresh', count: 1, scanners: 1 }, receiver_paths: pathView(row) };
+  const { root, requests } = mount(t, () => data, {}, false, 'sources');
+  await tick();
+  const input = root.getElementById('path-filter');
+  const table = root.getElementById('paths-table');
+  const field = table.querySelector('.scanner-details dt');
+  const read = Object.getOwnPropertyDescriptor(dom.window.Node.prototype, 'textContent').get;
+  let reads = 0;
+  Object.defineProperty(field, 'textContent', {
+    configurable: true, get() { reads++; return read.call(this); },
+  });
+  search(input, '< -65 dBm');
+  assert.equal(reads, 0);
+  for (const term of ['u', 'us', 'usb', 'usb -69', '', 'USB']) {
+    search(input, term);
+    assert.ok(!table.hidden, term);
+  }
+  assert.equal(reads, 1);
+  assert.equal(requests.length, 1);
+  Object.assign(row, { scanner_type: 'uart', selected_dbm: -53 });
+  await timers.advance(1);
+  assert.ok(table.hidden);
+  search(input, '-69');
+  assert.ok(table.hidden);
+  search(input, 'uart -53');
+  assert.ok(!table.hidden);
+  assert.equal(requests.length, 2);
+});
+
 test('a search survives an empty update and applies to returning reports without moving focus', async t => {
   const timers = controlTimers(t);
   const wifi = { kind: 'wifi_cache', scope: 'core', state: 'reported' };

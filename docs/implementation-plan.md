@@ -166,8 +166,18 @@ stale data and inconsistent counts don’t qualify. Switching to another
 administrator clears the search. Check the [Core snapshot](../tests/ha_smoke.py)
 for leftover numbers during a delayed Wi-Fi read.
 
-Next, review the cost of filtering and rebuilding report rows at the
-largest supported counts. Compare identical inputs before optimizing.
+**Report costs after [57267bf](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52347068648).**
+All four Core jobs removed numbered scanner reports at zero. The new
+[89-row workload](verification.md#receiver-report-search) exercises
+typing, filtering and arrivals on Sources. A [regression test](../tests/panel/reports.mjs)
+counted five reads of one label during a search. The panel now reads it
+once and drops the index with the row. Across four paired local runs
+median edit time fell from 5.52 to 3.51 ms. Refresh timings overlapped.
+Two runs used more peak memory. Retained heap was similar.
+
+Next, review the cost of replacing rows when only the report time changes.
+Check keyboard selection, expanded details, changed permissions, locale
+and stale readings before deciding whether any rows can safely be reused.
 Keep the observed UX-1 study separate from browser fixtures.
 
 **Decision after review.** Keep REL-2 on hold until the review and

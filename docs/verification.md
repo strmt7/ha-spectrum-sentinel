@@ -68,6 +68,55 @@ These are test-process observations on one machine. They do not measure
 Home Assistant memory, peak resident memory or the whole suite.
 Regular checks need no forced collection or extra Node flags.
 
+## Receiver report search
+
+The [synthetic input](../benchmarks/report_search.py) uses the integration’s
+report builder. Six local rows, 17 Bluetooth rows including a group marker,
+18 mesh rows, 16 remote Wi-Fi rows, eight each for power, surveys and radio
+links, and eight selected sensors give 89 rows. This exercises the source
+limits together. Other parts of the snapshot, such as Wi-Fi charts, stay
+empty to isolate the table. Physical device counts can differ from
+report counts.
+
+Use the [verification workflow](../.github/workflows/verification.yml) on
+both native architectures. For a local comparison, use disposable checkouts
+with the same locked test dependencies. Feed both panels the same input
+and use the same [driver](../benchmarks/report_search.mjs) and test harness.
+Only change the panel asset. Keep the fixture outside the checkout.
+
+```sh
+python -B -m benchmarks.sidebar_load --mode reports > ../reports.json
+node --max-old-space-size=384 benchmarks/report_search.mjs < ../reports.json
+node --expose-gc --max-old-space-size=384 benchmarks/report_search.mjs < ../reports.json
+```
+
+The first Node command times synchronous input dispatch and polls through
+the next event-loop turn. Each process measures 21 first text edits, 231
+subsequent edits including clears, and 21 refreshes. The last query before
+each refresh alternates between a hit and a miss as one scanner changes
+level. Expect 22 snapshot requests including the initial load and no
+additional requests while typing. The second command separately samples
+heap after collection with the search active at cycles 7, 14 and 21.
+
+Windows, Node 26.15.1 and jsdom 31.3.0, four pairs in AB, BA, AB, BA
+order. A used the panel from `57267bf` and B used Git blob `3ee26ac`.
+Each entry is the median of four process percentiles, in milliseconds.
+
+| Operation | A p50 | B p50 | A p95 | B p95 |
+| --- | ---: | ---: | ---: | ---: |
+| First text edit | 7.49 | 5.26 | 12.55 | 10.41 |
+| Subsequent edits | 5.52 | 3.51 | 8.75 | 6.14 |
+| Refresh | 52.58 | 50.42 | 62.43 | 59.60 |
+
+Edit medians improved in all four pairs. Refresh times overlapped.
+Peak process RSS ranged from 200–207 MiB for A and 199–228 MiB for B.
+In two separate pairs with collection, both retained 51–54 MiB across
+the three samples. The text index uses [weak keys](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/WeakMap)
+and never stores search terms. Each refresh creates new rows, including
+when a scanner number is reused. Keep that lifetime when changing the
+renderer. [jsdom excludes layout and paint](https://github.com/jsdom/jsdom#pretending-to-be-a-visual-browser).
+These measurements don’t establish browser latency or host memory use.
+
 ## Wi-Fi inventory workload
 
 The [worker test](../tests/test_wifi_hardware.py) checks that the same

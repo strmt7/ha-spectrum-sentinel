@@ -140,7 +140,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--mode",
-        choices=("bluetooth", "repeated", "expiry", "projection", "fixtures"),
+        choices=(
+            "bluetooth",
+            "repeated",
+            "expiry",
+            "projection",
+            "fixtures",
+            "reports",
+        ),
         default="projection",
     )
     args = parser.parse_args()
@@ -149,6 +156,10 @@ def main():
         result["cache"] = bluetooth(args.mode == "repeated")
     elif args.mode == "expiry":
         result["cache"] = bluetooth_expiry()
+    elif args.mode == "reports":
+        from benchmarks.report_search import search_fixture
+
+        result["payload"] = search_fixture()
     else:
         result["cases"] = projections(args.mode == "fixtures")
     if sys.platform.startswith("linux"):

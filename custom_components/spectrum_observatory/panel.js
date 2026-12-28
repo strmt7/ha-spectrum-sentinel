@@ -3949,10 +3949,21 @@
       if (!terms.length) return true;
     }
     if (row.dataset.pathKind === 'ble_scanner' && !scannerTermsMatch(row, terms)) return false;
+    const text = reportText(row);
+    return terms.every(term => term === 'db' ? /\bdb\b/.test(text) : text.includes(term));
+  }
+
+  // Each snapshot builds new rows, even for the same source. Only index
+  // stable fields, and only when a text search actually reaches this row.
+  const reportTexts = new WeakMap();
+  function reportText(row) {
+    const cached = reportTexts.get(row);
+    if (cached !== undefined) return cached;
     const fields = [];
     for (const cell of [row.cells[0], row.cells[1], row.cells[2]]) {
       for (const node of cell.childNodes) {
-        if (node.classList?.contains('path-guide') || node.classList?.contains('signal-comparison')) continue;
+        if (node.classList?.contains('path-guide') || node.classList?.contains('signal-comparison') ||
+            node.classList?.contains('sensor-back')) continue;
         if (node.classList?.contains('scanner-details')) {
           for (const field of node.querySelectorAll('dt, div:not(.report-age, .scanner-earlier) > dd:first-of-type')) {
             fields.push(field.textContent);
@@ -3961,30 +3972,48 @@
       }
     }
     const text = pathSearchText(fields.join(' '));
-    return terms.every(term => term === 'db' ? /\bdb\b/.test(text) : text.includes(term));
+    reportTexts.set(row, text);
+    return text;
   }
 
-  function matchReportRows(rows, counts, query, kinds, rotating, resetScroll) {
+  function matchReportRows(rows, query, kinds, rotating) {
     const { terms } = query;
     const filtering = Boolean(terms.length || query.level || query.connection || query.channel !== undefined || query.invalid);
     let waitingForScanner = rotating && boundedInt(query.number, 1, 128);
-    const matches = filtering ? new Map() : counts;
-    let total = filtering ? 0 : rows.length;
-    // Count matches before narrowing by source so people can see where else to look.
-    if (kinds || filtering || resetScroll) {
-      for (const row of rows) {
-        const kind = row.dataset.pathKind;
-        if (waitingForScanner && row.dataset.scannerAlias === query.scanner) waitingForScanner = false;
-        const found = !filtering || pathMatches(row, query);
-        if (filtering && found) {
-          matches.set(kind, (matches.get(kind) ?? 0) + 1);
-          total++;
-        }
-        const hidden = !found || (!!kinds && !kinds.includes(kind));
-        if (row.hidden !== hidden) row.hidden = hidden;
+    const matches = new Map();
+    const visible = new Set();
+    const guides = new Map();
+    const scanners = new Set();
+    let total = 0, signals = 0, gaps = 0, hasRelative = false, hasSelected = false, hasMissing = false;
+    // Keep every available kind in the map, including those with no matches.
+    // Count search hits before narrowing by group. Only visible rows supply notes and actions.
+    for (const row of rows) {
+      const kind = row.dataset.pathKind;
+      if (waitingForScanner && row.dataset.scannerAlias === query.scanner) waitingForScanner = false;
+      const found = !filtering || pathMatches(row, query);
+      matches.set(kind, (matches.get(kind) ?? 0) + Number(found));
+      if (found) total++;
+      const hidden = !found || (!!kinds && !kinds.includes(kind));
+      if (row.hidden !== hidden) row.hidden = hidden;
+      const sensor = kind === 'ha_signal' || kind === 'ha_signal_db';
+      if (sensor && row.hasAttribute('data-missing-sensor')) hasMissing = true;
+      if (hidden) continue;
+      visible.add(kind);
+      if (row.hasAttribute('data-review-scanner')) scanners.add(row.dataset.scannerAlias);
+      if (!sensor) continue;
+      if (row.hasAttribute('data-current-signal')) {
+        signals++;
+        if (kind === 'ha_signal_db') hasRelative = true;
+      } else if (row.hasAttribute('data-signal-gap')) gaps++;
+      if (row.hasAttribute('data-selected-sensor')) hasSelected = true;
+      const action = row.dataset.sensorAction;
+      if (action && !guides.has(action)) {
+        const guide = row.querySelector('.path-guide');
+        if (guide) guides.set(action, guide);
       }
     }
-    return { matches, total, waitingForScanner };
+    return { matches, total, waitingForScanner, visible, guides, scanners,
+      signals, gaps, hasRelative, hasSelected, hasMissing };
   }
 
   function labelTableRow(row, headers) {
@@ -8695,7 +8724,6 @@
     #views;
     #sourceNav;
     #hass;
-    #pathCounts = new Map();
     #pathScannerGroup;
     #scannerReviewKind;
     #liveRoster;
@@ -13210,8 +13238,8 @@
       const { terms } = query;
       if (!this.$('path-tips').hidden) this.#connectionTips();
       const rotating = this.#pathScannerGroup?.rotating && (!selected || selected === 'Bluetooth');
-      const { matches, total, waitingForScanner } = matchReportRows(
-        rows, this.#pathCounts, query, kinds, rotating, resetScroll);
+      const result = matchReportRows(rows, query, kinds, rotating);
+      const { matches, total, waitingForScanner, visible } = result;
       const reports = n => this.#fmt.num(n) + (n === 1 ? ' report' : ' reports');
       const active = this.shadowRoot.activeElement;
       let choices = 0;
@@ -13221,7 +13249,7 @@
         const size = group ? group.reduce((sum, kind) => sum + (matches.get(kind) ?? 0), 0) : total;
         if (input.checked) count = size;
         // A selected source stays available through a temporary loss of reports.
-        const hide = !input.checked && !!group && !group.some(kind => this.#pathCounts.has(kind));
+        const hide = !input.checked && !!group && !group.some(kind => matches.has(kind));
         input.disabled = hide;
         input.parentElement.hidden = hide;
         const badge = input.parentElement.lastElementChild;
@@ -13269,21 +13297,22 @@
       if (rotating && !waitingForGroup) notes.push('Bluetooth · ' + this.#pathScannerGroup.label + '. Reports rotate with each check.');
       if (count && query.connection === 'no slot count') notes.push('Connection support is confirmed. The free slot count is unknown.');
       if (count && query.level?.unit === 'slots') notes.push('The limit applies to free slots per scanner at the last check.');
-      if (table.querySelector('[data-path-kind="wifi_interface"]:not([hidden])')) {
+      if (visible.has('wifi_interface')) {
         notes.push('“Up” means the Wi-Fi interface is enabled. It doesn’t tell you whether the adapter receives a signal.');
       }
-      if (table.querySelector('[data-path-kind="mesh_cache"]:not([hidden])')) notes.push('Mesh readings come from saved reports.');
-      if (table.querySelector('tr:not([hidden]) .channel-signal')) notes.push('A channel and its signal can update at different times.');
-      const hasSignals = !!table.querySelector('[data-current-signal]:not([hidden])');
-      const signalsOnly = hasSignals && !table.querySelector('tbody tr:not([hidden], [data-current-signal], [data-signal-gap])');
+      if (visible.has('mesh_cache')) {
+        notes.push('Mesh readings come from saved reports.');
+        if (table.querySelector('tr:not([hidden]) .channel-signal')) notes.push('A channel and its signal can update at different times.');
+      }
+      const signalsOnly = result.signals > 0 && result.signals + result.gaps === count;
       table.toggleAttribute('data-signals-only', signalsOnly);
-      if (table.querySelector('[data-selected-sensor]:not([hidden])')) {
-        notes.push(table.querySelector('[data-missing-sensor]') ? 'Missing sensors keep their numbers until you change your list.'
+      if (result.hasSelected) {
+        notes.push(result.hasMissing ? 'Missing sensors keep their numbers until you change your list.'
           : 'Sensor numbers follow the order in your settings.');
       }
-      if (hasSignals) {
+      if (result.signals) {
         if (signalsOnly) notes.push('Times show when reports arrived.');
-        if (table.querySelector('[data-path-kind="ha_signal_db"][data-current-signal]:not([hidden])')) {
+        if (result.hasRelative) {
           notes.push('dB can mean gain, loss or signal quality. Compare readings from one sensor.');
         }
         if (query.level?.unit === 'dbm') notes.push('Some sensors report transmit power.');
@@ -13291,19 +13320,19 @@
       }
       this.#text('paths-note', notes.join(' '));
       this.$('paths-note').hidden = !notes.length;
-      this.#meshActions(table);
+      if (matches.has('mesh_cache')) this.#meshActions(table);
       table.hidden = !count;
       // Keep one native link per destination. Place it inside the first
       // matching explanation so it stays out of the report search text.
       const actions = this.$('sensor-actions');
       for (const action of ['list', 'entities']) {
         const link = this.$('sensor-' + action + '-link');
-        const guide = table.querySelector('[data-sensor-action="' + action + '"]:not([hidden]) .path-guide');
+        const guide = result.guides.get(action);
         const destination = guide ?? actions;
         if (link.parentElement !== destination) destination.append(link);
         link.hidden = !guide;
       }
-      const available = this.#scannerReviewKind && count ? this.#visibleScanners().size : 0;
+      const available = result.scanners.size;
       this.$('scanner-review-open').hidden = !available;
       this.#text('scanner-review-open', available === 2 ? 'Compare scanners'
         : available === 1 ? 'Review scanner' : 'Review scanners');
@@ -13553,8 +13582,6 @@
       else this.#checkReviewRoster();
       this.#scannerReviewKind = kind;
       this.#pathScannerGroup = group;
-      this.#pathCounts.clear();
-      for (const { kind } of rows) this.#pathCounts.set(kind, (this.#pathCounts.get(kind) ?? 0) + 1);
       this.#filterPaths();
       const fallback = !searchable ? empty : table.hidden ? filter : table;
       if (selectedOutage) {
