@@ -2621,6 +2621,11 @@
         gap: .15rem 1rem; margin: 6px 0; max-width: none; font-variant-numeric: tabular-nums;
       }
       #tid-link { color: var(--ink); }
+      /* With a picker the radio is already visible. Keep its name in
+         the table label when a screen reader jumps straight to it. */
+      #tid-control:not([hidden]) + #tid-stamp #tid-link {
+        position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+      }
       #tid-time:empty { display: none; }
       .link-checked { margin-top: .15rem; font-size: var(--note); font-variant-numeric: tabular-nums; }
       .link-checked span { display: inline-block; max-width: 100%; }

@@ -7231,6 +7231,27 @@ def check_overview_channel(root, session, post, output, name, width):
             )
 
 
+def check_traffic_label(root, session, post):
+    """Ask the browser for the name exposed by the table, including its source."""
+    table, label, stamp = post(
+        "/execute/sync",
+        {
+            "script": """
+              const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+              return [root.querySelector('#tid-table table'), root.getElementById('tid-link').textContent,
+                root.getElementById('tid-time').textContent.trim()];
+            """,
+            "args": [],
+        },
+    )
+    element = table["element-6066-11e4-a52e-4f735466cecf"]
+    name = request(root, session + f"/element/{element}/computedlabel")
+    # Accessible names collapse whitespace between words and timestamps.
+    name, label, stamp = (" ".join(text.split()) for text in (name, label, stamp))
+    if not label or not stamp or name.count(label) != 1 or stamp not in name:
+        raise AssertionError(f"Traffic table lost its source or check time in {name!r}")
+
+
 def check_traffic_ids(root, session, post, output):
     """Open the native disclosure with a keyboard at both layout extremes."""
     for name, width, font in (
@@ -7322,6 +7343,7 @@ def check_traffic_ids(root, session, post, output):
         )
         if result is not None:
             raise AssertionError(f"Traffic by ID at {width}px: {result}")
+        check_traffic_label(root, session, post)
         press_key(post, "\ue004")  # Tab into the counts region.
         if name == "split":
             if not post(
@@ -7437,6 +7459,9 @@ details.scrollIntoView({block:'center',behavior:'instant'});
 const box = get('tid-value').getBoundingClientRect();
 return root.activeElement === picker && picker.matches(':focus-visible') &&
   picker.value === 'studio-upstairs/radio-3/3' && get('tid-link').textContent === 'radio-3 · Relay studio-upstairs' &&
+  get('tid-value').textContent === get('tid-link').textContent &&
+  getComputedStyle(get('tid-link')).clipPath !== 'none' && get('tid-link').offsetWidth <= 1 &&
+  get('tid-time').getBoundingClientRect().top >= box.bottom &&
   get('tid-rows').rows[0].cells[4].textContent === '0' && !get('tid-note').hidden &&
   box.height >= 44 && box.left >= 0 && box.right <= innerWidth &&
   box.top > document.querySelector('.fixture').getBoundingClientRect().bottom && box.bottom <= innerHeight &&
@@ -7446,6 +7471,7 @@ return root.activeElement === picker && picker.matches(':focus-visible') &&
         },
     ):
         raise AssertionError("Traffic picker clipped or opened the wrong radio")
+    check_traffic_label(root, session, post)
     save_capture(
         output / "wifi-tids-picker-phone.png", screenshot(root, session, 320, 1080)
     )
@@ -7466,7 +7492,9 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
         },
     ):
         raise AssertionError("Traffic followed a replaced radio or lost keyboard focus")
-    print("PASS: Traffic picker separated matching host and relay radios at 320px")
+    print(
+        "PASS: Traffic picker separated matching radios and kept the accessible table name at 320px"
+    )
 
 
 def check_view_list(root, session, post, output):

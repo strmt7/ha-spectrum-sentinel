@@ -310,6 +310,13 @@ The [first browser run](https://github.com/strmt7/ha-spectrum-sentinel/actions/r
 stopped at 320px. The counts fit, but the check for single-line labels
 and timestamps failed. Restore the regular weight for the radio label.
 Report each failing field with its line count and available width.
+The [next run](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52379433612)
+passed the 320px case and all four other sizes. In the new phone capture,
+the chosen link appears twice. Keep one visible name and check the
+table’s computed label in Chrome. The [Linux 7.4 inventory](evidence/device-compatibility/linux-wireless.md#traffic-by-id)
+reproduced the five callback counts in all 20 vendor directories.
+The shared wireless stack can provide per-ID fields even when vendor
+sources contain no direct references to them.
 Next, review whether receiver and channel filters have the same issue
 with delayed events and hidden controls.
 Keep the observed UX-1 study separate from browser fixtures.

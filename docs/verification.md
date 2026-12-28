@@ -354,6 +354,11 @@ partway through ID 6 before using End to reach Non-QoS. Keep the ID above
 its counts. Check Escape from the table at all five sizes. A
 [toggle event can be delayed](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/details#events),
 so check the current open state when handling a choice.
+Check the table’s [computed label](https://www.w3.org/TR/webdriver2/#get-computed-label)
+with one link and with a picker. The name should contain the source,
+radio and time even when the visible picker already names the link.
+This tests Chrome’s accessible name calculation. Verify the spoken result
+separately with assistive technology.
 
 ## Core compatibility
 

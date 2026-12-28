@@ -6,7 +6,7 @@ which measurements to accept. An external driver can provide the same
 fields as an in-tree driver. A private interface that never exports them
 needs a documented adapter and separate qualification.
 
-## Linux 7.3.9 source review
+## Linux 7.4 and 7.3.9 source review
 
 These counts describe distinct function names in literal callback
 initializers under each wireless vendor directory. They help prioritize
@@ -39,21 +39,43 @@ No row establishes model coverage or physical qualification.
 | ti | 2 | 0 | 0 | 0 | 1 |
 | zydas | 0 | 0 | 0 | 0 | 0 |
 
-Reproduce the table from the [release archive](https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.9.tar.xz)
+The 7.4 review reproduced all five counts in each of the 20 directories.
+Reproduce the table from [7.4](https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.4.tar.xz)
+or [7.3.9](https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.3.9.tar.xz)
 using the SHA-256 from the [kernel.org manifest](https://cdn.kernel.org/pub/linux/kernel/v7.x/sha256sums.asc).
 The offline [reader](linux_inventory.py) verifies the supplied digest,
 streams the archive without extraction and discovers the vendor directories
-from their Kconfig declarations. It runs outside Home Assistant.
+from their Kconfig declarations. Run it outside Home Assistant with
+Python 3.13 or later. The table goes to standard output and the source
+counts go to standard error.
 
 ```sh
+python -B docs/evidence/device-compatibility/linux_inventory.py linux-7.4.tar.xz 59e4a4492710120c2bbbb4308a230137d40e5c3addfda656ef443153f02c5db6
 python -B docs/evidence/device-compatibility/linux_inventory.py linux-7.3.9.tar.xz 0b4e36affa68dcfe85fee4575e1760060fbf5d47b1794d63f9509c1a5dcc34ae
 ```
 
-All counts use the stable archive. A separate development tree review at
+A separate development tree review at
 `6320ee84a35854bb5d2af67975857ffad33b4b23` reached the top-level wireless
 configuration and 16 vendor configuration files. HTTP 429 prevented review
 of microchip, nxp, ralink and realtek at that revision. Those partial
 results do not enter the table.
+
+## Traffic by ID
+
+The Linux 7.4 archive contained 2,233 C files and headers below the
+subdirectories of `drivers/net/wireless`. None mentioned the word
+`pertid` or the prefix `NL80211_TID_STATS_`. That search misses the
+shared [mac80211 accounting](https://github.com/torvalds/linux/blob/v7.4/net/mac80211/sta_info.c#L2699-L2734)
+and [station statistics](https://github.com/torvalds/linux/blob/v7.4/net/mac80211/sta_info.c#L2804-L2832)
+outside the vendor directories. A vendor search alone would miss this
+route to a reading.
+
+The kernel can include groups on an [individual link](https://github.com/torvalds/linux/blob/v7.4/net/wireless/nl80211.c#L8368-L8398)
+and on the [station](https://github.com/torvalds/linux/blob/v7.4/net/wireless/nl80211.c#L8558-L8588).
+The [panel](../../local-wifi-links.md#traffic-by-id) uses reported
+station counts. Adding link copies risks counting the same traffic
+twice. A driver can omit a counter or the entire group. The source
+review cannot establish whether a particular adapter returns it.
 
 ## Interface roles
 
