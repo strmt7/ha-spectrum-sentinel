@@ -3979,7 +3979,7 @@ test('after a timing reset Bluetooth reports describe the shorter window until i
   const refresh = async () => { get('refresh').click(); await tick(); };
   await tick();
   assert.match(get('overview-ble').textContent, /Waiting for new reports after reset/);
-  assert.equal(get('ble-status').textContent, 'A timing gap reset the one-minute count.');
+  assert.equal(get('ble-status').textContent, 'The one-minute count restarted after a gap.');
   for (const id of ['ble-count-label', 'ble-median-label', 'ble-peak-label']) {
     assert.match(get(id).textContent, /since reset/);
   }
@@ -3995,7 +3995,7 @@ test('after a timing reset Bluetooth reports describe the shorter window until i
   data.ble = live.ble;
   await refresh();
   assert.match(get('overview-ble').textContent, /4 addresses seen in the last minute/);
-  assert.doesNotMatch(get('ble-status').textContent, /timing gap|since the reset/);
+  assert.doesNotMatch(get('ble-status').textContent, /restarted after a gap|since the reset/);
   for (const id of ['ble-count-label', 'ble-median-label', 'ble-peak-label']) {
     assert.match(get(id).textContent, /last minute/);
   }
@@ -4220,12 +4220,12 @@ test('activity line choices rescale uneven counts and keep the selected check, g
   const original = chart.querySelector('.trend-wifi').getAttribute('d');
   get('trend-previous').click();
   assert.equal(slider.value, '1');
-  assert.match(speech(), /Wi-Fi: 317 \(new series\).*Bluetooth addresses: 0/);
-  const instant = get('trend-readout').textContent.split(' · New')[0];
+  assert.match(speech(), /Wi-Fi: 317 \(sources changed\).*Bluetooth addresses: 0/);
+  const withChange = get('trend-readout').textContent;
   const at = chart.querySelector('.activity-cursor').getAttribute('x1');
   select('ble');
   assert.deepEqual(ticks(), ['0','1','2','3','4']);
-  assert.equal(get('trend-readout').textContent, instant);
+  assert.equal(withChange, get('trend-readout').textContent + ' · Wi-Fi sources changed');
   assert.equal(chart.querySelector('.activity-cursor').getAttribute('x1'), at);
   assert.equal(chart.querySelector('.trend-wifi'), null);
   assert.equal(chart.querySelectorAll('.trend-point.ble').length, 1);
@@ -4283,7 +4283,7 @@ test('activity separates Wi-Fi and Bluetooth notes and explains zero signal read
     slider.dispatchEvent(new dom.window.Event('input'));
     assert.equal(container.querySelectorAll('p').length, 2);
     const wifi = get('trend-wifi-note').textContent, ble = get('trend-ble-note').textContent;
-    assert.equal(wifi, (i + 1) + ' Wi-Fi ' + (i ? 'interfaces' : 'interface') + ' left out.');
+    assert.equal(wifi, 'This count excludes ' + (i + 1) + ' Wi-Fi ' + (i ? 'interfaces.' : 'interface.'));
     assert.equal(ble, expected + ' Choose Bluetooth to compare.');
     assert.ok(slider.getAttribute('aria-valuetext').endsWith(wifi + ' ' + ble));
   }
@@ -4303,23 +4303,23 @@ test('activity keeps Wi-Fi omissions with the selected check through refresh and
   const slider = get('trend-cursor'), note = get('trend-coverage');
   const select = name => get('trend-lines').querySelector('[value="' + name + '"]').click();
   const speech = () => slider.getAttribute('aria-valuetext');
-  assert.equal(note.textContent, '2 Wi-Fi interfaces left out.');
+  assert.equal(note.textContent, 'This count excludes 2 Wi-Fi interfaces.');
   assert.ok(!note.hidden && speech().includes(note.textContent));
   get('trend-previous').click();
   assert.equal(slider.value, '1');
-  assert.match(speech(), /Wi-Fi: 12 \(new series\).*1 Wi-Fi interface left out\. 1 of 3 Bluetooth addresses/);
+  assert.match(speech(), /Wi-Fi: 12 \(sources changed\).*This count excludes 1 Wi-Fi interface\. 1 of 3 Bluetooth addresses/);
   select('ble');
   assert.ok(note.hidden && !note.textContent);
   assert.doesNotMatch(speech(), /Wi-Fi|interface/);
   select('wifi');
-  assert.equal(note.textContent, '1 Wi-Fi interface left out.');
+  assert.equal(note.textContent, 'This count excludes 1 Wi-Fi interface.');
   assert.doesNotMatch(speech(), /Bluetooth/);
   assert.equal(requests.length, 1);
   trends.shift();
   trends.push({ at: empty.at + 10, wifi: 14, ble: null });
   await advance(1);
   assert.equal(slider.value, '0');
-  assert.match(speech(), /1 Wi-Fi interface left out\./);
+  assert.match(speech(), /This count excludes 1 Wi-Fi interface\./);
   slider.value = '1';
   slider.dispatchEvent(new dom.window.Event('input'));
   assert.match(speech(), /no reading/);
@@ -4329,7 +4329,7 @@ test('activity keeps Wi-Fi omissions with the selected check through refresh and
   assert.doesNotMatch(speech(), /interface/);
   trends[3] = { ...trends[3], wifi_omitted: 3 };
   await advance(1);
-  assert.match(speech(), /3 Wi-Fi interfaces left out/);
+  assert.match(speech(), /This count excludes 3 Wi-Fi interfaces/);
   setViewer({ id: 'guest', is_admin: false });
   assert.equal(note.textContent, '');
   assert.equal(speech(), null);
@@ -4634,7 +4634,7 @@ test('a change of Wi-Fi interfaces keeps both readings and the Bluetooth line', 
   const control = root.getElementById('trend-cursor');
   control.value = '1';
   control.dispatchEvent(new dom.window.Event('input'));
-  assert.match(control.getAttribute('aria-valuetext'), /Wi-Fi: 3 \(new series\).*Bluetooth addresses: 0/);
+  assert.match(control.getAttribute('aria-valuetext'), /Wi-Fi: 3 \(sources changed\).*Bluetooth addresses: 0/);
   const previous = root.getElementById('trend-previous');
   root.getElementById('trend-latest').click();
   for (const index of ['2', '1']) {
@@ -4642,7 +4642,7 @@ test('a change of Wi-Fi interfaces keeps both readings and the Bluetooth line', 
     previous.click();
     assert.equal(root.activeElement, control);
     assert.equal(control.value, index);
-    assert.match(root.getElementById('trend-readout').textContent, /New Wi-Fi series/);
+    assert.match(root.getElementById('trend-readout').textContent, /Wi-Fi sources changed/);
   }
   assert.equal(previous.disabled, true);
 });
@@ -14094,8 +14094,8 @@ test('device TX shortcut follows valid readings as scanner groups change', async
   get('ble-count-link').click();
   const link = get('ble-tx-link');
   assert.equal(link.hidden,false);
-  assert.equal(link.textContent, 'View TX report');
-  assert.equal(link.getAttribute('aria-label'), 'View TX report for a Bluetooth device');
+  assert.equal(link.textContent, 'View transmit power');
+  assert.equal(link.getAttribute('aria-label'), 'View transmit power reported by a Bluetooth device');
   const search = get('path-filter');
   search.value = 'scanner 17';
   search.dispatchEvent(new dom.window.Event('input'));
@@ -16517,6 +16517,43 @@ test('change buttons follow visible Wi-Fi and Bluetooth transitions without jump
   assert.equal(root.activeElement, get('ble-cursor'));
 });
 
+test('a single change at the latest check offers a direct before and after comparison', async t => {
+  const { advance } = controlTimers(t);
+  const times = [empty.at - 60, empty.at - 30, empty.at];
+  const { root, requests } = mount(t, () => ({ ...live,
+    trends: times.map((at, i) => ({ at, wifi: i, ble: 1, wifi_changed: i === 2 })),
+    ble_signal_history: times.map((at, i) => ({
+      at, count: 1, median_dbm: -70, strongest_dbm: -70, scanner_changed: i === 2,
+    })),
+    mesh_history: { at: [...times], matter: [[0, 'not_loaded'], [2, 'reported']] },
+  }));
+  await tick();
+  const get = id => root.getElementById(id);
+  for (const name of ['trend', 'ble', 'mesh']) {
+    if (name === 'ble') get('tab-sources').click();
+    const jump = get(name + '-latest'), control = get(name + '-cursor');
+    assert.equal(jump.textContent, 'Before change');
+    assert.ok(get(name + '-previous').hidden && get(name + '-next').hidden);
+    jump.click();
+    assert.equal(control.value, '1');
+    assert.equal(root.activeElement, control);
+    assert.equal(jump.textContent, 'Show latest');
+    jump.click();
+    assert.equal(control.value, '2');
+    assert.equal(jump.textContent, 'Before change');
+  }
+  assert.equal(requests.length, 1);
+  times.push(empty.at + 30);
+  await advance(1);
+  for (const name of ['trend', 'ble', 'mesh']) {
+    assert.equal(get(name + '-latest').textContent, 'Show latest');
+    assert.ok(get(name + '-latest').disabled);
+    assert.ok(!get(name + '-previous').hidden && !get(name + '-previous').disabled);
+    get(name + '-previous').click();
+    assert.equal(get(name + '-cursor').value, '2');
+  }
+});
+
 test('receiver report time follows the snapshot while either Sources history stays selected', async t => {
   const { advance } = controlTimers(t);
   const times = [empty.at - 60, empty.at - 30, empty.at];
@@ -17185,7 +17222,7 @@ test('receiver list distinguishes a valid empty table from unreadable rows while
     radio_sources:[{id:'desk',medium:'test',state:'fresh',measured_at:empty.at,metrics:{lqi:0}}]}));
   await tick();
   const status = root.querySelector('#paths-empty');
-  assert.match(status.textContent, /No sources are listed in this table/);
+  assert.match(status.textContent, /No receiver reports yet/);
   rows = [null, {kind:'unknown',scope:'core'}];
   await timers.advance(1);
   assert.match(status.textContent, /couldn’t read the receiver list/);

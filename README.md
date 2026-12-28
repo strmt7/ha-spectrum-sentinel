@@ -259,7 +259,8 @@ existing sensors without opening a device or assuming what medium they observed.
 Z-Wave JS caches, Matter's Thread/Wi-Fi/Ethernet diagnostic attributes, and
 Thread border-router integration state. They don't start new radio work.
 In **Sources → Mesh history**, use **Previous change** and **Next change**
-to see which networks changed together. A hollow mark means Home Assistant
+to see which networks changed together. If the only change is at the
+latest check, choose **Before change**. A hollow mark means Home Assistant
 loaded the integration. The radio may still be offline.
 
 See [release verification](docs/release-readiness.md) for reproducible source

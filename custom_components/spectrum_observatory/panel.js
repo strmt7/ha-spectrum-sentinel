@@ -3499,7 +3499,7 @@
             <dl id="ble-tx-summary" class="numeric" hidden>
               <div><dt>Device transmit power</dt><dd id="ble-tx-value"></dd><dd id="ble-tx-note" class="muted"></dd></div>
             </dl>
-            <button type="button" id="ble-tx-link" aria-controls="paths-table" aria-label="View TX report for a Bluetooth device" hidden>View TX report</button>
+            <button type="button" id="ble-tx-link" aria-controls="paths-table" aria-label="View transmit power reported by a Bluetooth device" hidden>View transmit power</button>
             <figure id="ble-history" class="chart-module" aria-labelledby="ble-signal-title" hidden>
               <figcaption class="chart-legend">
                 <h3 id="ble-signal-title">New signals (dBm)</h3>
@@ -6236,7 +6236,7 @@
   }
 
   function bluetoothStatus(ble) {
-    if (rebuildingBluetooth(ble)) return 'A timing gap reset the one-minute count.';
+    if (rebuildingBluetooth(ble)) return 'The one-minute count restarted after a gap.';
     switch (ble.state) {
       case 'fresh': return 'Each address counts once, even if several scanners hear it. A device can change its address.';
       case 'waiting': return 'Waiting for a new Bluetooth report from Home Assistant.';
@@ -7628,7 +7628,7 @@
   function wifiActivityNote(row, series, count) {
     if (!series.includes(wifiActivity) || !Number.isSafeInteger(row.wifi) || row.wifi < 1 ||
         !boundedInt(row.wifi_omitted, 1, maxWifiOmissions)) return '';
-    return `${count(row.wifi_omitted)} Wi-Fi ${row.wifi_omitted === 1 ? 'interface' : 'interfaces'} left out.`;
+    return `This count excludes ${count(row.wifi_omitted)} Wi-Fi ${row.wifi_omitted === 1 ? 'interface' : 'interfaces'}.`;
   }
 
   function bluetoothActivityNote(row, series, canChoose, count) {
@@ -7685,24 +7685,36 @@
 
   // Both directions use the same list of observed transitions. Endpoints
   // stop at the edge of the retained window instead of wrapping around.
-  class ChangeButtons {
-    constructor(previous, next, select) {
+  class HistoryButtons {
+    constructor(previous, next, jump, select) {
       this.previous = previous;
       this.next = next;
+      this.jump = jump;
       previous.addEventListener('click', () => {
         if (!previous.disabled) select(this.before);
       });
       next.addEventListener('click', () => {
         if (!next.disabled) select(this.after);
       });
+      jump.addEventListener('click', () => {
+        if (!jump.disabled) select(this.target);
+      });
     }
 
-    update(changes, index) {
+    update(changes, index, last, lastReading = last) {
+      // When the only change just happened, compare the two sides with
+      // one button. A separate Next change would duplicate Show latest.
+      const single = changes.length === 1 && changes[0] === last;
       this.before = changes.findLast(i => i < index);
       this.after = changes.find(i => i > index);
-      this.previous.hidden = this.next.hidden = !changes.length;
+      this.previous.hidden = this.next.hidden = single || !changes.length;
       this.previous.disabled = this.before === undefined;
-      this.next.disabled = this.after === undefined;
+      this.next.disabled = single || this.after === undefined;
+      const compare = single && index === last;
+      this.target = index !== last ? last : compare ? last - 1 : lastReading;
+      this.jump.disabled = this.target < 0 || this.target === index;
+      this.jump.textContent = compare ? 'Before change'
+        : !this.jump.disabled && this.target < index ? 'Last reading' : 'Show latest';
     }
   }
 
@@ -7713,9 +7725,8 @@
 
     constructor({ chart, control, output, jump, previous, next, gap, describe, renderValues, hasReading, onSelection, fmt }) {
       this.fmt = fmt;
-      this.jump = jump;
       this.hasReading = hasReading;
-      this.changes = new ChangeButtons(previous, next, index => this.#select(index));
+      this.buttons = new HistoryButtons(previous, next, jump, index => this.#select(index));
       this.onSelection = onSelection;
       this.gap = gap;
       gap?.addEventListener('click', () => {
@@ -7723,9 +7734,6 @@
         const { gaps } = this.#plot;
         const next = gaps.find(item => item.start > Number(control.value)) ?? gaps[0];
         this.#select(next.start);
-      });
-      jump.addEventListener('click', () => {
-        if (this.#plot && !jump.disabled) this.#select(this.#target());
       });
       this.renderValues = renderValues;
       this.chart = chart;
@@ -7765,28 +7773,15 @@
       this.chart.replaceChildren();
       this.output.textContent = '';
       this.renderValues?.();
-      this.changes.update([], 0);
+      this.buttons.update([], 0, 0);
       this.onSelection?.();
       if (this.gap) {
         this.gap.hidden = this.gap.disabled = true;
         this.gap.textContent = 'Show gap';
       }
-      this.jump.disabled = true;
-      this.jump.textContent = 'Show latest';
       this.control.disabled = true;
       this.control.max = this.control.value = '0';
       this.control.removeAttribute('aria-valuetext');
-    }
-
-    // A check with no new signal is still the latest check. Inspecting the
-    // last real reading pins its time without filling the intervening gap.
-    #target() {
-      const { rows } = this.#plot;
-      const latest = rows.length - 1;
-      if (this.hasReading && Number(this.control.value) === latest) {
-        return rows.findLastIndex(row => this.hasReading(row, this.#plot.series));
-      }
-      return latest;
     }
 
     draw(rows, low, high, height, series, now, gaps = []) {
@@ -7848,11 +7843,11 @@
       if (!row) return;
       if (fromInput) this.#at = index === rows.length - 1 ? undefined : row.at;
       const latest = index === rows.length - 1;
-      const target = this.#target();
-      this.changes.update(this.#plot.changes, index);
+      // A latest check can have no new signal. Keep the last reading reachable.
+      const lastReading = latest && this.hasReading
+        ? rows.findLastIndex(row => this.hasReading(row, this.#plot.series)) : undefined;
+      this.buttons.update(this.#plot.changes, index, rows.length - 1, lastReading);
       this.onSelection?.();
-      this.jump.disabled = target < 0 || target === index;
-      this.jump.textContent = target >= 0 && target < index ? 'Last reading' : 'Show latest';
       let time = (latest ? 'Latest' : 'Selected') + ' · ' + this.#plot.clock.format(row.at);
       if (this.gap) {
         const { gaps } = this.#plot;
@@ -7870,7 +7865,7 @@
         const context = this.renderValues(row, series, latest ? null : this.#plot.clock);
         if (context) detail.push(context);
         const change = row.wifi_changed === true && series.some(item => item.key === 'wifi');
-        this.output.textContent = change ? time + ' · New Wi-Fi series' : time;
+        this.output.textContent = change ? time + ' · Wi-Fi sources changed' : time;
       } else {
         this.output.replaceChildren(element('span', time), ...detail.map(value => element('span', ' ' + value)));
       }
@@ -7945,13 +7940,11 @@
       const selection = element('span', '');
       selection.append(this.prefix, this.clock);
       this.output.append(selection, this.separator, this.position);
-      this.buttons = new ChangeButtons(section.querySelector('#mesh-previous'),
-        section.querySelector('#mesh-next'), index => this.#select(index, true));
-      this.latest = section.querySelector('#mesh-latest');
+      this.buttons = new HistoryButtons(section.querySelector('#mesh-previous'),
+        section.querySelector('#mesh-next'), section.querySelector('#mesh-latest'), index => this.#select(index, true));
       this.container = section.querySelector('#mesh-tracks');
       this.container.addEventListener('click', event => this.#pick(event));
       this.control.addEventListener('input', () => this.#select(Number(this.control.value)));
-      this.latest.addEventListener('click', () => this.#select(this.#rows.length - 1, true));
     }
 
     #pick(event) {
@@ -7990,13 +7983,12 @@
         this.#tracks = [];
         this.#at = undefined;
         this.#changes = [];
-        this.buttons.update([], 0);
+        this.buttons.update([], 0, 0);
         this.summary.textContent = '';
         for (const item of this.legend.values()) item.hidden = true;
         this.container.replaceChildren();
         this.control.max = this.control.value = '0';
         this.control.removeAttribute('aria-valuetext');
-        this.latest.disabled = true;
         this.onSelection();
         this.prefix.data = this.clock.textContent = this.separator.textContent = this.position.textContent = '';
         return;
@@ -8054,9 +8046,8 @@
       const latest = index === rows.length - 1;
       this.#at = latest ? undefined : row.at;
       this.control.value = String(index);
-      this.buttons.update(this.#changes, index);
+      this.buttons.update(this.#changes, index, rows.length - 1);
       this.onSelection();
-      this.latest.disabled = latest;
       const [prefix, time, position] = this.#label(index);
       this.prefix.data = prefix + ' · ';
       this.clock.textContent = time;
@@ -8736,7 +8727,7 @@
         hasReading: (row, series) => series.some(({ key }) => Number.isFinite(row[key])),
         describe: (row, series) => activityReadings.filter(item => series.includes(item))
           .map(({ key, label }) => label + ': ' + count(row[key]) +
-            (key === 'wifi' && row.wifi_changed === true ? ' (new series)' : '')),
+            (key === 'wifi' && row.wifi_changed === true ? ' (sources changed)' : '')),
         renderValues: (row, series = [], historicalClock) => {
           this.#activityScope(historicalClock, row?.at);
           for (const item of activityReadings) {
@@ -13072,7 +13063,7 @@
       const emptyText = !this.#evidenceViewer ? 'Only administrators can view receiver reports.'
         : !online ? 'Receiver reports are unavailable.'
         : !paths ? 'The panel couldn’t read the receiver list. Try Refresh.'
-        : 'No sources are listed in this table yet.';
+        : 'No receiver reports yet.';
       empty.hidden = !!rows.length;
       this.#text('paths-empty', rows.length ? '' : emptyText);
       const headers = table.querySelectorAll('th');

@@ -199,7 +199,9 @@ later cannot explain what was known at detection.
   cursor follows its selected timestamp until that check leaves the window.
 - History sliders visit every check. **Previous change** and **Next change**
   skip repeated checks. Keep the buttons in place at either end of the list
-  and hide both when there are no changes. In mesh history, use a hollow
+  and hide both when there are no changes. If the only change is the
+  latest check, one button switches between **Before change** and
+  **Show latest**. In mesh history, use a hollow
   mark when all we know is that Home Assistant loaded the integration.
 - **Sources** shows a ranked channel-count view and a separate meter for
   driver-reported busy time. If there is no cached access-point observation,

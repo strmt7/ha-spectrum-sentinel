@@ -713,10 +713,10 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   if (slider.value !== '2' || latest.getBoundingClientRect().bottom + 6 > output.getBoundingClientRect().top)
     return next('Bluetooth focus outline crowds the time readout');
   const txLink = root.querySelector('#ble-tx-link');
-  if (txLink.hidden || txLink.getBoundingClientRect().height < 44 ||
+  if (txLink.hidden || txLink.textContent !== 'View transmit power' || txLink.getBoundingClientRect().height < 44 ||
       txLink.scrollWidth > txLink.clientWidth + 1)
     return next('Bluetooth TX shortcut missing or clipped after reset');
-  if (!status.textContent.includes('timing gap reset the one-minute count') ||
+  if (!status.textContent.includes('one-minute count restarted after a gap') ||
       !root.querySelector('#ble-count-label').textContent.includes('since reset') ||
       root.querySelector('#ble-count').textContent !== '3' ||
       document.documentElement.scrollWidth > innerWidth + 1 ||
@@ -876,9 +876,9 @@ const root = loadFixture('partial-cache', false).shadowRoot;
   const context = root.querySelector('#trend-coverage');
   previous.click();
   if (root.activeElement !== root.querySelector('#trend-cursor') || root.activeElement.value !== '70' ||
-      context.hidden || !context.textContent.includes('1 Wi-Fi interface left out.') ||
+      context.hidden || !context.textContent.includes('This count excludes 1 Wi-Fi interface.') ||
       !root.activeElement.getAttribute('aria-valuetext').includes(context.textContent) ||
-      !root.querySelector('#trend-readout').textContent.includes('New Wi-Fi series'))
+      !root.querySelector('#trend-readout').textContent.includes('Wi-Fi sources changed'))
     return next('Wrong Wi-Fi change selected');
   const slider = root.querySelector('#trend-cursor');
   slider.value = '0';
@@ -887,7 +887,7 @@ const root = loadFixture('partial-cache', false).shadowRoot;
   if (root.activeElement !== slider || slider.value !== '70')
     return next('Could not return to the Wi-Fi change');
   root.querySelector('#trend-latest').click();
-  if (context.hidden || !context.textContent.includes('2 Wi-Fi interfaces left out.'))
+  if (context.hidden || !context.textContent.includes('This count excludes 2 Wi-Fi interfaces.'))
     return next('Previous omissions followed the slider back to the latest report');
   const legible = row => {
     const label = row.querySelector('span').firstChild;
@@ -1739,7 +1739,7 @@ const columns = note.clientWidth >= 36 * parseFloat(getComputedStyle(document.do
 get('trend-title').scrollIntoView({block:'start', behavior:'instant'});
 window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
 return root.activeElement.value === mode && slider.value === '0' && !note.hidden &&
-  wifi.textContent === '2 Wi-Fi interfaces left out.' && w.height > 0 &&
+  wifi.textContent === 'This count excludes 2 Wi-Fi interfaces.' && w.height > 0 &&
   (mode === 'both' ? ble.textContent.includes('No signal readings for 7 Bluetooth addresses.') &&
     b.height > 0 && (columns ? w.right < b.left && Math.abs(w.top - b.top) < 1 :
       w.bottom < b.top && Math.abs(w.left - b.left) < 1) : !ble.textContent && !b.height) &&
@@ -5610,7 +5610,7 @@ async function measure() {
           [...list.children].some((button, i) => button.dataset.observer !== 'studio-upstairs:radio-' + (i + 1)))
         issue('wrong page of partial Wi-Fi reports');
       if (get('wifi-count-title').innerText !== 'Compare 36 interfaces' ||
-          !get('trend-readout').innerText.includes('New Wi-Fi series'))
+          !get('trend-readout').innerText.includes('Wi-Fi sources changed'))
         issue('interface count or source change is unclear');
       for (const summary of [title, get('wifi-count-title')]) {
         const words = document.createRange();
@@ -6101,6 +6101,28 @@ document.fonts.ready.then(() => requestAnimationFrame(() => done(null)));
         },
     )
     tab, enter, escape = "\ue004", "\ue007", "\ue00c"
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById(id);
+const jump = get('trend-latest'), slider = get('trend-cursor');
+if (!get('trend-previous').hidden || !get('trend-next').hidden ||
+    jump.textContent !== 'Before change' || jump.getBoundingClientRect().height < 44 ||
+    jump.scrollWidth > jump.clientWidth + 1) return false;
+jump.click();
+if (root.activeElement !== slider || Number(slider.value) !== Number(slider.max) - 1 ||
+    jump.textContent !== 'Show latest' || !get('trend-coverage').hidden) return false;
+jump.click();
+return root.activeElement === slider && slider.value === slider.max &&
+  get('trend-wifi-note').textContent === 'This count excludes 45 Wi-Fi interfaces.';
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError(f"Latest Wi-Fi change comparison failed at {width}px")
+    print(f"PASS: compare both sides of the latest Wi-Fi change at {width}px")
     for kind in ("limit", "count", "survey"):
 
         def verify(expression, kind=kind):

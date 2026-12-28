@@ -173,9 +173,9 @@ Do not use the private Node test package's version as the release number.
    compares the count and both endpoints with an independent calculation
    at 640 times. Core checks that a replacement report can clear the range.
    Hosted Chrome checks a single value without RSSI and a range with no
-   matching scanner shortcut. The mobile layout keeps **View TX report**
-   short enough for the 320-pixel reset view. Its accessible name specifies
-   that the report describes a Bluetooth device.
+   matching scanner shortcut. **View transmit power** uses the term from
+   the reading above it. Check the link at 320 pixels and verify its
+   accessible name identifies the Bluetooth device as the source.
    The [entity timer](bluetooth-scanner-paths.md#bluetooth-entity-publication)
    publishes expiry independently of Wi-Fi and the next cache read.
 4. `ha_signal_source.py` and `managed_signals.py` track up to eight HA
@@ -2785,7 +2785,10 @@ to inspect the nearest recorded check. Arrow keys move one check at a time.
 Wi-Fi sources or Bluetooth scanner coverage changed. Press Left to compare
 the reading just before it. Only adjacent readings on visible lines count.
 Check that the buttons stop at either end and disappear together when no
-changes remain. The
+changes remain. When the only change is at the newest check, a single
+button switches between **Before change** and **Show latest** on all
+three charts. Check that the **Wi-Fi sources changed** label and the
+number of excluded interfaces follow the selected time. The
 [focus outline](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/outline-offset)
 has space above the Bluetooth readout. **Show latest** resumes live updates.
 Choosing a gap leaves missing values

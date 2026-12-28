@@ -227,7 +227,9 @@ Home Assistant's selected records from the last minute. The chart answers
 Use **Previous change** and **Next change** to find changes in scanner
 coverage. The slider lands on the first reading after the change. Press
 Left to compare it with the previous reading. These buttons appear only
-when the chart has readings on both sides of a change.
+when the chart has readings on both sides of a change. If the only change
+just happened, choose **Before change** and **Show latest** to compare
+the last two readings.
 
 Use the slider or its arrow keys to inspect a check time, report count,
 median and strongest signal. For example, **19 reports from 17 scanners**
@@ -498,7 +500,7 @@ A scanner can hear an advertisement without measuring its strength.
 
 The summary works even if Home Assistant can't list the scanners or
 several devices reported at the same time. To check a specific scanner,
-choose **View TX report**. If your search hides every match, the panel clears it
+choose **View transmit power**. If your search hides every match, the panel clears it
 temporarily. Use **Restore previous filter** to return to your search. The link
 disappears when the displayed group has no such report. A complete scanner
 list can supply power readings even when only one group is on screen.

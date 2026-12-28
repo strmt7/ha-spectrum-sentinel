@@ -168,7 +168,8 @@ comes first. Use the arrow keys to move one check at a time.
 **Previous change** and **Next change** skip checks where every row stayed
 the same. If two networks changed at once, the chart counts one change
 and shows a before-and-after arrow on both rows. The first check has no
-earlier state to compare.
+earlier state to compare. When the only change is at the newest check,
+choose **Before change** to see how things looked one check earlier.
 
 An older selection stays at the same time until it leaves the chart.
 Choose **Show latest** or move the slider to the end to follow new checks
