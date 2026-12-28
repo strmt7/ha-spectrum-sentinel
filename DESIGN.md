@@ -199,7 +199,11 @@ later cannot explain what was known at detection.
   and keep setup collapsed. **Try a sample** draws a labeled simulation
   locally. It shares the live chart renderer and keeps its cursor separate.
   It never reaches Events. Live data replaces it, moving focus from the
-  sample to the real frequency slider. Losing the connection clears plots.
+  sample to the real frequency slider. Keep **Simulated** beside the
+  selected value when the caption scrolls out of sight. On sample, live,
+  survey and event charts, reveal the slider after a point selection or
+  return action. Keep the reader in place during ordinary updates.
+  Losing the connection clears plots.
 
 ## Setup and safeguards
 

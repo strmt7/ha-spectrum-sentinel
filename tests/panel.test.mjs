@@ -10015,6 +10015,18 @@ test('live spectrum distinguishes setup, a delayed first report and an interrupt
   assert.equal(get('rf-empty').textContent, 'Administrator access required');
 });
 
+// jsdom has no layout. The hosted short-panel check verifies actual clipping.
+function trackChartFocus(control) {
+  const calls = [];
+  control.scrollIntoView = options => {
+    assert.ok(control.getRootNode().activeElement === control);
+    assert.equal(options.block, 'nearest');
+    assert.equal(options.inline, 'nearest');
+    calls.push(control.id);
+  };
+  return calls;
+}
+
 test('the sample spectrum is opt-in and never replaces missing measurements or events', async t => {
   const { root, requests } = mount(t, () => empty);
   await tick();
@@ -10029,6 +10041,9 @@ test('the sample spectrum is opt-in and never replaces missing measurements or e
   assert.equal(button.getAttribute('aria-expanded'), 'true');
   assert.equal(demo.hidden, false);
   assert.match(demo.textContent, /simulated readings.*not from your radios/s);
+  const output = root.getElementById('example-reading');
+  assert.match(output.textContent, /^Simulated · /);
+  assert.equal(root.getElementById('example-bin').getAttribute('aria-valuetext'), output.textContent);
   assert.ok(demo.querySelector('path.current'));
   assert.equal(root.querySelector('#rf-body').hidden, true);
   assert.equal(root.querySelector('#rises-rows').children.length, 0);
@@ -10070,6 +10085,7 @@ test('sample markers survive summary polls without repainting and cannot carry o
   const calls = requests.length;
   const slider = get('example-bin'), toggle = get('example-marker-toggle');
   const marked = get('example-marker-value'), text = () => slider.getAttribute('aria-valuetext');
+  const scrolls = trackChartFocus(slider);
   const move = index => {
     slider.value = String(index);
     slider.dispatchEvent(new dom.window.Event('input'));
@@ -10089,12 +10105,14 @@ test('sample markers survive summary polls without repainting and cannot carry o
   assert.ok(point && trace);
   assert.equal(get('example-trace-marker'), point);
   assert.equal(get('example-trace').querySelector('.current'), trace);
+  assert.equal(scrolls.length, 1, 'polls and slider inputs leave scrolling to the reader');
   setHidden(true);
   setViewer(adminViewer, true, { locale: { number_format: 'decimal_comma' } });
   setHidden(false);
   await tick();
   assert.match(text(), /Marker · 2\.412,9 MHz .*27,2 dB weaker$/);
   marked.click();
+  assert.equal(scrolls.length, 2);
   assert.equal(slider.value, '43');
   assert.match(text(), /Move the cursor/);
   toggle.click();
@@ -10122,6 +10140,7 @@ test('the sample keeps the selected frequency across updates and gives way to li
   const get = id => root.getElementById(id);
   await tick();
   const toggle = get('example-toggle'), range = get('example-bin'), chart = get('example-trace');
+  const scrolls = trackChartFocus(range);
   const reading = () => range.getAttribute('aria-valuetext');
   const count = requests.length;
   toggle.click();
@@ -10141,6 +10160,7 @@ test('the sample keeps the selected frequency across updates and gives way to li
   assert.equal(root.activeElement, range);
   assert.match(reading(), /424 MHz/);
   get('example-peak').click();
+  assert.equal(scrolls.length, 2, 'point selection and peak return both reveal the cursor');
   assert.equal(reading(), peak);
   assert.equal(root.activeElement, range);
   range.value = '1';
@@ -10738,6 +10758,7 @@ test('waterfall picks the displayed peak, pins its time and keeps it across live
   await tick();
   const get = id => root.getElementById(id);
   const bin = get('bin'), report = get('heat-report');
+  const scrolls = trackChartFocus(bin);
   const pick = (chart, clientX, clientY) => {
     chart.getScreenCTM = () => ({ inverse: () => ({}) });
     chart.createSVGPoint = () => ({ matrixTransform() { return this; } });
@@ -10755,6 +10776,7 @@ test('waterfall picks the displayed peak, pins its time and keeps it across live
   bin.dispatchEvent(new dom.window.Event('input'));
   assert.match(get('heat-reading').textContent, /mean -40 dBFS · less than 0.1 dB below the strongest bin/);
   pick(get('trace'), 747, 80);
+  assert.equal(scrolls.length, 1);
   assert.equal(root.activeElement, bin);
   assert.equal(bin.value, '256');
   assert.equal(report.selectedIndex, 2);
@@ -11781,6 +11803,7 @@ test('survey picks use measured widths, preserve the cursor in gaps and clear on
   await tick();
   const get = id => root.getElementById('sweep-' + id);
   const chart = get('chart'), slider = get('bin'), hint = get('gap-key');
+  const scrolls = trackChartFocus(slider);
   chart.getScreenCTM = () => ({ inverse: () => ({}) });
   chart.createSVGPoint = () => ({ matrixTransform() { return this; } });
   const click = x => chart.dispatchEvent(new dom.window.MouseEvent('click', { clientX: x, clientY: 48 }));
@@ -11794,6 +11817,7 @@ test('survey picks use measured widths, preserve the cursor in gaps and clear on
   const before = get('reading').textContent;
   click(501);
   assert.match(hint.textContent, /95 MHz and 98 MHz.*hasn’t moved/);
+  assert.equal(scrolls.length, 3, 'a gap does not move focus');
   assert.equal(get('reading').textContent, before);
   assert.equal(requests.length, 1);
   await timers.advance(1);
@@ -16859,6 +16883,7 @@ test('event chart follows the archived measurements through live updates and cle
   assert.match(comparison.lastElementChild.textContent, /At detection.*When you opened this review/);
   assert.ok(chart.querySelector('.reference'));
   const position = name => chart.querySelector(name).getAttribute('x1');
+  const scrolls = trackChartFocus(slider);
   assert.equal(position('.cursor'), position('.hot'));
   chart.getScreenCTM = () => ({ inverse: () => ({}) });
   chart.createSVGPoint = () => ({ matrixTransform() { return this; } });
@@ -16868,6 +16893,7 @@ test('event chart follows the archived measurements through live updates and cle
   pick(right + 1);
   assert.equal(slider.value, '0');
   pick(right - 1);
+  assert.equal(scrolls.length, 1, 'a miss outside the plot does not move focus');
   assert.equal(root.activeElement, slider);
   assert.equal(slider.value, '1');
   assert.match(slider.getAttribute('aria-valuetext'), /above the event frequency/);
@@ -16880,7 +16906,9 @@ test('event chart follows the archived measurements through live updates and cle
   assert.equal(root.activeElement, slider);
   assert.equal(slider.value, '1');
   assert.equal(get('event-value').textContent, slider.getAttribute('aria-valuetext'));
+  assert.equal(scrolls.length, 1, 'live updates leave the event reader in place');
   get('event-reset').click();
+  assert.equal(scrolls.length, 2);
   assert.equal(root.activeElement, slider);
   assert.equal(slider.value, '0');
   slider.value = '1';

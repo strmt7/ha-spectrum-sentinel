@@ -4649,7 +4649,7 @@ def check_review_actions(root, session, post, output):
     print("PASS: review feedback, retry and close at 320px with enlarged text")
 
 
-def check_sample_spectrum(root, session, post, output):
+def check_sample_spectrum(root, session, post, output, phone_height):
     """Use the sample from a small panel, then return to real radio sources."""
     if not post(
         "/execute/async",
@@ -4736,6 +4736,49 @@ def check_sample_spectrum(root, session, post, output):
         "return root.activeElement === slider && slider.value === '43' && value.includes('Move the cursor');"
     ):
         raise AssertionError("Sample marker return missed the peak")
+
+    # Start with the cursor below the plot, then above the peak button.
+    # Check the result of each action before touching the scroll position again.
+    phone_height(320)
+    if not check("""
+      get('example-trace').scrollIntoView({block:'center', behavior:'instant'});
+      return innerHeight === 320 && slider.getBoundingClientRect().top >= innerHeight;
+    """):
+        raise AssertionError("Short panel did not put the sample slider below the fold")
+    pick_chart(post, 320, "example-trace", 0.25)
+    visible = """
+      const box = slider.getBoundingClientRect(), output = get('example-reading');
+      const label = output.firstElementChild, frequency = output.querySelector('strong');
+      const header = document.querySelector('.fixture').getBoundingClientRect().bottom;
+      return root.activeElement === slider && box.top >= header + 5 && box.bottom <= innerHeight - 5 &&
+        box.left >= 5 && box.right <= innerWidth - 5 && label.textContent === 'Simulated' &&
+        frequency && output.getBoundingClientRect().top >= header &&
+        output.getBoundingClientRect().bottom <= innerHeight &&
+        value.startsWith(output.textContent) && get('example-note').getBoundingClientRect().bottom <= header;
+    """
+    if not check(visible) or not check(
+        "return Math.abs(Number(slider.value) - 20) <= 1 && !!get('example-trace').dataset.hit;"
+    ):
+        raise AssertionError(
+            "Sample tap left the slider or simulated reading out of view"
+        )
+    for _ in range(3):  # Clear marker, marker reading, Back to peak.
+        press_key(post, "\ue004")
+    if not check("""
+      const peak = get('example-peak');
+      peak.scrollIntoView({block:'center', behavior:'instant'});
+      return root.activeElement === peak && slider.getBoundingClientRect().bottom <= 0;
+    """):
+        raise AssertionError("Short panel did not put the slider above Back to peak")
+    press_key(post, "\ue007")
+    if not check(visible) or not check(
+        "return slider.value === '43' && slider.matches(':focus-visible');"
+    ):
+        raise AssertionError(
+            "Back to peak left the slider or simulated reading out of view"
+        )
+    save_capture(output / "sample-short.png", screenshot(root, session, 320, 320))
+    phone_height(1080)
     press_key(post, "\ue00c")  # Escape.
     if not check("""
       if (root.activeElement !== get('example-toggle') || !get('example-spectrum').hidden || value ||
@@ -11981,7 +12024,7 @@ requestAnimationFrame(() => {
         output / "events-large-text-phone.png", screenshot(root, session, 320, 1080)
     )
     check_review_actions(root, session, post, output)
-    check_sample_spectrum(root, session, post, output)
+    check_sample_spectrum(root, session, post, output, phone_height)
 
     post(
         "/goog/cdp/execute",

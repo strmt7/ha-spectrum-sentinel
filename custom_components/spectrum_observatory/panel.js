@@ -1644,6 +1644,8 @@
       #rf-setup summary { min-height: 44px; padding-block: 12px; font-weight: 600; overflow-wrap: anywhere; }
       #rf-setup p { margin: 0 0 8px; overflow-wrap: anywhere; }
       #example-spectrum { border-color: var(--edge-color); }
+      #example-reading { column-gap: .6rem; }
+      #example-reading > :first-child { color: var(--muted); font-size: var(--caption); font-weight: 600; }
       #example-note { display: grid; color: var(--muted); overflow-wrap: anywhere; margin-bottom: 8px; }
       #example-note strong { font-size: var(--body); color: var(--ink); }
       .sample-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 10px; font-size: var(--note); color: var(--muted); }
@@ -1710,6 +1712,10 @@
         background: currentColor; transform: rotate(45deg); margin: 0 .55em .08em .15em;
       }
       .reading input { min-height: 44px; min-width: 0; width: 100%; margin: 0; }
+      :is(#bin, #example-bin, #sweep-bin, #event-bin) {
+        scroll-margin-block: min(3rem, 18vh) min(7rem, 40vh);
+        scroll-margin-inline: 6px;
+      }
       input[type="range"] { cursor: pointer; }
       input[type="range"]:disabled { cursor: default; }
       .reading output, .marker-value, .marker-delta, #heat-reading, #event-value .levels { font-size: var(--note); overflow-wrap: anywhere; }
@@ -2990,7 +2996,7 @@
               <output id="example-reading" for="example-bin" aria-live="off"></output>
             </div>
             <div id="example-marker-comparison" class="marker-comparison reading numeric" hidden>
-              <button type="button" class="marker-value" id="example-marker-value" title="Move the cursor to the marker"></button>
+              <button type="button" class="marker-value" id="example-marker-value" aria-describedby="example-note" title="Move the cursor to the marker"></button>
               <div class="marker-delta" id="example-marker-delta"></div>
             </div>
             <button type="button" id="example-peak">Back to peak</button>
@@ -7236,6 +7242,12 @@
 
   const traceIndex = (point, frame) => Math.round(point.x * (frame.values_db.length - 1));
 
+  // Only for deliberate chart actions. Never recenter a reader on a refresh.
+  function focusFrequency(slider) {
+    slider.focus({ preventScroll: true });
+    slider.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+  }
+
   function buildEventPlot(fmt, section, frame) {
     const figure = element('figure', '');
     figure.className = 'chart-module';
@@ -7289,13 +7301,13 @@
       if (!point || !chart.isConnected) return;
       slider.value = String(traceIndex(point, frame));
       inspect();
-      slider.focus({ preventScroll: true });
+      focusFrequency(slider);
     });
     slider.addEventListener('input', inspect);
     reset.addEventListener('click', () => {
       slider.value = String(frame.index);
       inspect();
-      slider.focus();
+      focusFrequency(slider);
     });
     let width, lastFont, lastFormatter;
     return () => {
@@ -8539,7 +8551,7 @@
         const bin = this.$('bin');
         bin.value = String(index);
         this.#cursor();
-        bin.focus();
+        focusFrequency(bin);
       };
       this.#liveMarker = traceMarker(this.shadowRoot, this.#fmt, '', moveCursorTo, currentTrace);
       this.$('peak-jump').addEventListener('click', () => {
@@ -8683,7 +8695,7 @@
       const bin = this.$('example-bin');
       bin.value = String(index);
       this.#exampleCursor();
-      bin.focus({ preventScroll: true });
+      focusFrequency(bin);
     }
     #exampleCursor() {
       const sample = this.#example;
@@ -8695,9 +8707,9 @@
       const mean = sample.values_db[i];
       const delta = baselineComparison(this.#fmt, mean, sample.baseline_db[i]);
       const text = chartReading(this.$('example-reading'), frequency, [
-        frequency, `mean ${this.#fmt.num(mean)} ${sample.unit}`, delta,
+        'Simulated', frequency, `mean ${this.#fmt.num(mean)} ${sample.unit}`, delta,
       ]);
-      bin.setAttribute('aria-valuetext', 'Simulated · ' + text + this.#exampleMarker.describe(i));
+      bin.setAttribute('aria-valuetext', text + this.#exampleMarker.describe(i));
     }
     set hass(value) {
       const first = !this.#hass;
@@ -12865,7 +12877,7 @@
         }
         slider.value = String(index);
         slider.oninput();
-        slider.focus({ preventScroll: true });
+        focusFrequency(slider);
       };
       slider.oninput = () => {
         if (this.#sweepGap) showGap(0);
@@ -12908,7 +12920,7 @@
         slider.value = String(index);
         showReading();
         showReturn();
-        slider.focus();
+        focusFrequency(slider);
       };
       peakValue.onclick = () => {
         const index = Number(slider.value);
@@ -13076,8 +13088,10 @@
         bin.value = String(traceIndex(point, frame));
       }
       this.#cursor();
-      (waterfall ? report : bin).focus({ preventScroll: true });
-      if (waterfall) this.$('heat-inspector').scrollIntoView?.({ block: 'nearest' });
+      if (waterfall) {
+        report.focus({ preventScroll: true });
+        this.$('heat-inspector').scrollIntoView?.({ block: 'nearest' });
+      } else focusFrequency(bin);
     }
 
     #cursor() {

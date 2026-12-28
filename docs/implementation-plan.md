@@ -3051,6 +3051,19 @@ hidden panel redraws it with the current number format. See
 `sample-marker-phone.png` in the matching browser run. Keep the human
 observation gate open.
 
+**Short workspaces.** On `ac12f5c` the sample cursor could receive focus
+without scrolling into view. Its visible reading also omitted the
+simulation label carried by the accessible value. Keep the [focused
+control visible](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-enhanced.html)
+after a chart action. Use [nearest-edge scrolling](https://developer.mozilla.org/en-US/docs/Web/API/Element/scrollIntoView)
+as in [Home Assistant's trace graph](https://github.com/home-assistant/frontend/blob/fdda759a62a4231de9ece48ba06c7b2d26546ecc/src/components/trace/hat-script-graph.ts#L670).
+The [DOM tests](../tests/panel.test.mjs) cover sample, live, survey and
+event controls. At 320 × 320 with 125% text, the [browser check](../tests/sidebar_browser.py)
+starts with the slider outside the viewport in each direction. After
+a tap and after **Back to peak**, check the focus target and the full
+reading before any manual scrolling. Inspect `sample-short.png` with
+the original chart caption out of view.
+
 The enlarged phone capture exposed trailing separators when readings
 wrapped. Live, sample, waterfall and survey readouts now group complete
 measurements with [flex gaps](https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Flexible_box_layout/Wrapping_items)
