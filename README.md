@@ -30,11 +30,17 @@ panel will retry. You can also select **Refresh**.
 In **Nearby activity**, choose **Wi-Fi** or **Bluetooth** to see small
 changes more clearly. **Both** puts the lines back on the same scale.
 Switching lines keeps the time you picked on the chart or slider.
-The chart shows the time from the first check to the last and how many
-checks lacked a count for each visible line.
-A gap means there was no reading at that time. A zero is a reading.
-If the newest check is a gap, **Last reading** takes you to the most
-recent value on the chart. **Show latest** resumes live updates.
+Only sources with a reading in the time shown appear on the chart.
+
+Select **Show gap** to find a missing count. For example, you can see
+how many Bluetooth addresses appeared while Wi-Fi had no reading.
+**Next gap** takes you to the next stretch of missing counts. If there’s
+only one gap and you’re partway through it, **Gap start** takes you
+back to the first missing count. A zero is a reading.
+
+If the newest check has no values on the lines you’re viewing,
+**Last reading** takes you to the most recent value on the chart.
+**Show latest** resumes live updates.
 
 When you pick a time, look below the slider to see how many interfaces
 the Wi-Fi reports left out of that count. Only reports that supplied

@@ -161,7 +161,7 @@ function verify() {
     if (mode === 'activity') {
       const detail = root.querySelector('#signal-detail');
       const note = root.querySelector('#trend-note');
-      if (!note.textContent.replaceAll(String.fromCharCode(160), ' ').includes('115 checks over 19 min. No Wi-Fi count for 5 checks.') ||
+      if (!note.textContent.replaceAll(String.fromCharCode(160), ' ').includes('115 checks over 19 min. 5 Wi-Fi counts missing.') ||
           note.scrollWidth > note.clientWidth + 1) return fail('Incorrect history span, missing counts or clipped note');
       if (!root.querySelector('#signal-status').textContent.includes('Wi-Fi and Bluetooth activity') ||
           !detail.textContent.includes('saved results') || !detail.textContent.includes('last minute') ||
@@ -1433,7 +1433,7 @@ return root.activeElement === bin && Number(bin.value) === arguments[0] + 1 &&
     print(f"PASS: {pointer} selected waterfall peak and retained report at {width}px")
 
 
-def check_activity_cursor(post, width):
+def check_activity_cursor(post, width, capture=None):
     """Read an actual gap and resume the newest sample using the keyboard."""
     result = post(
         "/execute/async",
@@ -1464,10 +1464,57 @@ def check_activity_cursor(post, width):
     )
     if result is not True:
         raise AssertionError(f"Activity selection or measurement mismatch at {width}px")
+    press_key(post, "\ue010")  # End, back to live readings
+    press_key(post, "\ue004")  # Tab to Show gap
+    press_key(post, "\ue007")  # Enter
+    result = post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById(id);
+const slider = get('trend-cursor'), gap = get('trend-gap');
+const speech = slider.getAttribute('aria-valuetext');
+const fits = node => {
+  const box = node.getBoundingClientRect();
+  return box.height >= 44 && box.width >= 44 && node.scrollWidth <= node.clientWidth + 1 &&
+    box.left >= 0 && box.right <= innerWidth + 1;
+};
+if (root.activeElement !== slider || slider.value !== '44' || !gap.disabled ||
+    !speech.includes('Gap') || !speech.includes('Wi-Fi: no reading') ||
+    !speech.includes('Bluetooth addresses: 10') || get('trend-ble-value').textContent !== '10' ||
+    !get('trend-readout').textContent.includes('Gap') || get('trend-latest').disabled ||
+    ![slider, gap, get('trend-latest')].every(fits)) return [slider.value, speech, root.activeElement?.id];
+get('trend-title').scrollIntoView({block:'start', behavior:'instant'});
+window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
+return 'ok';
+""",
+            "args": [],
+        },
+    )
+    if result != "ok":
+        raise AssertionError(f"Show gap at {width}px: {result}")
+    if capture:
+        capture()
     press_key(post, "\ue011")  # Home, away from the gap before the pointer test
     text = pick_history_time(post, width, "trend", 46 / 114, 46)
     if "Wi-Fi: no reading" not in text:
         raise AssertionError(f"Pointer filled a Wi-Fi gap at {width}px")
+    press_key(post, "\ue004")  # Tab to Gap start
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+return root.activeElement === root.getElementById('trend-cursor') && root.activeElement.value === '44';
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            f"Gap start did not return to the first missing count at {width}px"
+        )
     press_key(post, "\ue004")  # Tab
     press_key(post, "\ue007")  # Enter
     if (
@@ -1491,6 +1538,7 @@ def check_activity_cursor(post, width):
             "Show latest did not restore the cursor and keyboard focus"
         )
     print(f"PASS: activity gap and keyboard return to latest at {width} CSS pixels")
+    print(f"PASS: Show gap selects the first missing Wi-Fi count at {width}px")
 
 
 def check_stacked_counts(post):
@@ -11100,7 +11148,13 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
             "A same-name interface replacement inherited keyboard focus"
         )
     print("PASS: radio interface focus survived refresh and left a replacement")
-    check_activity_cursor(post, 320)
+    check_activity_cursor(
+        post,
+        320,
+        lambda: save_capture(
+            output / "activity-gap-phone.png", screenshot(root, session, 320, 1080)
+        ),
+    )
     for coverage in (False, True):
         check_activity_lines(
             post,

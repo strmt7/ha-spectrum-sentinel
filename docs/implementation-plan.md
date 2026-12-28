@@ -2713,6 +2713,24 @@ not add to that count. Signal coverage is counted separately only where
 a Bluetooth total exists. For channel details, Overview and Sources now
 offer signal guidance based on the rows shown, including count-only results.
 
+**Finding missing counts.** A Bluetooth-only history used to include
+an empty Wi-Fi legend and a spoken “no reading” for Wi-Fi. Each source
+now needs at least one value in the window, including zero. Leave
+[breaks in the line](https://service-manual.ons.gov.uk/data-visualisation/chart-types/line-chart#missing-data)
+at missing checks. **Show gap** selects the start of the next gap and
+wraps to the first. **Next gap** appears within a gap if others exist.
+Keep the gap number with the [spoken time](https://www.w3.org/WAI/ARIA/apg/patterns/slider/examples/slider-seek/).
+When the set of missing counts changes, start a new gap so both
+conditions are reachable. Changing lines recalculates the gaps locally.
+
+The keyboard exercise in `check_activity_cursor` uses 115 checks. At
+index 44 the first of five missing Wi-Fi counts coincides with 10
+Bluetooth addresses. Check `activity-gap-phone.png` for alignment,
+then select index 46 and use **Gap start** to return to 44. The panel
+tests also cover overlapping gaps, a missing Bluetooth total, source
+changes, rolling history and losing access. Ask a new user to find the
+Bluetooth count at the start of that gap and return to the newest check.
+
 The [panel tests](../tests/panel.test.mjs) compare a Wi-Fi peak of 401
 with Bluetooth counts from 0 to 3. **Last reading** uses the most recent
 check with a value on a visible line, including zero. The [browser checks](../tests/sidebar_browser.py)

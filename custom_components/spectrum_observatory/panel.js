@@ -1529,6 +1529,7 @@
       #trace + figcaption, #context-review .chart-module figcaption { justify-content: flex-start; }
       #rf-unit, #context-review .chart-module figcaption > :last-child { margin-inline-start: auto; }
       .chart-legend { justify-content: flex-start; padding: 0 3px 5px; }
+      #trend-note > span { display: inline-block; max-width: 100%; text-wrap: pretty; }
       #trend-body { container: activity / inline-size; margin-top: 12px; padding: 0; border: 0; background: transparent; }
       #trend-coverage { display: grid; gap: 6px 20px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); align-items: start; }
       #trend-coverage p { padding-inline-start: 10px; border-inline-start: 2px solid var(--wave); }
@@ -1821,6 +1822,14 @@
       }
       .history-time:has(.previous-change:not([hidden])) input { grid-column: 1 / -1; width: 100%; }
       .history-time:has(.previous-change:not([hidden])) button { padding: 2px; line-height: 1.2; overflow-wrap: anywhere; }
+      #trend-time:has(#trend-gap:not([hidden])) { font-size: var(--note); gap: 4px 8px; }
+      #trend-time:has(#trend-gap:not([hidden])):has(#trend-previous:not([hidden])) {
+        grid-template-columns: 1fr 1.3fr 1fr;
+      }
+      @container activity (width < 20rem) {
+        #trend-time:has(#trend-gap:not([hidden])) input { flex-basis: 100%; }
+        #trend-time:has(#trend-gap:not([hidden])) button { flex: 1 1 0; padding-inline: 2px; overflow-wrap: anywhere; }
+      }
       #ble-readout {
         display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: var(--body); margin-top: 8px;
         overflow-wrap: anywhere; font-variant-numeric: tabular-nums; min-height: 2.8em;
@@ -2923,6 +2932,7 @@
               <svg id="trend" class="plot" role="img" aria-label="Nearby activity over time"></svg>
               <div id="trend-time" class="history-time">
                 <input id="trend-cursor" aria-label="Time in activity chart" type="range" min="0" max="0" value="0" step="1">
+                <button id="trend-gap" type="button" aria-describedby="trend-note" hidden disabled>Show gap</button>
                 <button id="trend-previous" class="previous-change" type="button" aria-label="Previous change in Wi-Fi sources" hidden disabled>Previous change</button>
                 <button id="trend-latest" type="button" disabled>Show latest</button>
               </div>
@@ -7545,28 +7555,37 @@
   const validCoverage = row => boundedInt(row.ble, 0, 2048) && boundedInt(row.ble_signals, 0, row.ble);
   const partialCoverage = row => validCoverage(row) && row.ble_signals < row.ble;
 
-  function activityNote(fmt, rows, series) {
-    if (!rows.length) return '';
-    const checks = n => fmt.num(n) + (n === 1 ? ' check' : ' checks');
+  function activityCoverage(fmt, rows, series) {
     const span = Math.round(rows.at(-1).at - rows[0].at);
     const duration = Number.isSafeInteger(span) && span > 0 ? ' over ' + durationText(span, { fmt }) : '';
-    const notes = [checks(rows.length) + duration + '.'];
-    // Missing counts belong to the displayed lines. An absent Bluetooth total
-    // also rules out signal coverage, so mention that check only once.
-    for (const line of activityReadings) {
-      if (!series.includes(line)) continue;
-      const missing = rows.filter(row => !Number.isFinite(row[line.key]) &&
-        (line !== signalActivity || Number.isFinite(row.ble))).length;
-      if (!missing || missing === rows.length) continue;
+    const notes = [fmt.num(rows.length) + (rows.length === 1 ? ' check' : ' checks') + duration + '.'];
+    // Consecutive checks form one gap until the set of missing lines changes.
+    // Without a Bluetooth total we can't assess signal coverage separately.
+    const lines = activityReadings.filter(line => series.includes(line));
+    const missing = new Map(lines.map(line => [line, 0]));
+    const gaps = [];
+    let previous = 0;
+    for (const [index, row] of rows.entries()) {
+      let mask = 0;
+      for (const [bit, line] of lines.entries()) {
+        if (Number.isFinite(row[line.key]) || (line === signalActivity && !Number.isFinite(row.ble))) continue;
+        missing.set(line, missing.get(line) + 1);
+        mask |= 1 << bit;
+      }
+      if (mask && mask !== previous) gaps.push({ start: index, end: index });
+      else if (mask) gaps.at(-1).end = index;
+      previous = mask;
+    }
+    for (const [line, total] of missing) if (total) {
       const name = line === wifiActivity ? 'Wi-Fi' : line === bleActivity ? 'Bluetooth' : 'signal';
-      notes.push('No ' + name + ' count for ' + checks(missing) + '.');
+      notes.push(fmt.num(total) + ' ' + name + (total === 1 ? ' count missing.' : ' counts missing.'));
     }
     if (series.includes(signalActivity)) notes.push('Each count covers up to a minute.');
     if (series.includes(wifiActivity) && rows.some(row => row.wifi_changed === true)) {
       notes.push('The Wi-Fi line breaks when a source changes or resumes reporting.');
     }
-    if (rows.length > 1) notes.push('Select a time for details.');
-    return notes.join(' ');
+    if (!gaps.length && rows.length > 1) notes.push('Select a time for details.');
+    return { notes, gaps };
   }
   // One local report and up to eight relays, each listing four interfaces.
   const maxWifiOmissions = 9 * (0x7fffffff - 4);
@@ -7634,11 +7653,18 @@
     #at;
     #plot;
 
-    constructor({ chart, control, output, jump, previous, describe, renderValues, hasReading, fmt }) {
+    constructor({ chart, control, output, jump, previous, gap, describe, renderValues, hasReading, fmt }) {
       this.fmt = fmt;
       this.jump = jump;
       this.hasReading = hasReading;
       this.previous = previous;
+      this.gap = gap;
+      gap?.addEventListener('click', () => {
+        if (!this.#plot || gap.disabled) return;
+        const { gaps } = this.#plot;
+        const next = gaps.find(item => item.start > Number(control.value)) ?? gaps[0];
+        this.#select(next.start);
+      });
       jump.addEventListener('click', () => {
         if (this.#plot && !jump.disabled) this.#select(this.#target());
       });
@@ -7687,6 +7713,10 @@
       this.output.textContent = '';
       this.renderValues?.();
       this.previous.hidden = this.previous.disabled = true;
+      if (this.gap) {
+        this.gap.hidden = this.gap.disabled = true;
+        this.gap.textContent = 'Show gap';
+      }
       this.jump.disabled = true;
       this.jump.textContent = 'Show latest';
       this.control.disabled = true;
@@ -7705,7 +7735,7 @@
       return latest;
     }
 
-    draw(rows, low, high, height, series, now) {
+    draw(rows, low, high, height, series, now, gaps = []) {
       const { chart, control } = this;
       chart.replaceChildren();
       const g = geometry(chart, height);
@@ -7748,7 +7778,7 @@
             Number.isFinite(rows[i - 1][key]) && Number.isFinite(rows[i][key]))) changes.push(i);
       }
       this.previous.hidden = !changes.some(i => i < rows.length - 1);
-      this.#plot = { rows, x, y, g, cursor, series, clock, changes };
+      this.#plot = { rows, x, y, g, cursor, series, clock, changes, gaps };
       const previous = this.#at === undefined ? -1 : rows.findIndex(row => row.at === this.#at);
       control.max = String(rows.length - 1);
       control.value = String(previous < 0 ? rows.length - 1 : previous);
@@ -7769,7 +7799,17 @@
       this.previous.disabled = this.#previousChange() === undefined;
       this.jump.disabled = target < 0 || target === index;
       this.jump.textContent = target >= 0 && target < index ? 'Last reading' : 'Show latest';
-      const time = (latest ? 'Latest' : 'Selected') + ' · ' + this.#plot.clock.format(row.at);
+      let time = (latest ? 'Latest' : 'Selected') + ' · ' + this.#plot.clock.format(row.at);
+      if (this.gap) {
+        const { gaps } = this.#plot;
+        const position = gaps.findIndex(item => item.start <= index && index <= item.end);
+        const multiple = gaps.length > 1;
+        this.gap.hidden = !gaps.length;
+        this.gap.disabled = !gaps.length || (!multiple && index === gaps[0].start);
+        this.gap.textContent = position < 0 || this.gap.disabled ? 'Show gap' : multiple ? 'Next gap' : 'Gap start';
+        if (position >= 0) time += multiple
+          ? ' · Gap ' + this.fmt.num(position + 1) + ' of ' + this.fmt.num(gaps.length) : ' · Gap';
+      }
       const { series } = this.#plot;
       const detail = this.describe(row, series);
       if (this.renderValues) {
@@ -8616,6 +8656,7 @@
       this.#activity = new HistoryPlot({
         fmt: this.#fmt,
         chart: this.$('trend'), control: this.$('trend-cursor'),
+        gap: this.$('trend-gap'),
         output: this.$('trend-readout'), jump: this.$('trend-latest'), previous: this.$('trend-previous'),
         hasReading: (row, series) => series.some(({ key }) => Number.isFinite(row[key])),
         describe: (row, series) => activityReadings.filter(item => series.includes(item))
@@ -13677,11 +13718,12 @@
       const body = this.$('trend-body');
       const chart = this.$('trend');
       const wifi = rows.some(row => Number.isFinite(row.wifi));
-      const canChoose = rows.length > 1 && wifi && rows.some(row => Number.isFinite(row.ble));
+      const bluetooth = rows.some(row => Number.isFinite(row.ble));
+      const canChoose = rows.length > 1 && wifi && bluetooth;
       lines.hidden = !canChoose;
       if (!canChoose) lines.querySelector('[value="both"]').checked = true;
-      const choice = lines.querySelector(':checked').value;
-      const compare = (choice === 'ble' || !wifi) && rows.some(partialCoverage);
+      const choice = !wifi ? 'ble' : !bluetooth ? 'wifi' : lines.querySelector(':checked').value;
+      const compare = choice === 'ble' && rows.some(partialCoverage);
       // Draw the dashed total on top so equal counts still show both patterns.
       const series = compare ? [signalActivity, bleActivity] :
         choice === 'both' ? [wifiActivity, bleActivity] : [choice === 'wifi' ? wifiActivity : bleActivity];
@@ -13691,7 +13733,8 @@
       const name = compare ? 'Bluetooth addresses and addresses with signal strength' :
         choice === 'both' ? 'Wi-Fi and Bluetooth observation counts' :
         choice === 'wifi' ? 'Saved Wi-Fi result counts' : 'Bluetooth address counts';
-      chart.setAttribute('aria-label', name + ' over time. Gaps mark missing readings.');
+      chart.setAttribute('aria-label', name + ' over time.');
+      chart.setAttribute('aria-describedby', 'trend-note');
       const mesh = this.$('mesh-preview');
       const sensorOnly = !valid && !this.$('sensor-preview').hidden;
       const setup = !this.$('setup-preview').hidden;
@@ -13745,12 +13788,13 @@
       }
       // Keep every check on the time axis, including gaps in the selected line.
       const plotted = compare ? rows.map(row => validCoverage(row) ? row : { ...row, ble_signals: null }) : rows;
-      this.#text('trend-note', activityNote(this.#fmt, plotted, series));
+      const { notes, gaps } = activityCoverage(this.#fmt, plotted, series);
+      measurementText(this.$('trend-note'), notes, ' ');
       let peak = 4;
       for (const { key } of series) {
         for (const row of plotted) if (Number.isFinite(row[key])) peak = Math.max(peak, row[key]);
       }
-      this.#activity.draw(plotted, 0, Math.ceil(peak / 4) * 4, chart.clientWidth < 400 ? 208 : 252, series, this.#data.at);
+      this.#activity.draw(plotted, 0, Math.ceil(peak / 4) * 4, chart.clientWidth < 400 ? 208 : 252, series, this.#data.at, gaps);
     }
 
     #bluetoothStats(ble) {

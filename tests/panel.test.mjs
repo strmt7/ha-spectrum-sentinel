@@ -4209,7 +4209,7 @@ test('activity line choices rescale uneven counts and keep the selected check, g
   assert.equal(lines.querySelector(':checked').value, 'both');
   assert.deepEqual(ticks(), ['0','101','202','303','404']);
   const note = () => get('trend-note').textContent.replaceAll('\u00a0', ' ');
-  assert.match(note(), /^5 checks over 40 s\. No Wi-Fi count for 1 check\. No Bluetooth count for 2 checks\./);
+  assert.match(note(), /^5 checks over 40 s\. 1 Wi-Fi count missing\. 2 Bluetooth counts missing\./);
   const original = chart.querySelector('.trend-wifi').getAttribute('d');
   get('trend-previous').click();
   assert.equal(slider.value, '1');
@@ -4226,7 +4226,7 @@ test('activity line choices rescale uneven counts and keep the selected check, g
   assert.equal(get('trend-wifi-value').textContent, '');
   assert.ok(get('trend-wifi-value').parentElement.hidden);
   assert.doesNotMatch(speech() + get('trend-note').textContent + chart.getAttribute('aria-label'), /Wi-Fi/);
-  assert.equal(note(), '5 checks over 40 s. No Bluetooth count for 2 checks. Select a time for details.');
+  assert.equal(note(), '5 checks over 40 s. 2 Bluetooth counts missing.');
   assert.match(speech(), /Bluetooth addresses: 0/);
   assert.ok(get('trend-previous').hidden);
   get('trend-latest').click();
@@ -4239,7 +4239,7 @@ test('activity line choices rescale uneven counts and keep the selected check, g
   assert.match(speech(), /Selected.*Bluetooth addresses: 3/);
   select('wifi');
   assert.equal(chart.querySelector('.trend-wifi').getAttribute('d'), original);
-  assert.match(note(), /No Wi-Fi count for 1 check/);
+  assert.match(note(), /1 Wi-Fi count missing/);
   assert.doesNotMatch(note(), /Bluetooth/);
   assert.equal(chart.querySelector('.trend-ble'), null);
   assert.match(speech(), /Wi-Fi: no reading/);
@@ -4366,7 +4366,8 @@ test('activity compares signal coverage in the same Bluetooth window, including 
     slider.dispatchEvent(new dom.window.Event('input'));
   };
   assert.match(context.textContent, /1 of 3 Bluetooth addresses.*Choose Bluetooth/);
-  assert.match(get('trend-note').textContent, /5 checks over 40\s+s.*Select a time/);
+  assert.match(get('trend-note').textContent, /5 checks over 40\s+s.*1 Bluetooth count missing/);
+  assert.ok(!get('trend-gap').hidden);
   assert.ok(speech().includes(context.textContent));
   assert.equal(chart.querySelectorAll('path.current').length, 2);
   assert.equal(chart.querySelector('.trend-strength'), null);
@@ -4376,7 +4377,8 @@ test('activity compares signal coverage in the same Bluetooth window, including 
   assert.equal(chart.querySelector('.trend-wifi'), null);
   assert.ok(chart.querySelector('.trend-strength'));
   assert.match(speech(), /Bluetooth addresses: 3.*With signal strength: 1/);
-  assert.match(get('trend-note').textContent, /No Bluetooth count for 1 check.*Each count covers up to a minute.*Select a time/);
+  assert.match(get('trend-note').textContent, /1 Bluetooth count missing.*Each count covers up to a minute/);
+  assert.doesNotMatch(get('trend-note').textContent, /signal count missing/);
   assert.equal(chart.querySelectorAll('text')[4].textContent, '4');
   pick(0);
   assert.match(speech(), /no reading.*no reading.*resumed/);
@@ -4429,10 +4431,16 @@ test('Bluetooth-only activity compares automatically and leaves invalid or older
   const chart = get('trend'), slider = get('trend-cursor');
   assert.ok(get('trend-lines').hidden);
   assert.equal(chart.querySelector('.trend-wifi'), null);
-  assert.match(get('trend-note').textContent, /10 checks over 1\s+min 30\s+s.*No Bluetooth count for 1 check.*No signal count for 7 checks/);
+  assert.match(get('trend-note').textContent, /10 checks over 1\s+min 30\s+s.*1 Bluetooth count missing.*7 signal counts missing/);
   assert.equal(chart.querySelectorAll('text')[4].textContent, '4');
   assert.equal(chart.querySelectorAll('.trend-point').length, 0);
   assert.equal(get('trend-latest').textContent, 'Last reading');
+  get('trend-gap').click();
+  assert.equal(slider.value, '0');
+  assert.match(slider.getAttribute('aria-valuetext'), /Gap 1 of 2.*addresses: 3.*With signal strength: no reading/);
+  get('trend-gap').click();
+  assert.equal(slider.value, '9');
+  assert.match(slider.getAttribute('aria-valuetext'), /Latest.*Gap 2 of 2.*addresses: no reading/);
   for (const i of invalid.keys()) {
     slider.value = String(i);
     slider.dispatchEvent(new dom.window.Event('input'));
@@ -4451,6 +4459,86 @@ test('Bluetooth-only activity compares automatically and leaves invalid or older
   assert.equal(chart.querySelector('.trend-strength'), null);
 });
 
+test('activity omits a source with no values in the entire window, even when the other reports zero', async t => {
+  const { advance } = controlTimers(t);
+  const trends = [{ at: empty.at - 10, wifi: null, ble: 2 }, { at: empty.at, wifi: null, ble: 0 }];
+  const { root } = mount(t, () => ({ ...empty, trends: [...trends] }));
+  await tick();
+  const get = id => root.getElementById(id);
+  for (const [only, absent, label] of [['ble', 'wifi', 'Wi-Fi'], ['wifi', 'ble', 'Bluetooth']]) {
+    assert.ok(get('trend-lines').hidden);
+    assert.ok(get('trend-' + absent + '-value').parentElement.hidden);
+    assert.equal(get('trend-' + only + '-value').textContent, '0');
+    assert.equal(get('trend').querySelectorAll('path.current').length, 1);
+    assert.ok(get('trend').querySelector('.trend-' + only));
+    assert.doesNotMatch(get('trend').getAttribute('aria-label') + get('trend-note').textContent +
+      get('trend-cursor').getAttribute('aria-valuetext'), new RegExp(label));
+    assert.ok(get('trend-gap').hidden);
+    if (only === 'ble') {
+      trends.splice(0, 2, { at: empty.at + 10, wifi: 0, ble: null });
+      await advance(1);
+    }
+  }
+});
+
+test('activity gap navigation groups matching omissions, keeps overlapping gaps reachable and wraps', async t => {
+  const { advance } = controlTimers(t);
+  const trends = [
+    { at: empty.at - 80, wifi: null, ble: 0 },
+    { at: empty.at - 79, wifi: null, ble: 2 },
+    { at: empty.at - 60, wifi: null, ble: null },
+    { at: empty.at - 30, wifi: 0, ble: null },
+    { at: empty.at - 20, wifi: 3, ble: 1, wifi_changed: true },
+    { at: empty.at, wifi: 4, ble: 2 },
+  ];
+  const { dom, root, requests, setViewer } = mount(t, () => ({ ...empty, trends: [...trends] }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const gap = get('trend-gap'), slider = get('trend-cursor');
+  const speech = () => slider.getAttribute('aria-valuetext');
+  assert.equal(gap.textContent, 'Show gap');
+  assert.ok(!get('trend-previous').hidden);
+  for (const [index, order] of [[0, 1], [2, 2], [3, 3], [0, 1]]) {
+    gap.click();
+    assert.equal(root.activeElement, slider);
+    assert.equal(slider.value, String(index));
+    assert.equal(gap.textContent, 'Next gap');
+    assert.ok(get('trend-readout').textContent.includes('Gap ' + order + ' of 3'));
+    assert.ok(speech().includes('Gap ' + order + ' of 3'));
+    assert.equal(get('trend').querySelectorAll('.trend-point').length, index === 2 ? 0 : 1);
+  }
+  slider.value = '1';
+  slider.dispatchEvent(new dom.window.Event('input'));
+  assert.match(speech(), /Gap 1 of 3/);
+  gap.click();
+  assert.equal(slider.value, '2');
+  get('trend-lines').querySelector('[value="ble"]').click();
+  assert.ok(!gap.hidden && gap.disabled);
+  assert.doesNotMatch(speech(), /of 3|Wi-Fi/);
+  get('trend-latest').click();
+  assert.doesNotMatch(speech(), /Gap/);
+  assert.equal(requests.length, 1);
+  trends.shift();
+  await advance(1);
+  gap.click();
+  assert.equal(slider.value, '1');
+  assert.match(speech(), /Bluetooth addresses: no reading/);
+  get('trend-latest').click();
+  gap.focus();
+  trends.splice(0, 3);
+  await advance(1);
+  assert.ok(gap.hidden && gap.disabled);
+  assert.equal(root.activeElement, slider);
+  trends.push({ at: empty.at + 10, wifi: 0, ble: null });
+  await advance(1);
+  assert.ok(!gap.hidden && gap.disabled);
+  assert.match(speech(), /Latest.*Gap/);
+  setViewer({ id: 'guest', is_admin: false });
+  assert.ok(gap.hidden && gap.disabled);
+  assert.equal(get('trend-readout').textContent, '');
+  assert.equal(slider.getAttribute('aria-valuetext'), null);
+});
+
 test('activity last reading uses the visible lines and never fills in the latest gap', async t => {
   const { root } = mount(t, () => ({ ...empty, trends: [
     { at:empty.at - 33, wifi:1, ble:0 }, { at:empty.at - 27, wifi:0, ble:null },
@@ -4463,6 +4551,17 @@ test('activity last reading uses the visible lines and never fills in the latest
     get('trend-lines').querySelector('[value="' + choice + '"]').click();
     assert.equal(jump.textContent, 'Last reading');
     assert.equal(get('trend').querySelectorAll('.trend-point').length, 0);
+    if (choice !== 'both') {
+      const gap = get('trend-gap');
+      assert.equal(gap.textContent, 'Gap start');
+      gap.click();
+      assert.equal(slider.value, choice === 'ble' ? '1' : '2');
+      assert.ok(gap.disabled);
+      assert.match(slider.getAttribute('aria-valuetext'), /Gap.*no reading/);
+      jump.click();
+      assert.equal(slider.value, '3');
+      assert.equal(jump.textContent, 'Last reading');
+    }
     jump.click();
     assert.equal(root.activeElement, slider);
     assert.equal(slider.value, index);
@@ -4522,7 +4621,9 @@ test('a change of Wi-Fi interfaces keeps both readings and the Bluetooth line', 
   assert.deepEqual(commands('ble'), ['M', 'L', 'L', 'L']);
   assert.equal(root.querySelectorAll('#trend circle[r="3"]').length, 2);
   assert.match(root.getElementById('trend-note').textContent, /a source changes or resumes reporting/);
-  assert.doesNotMatch(root.getElementById('trend-note').textContent, /No Wi-Fi count|No Bluetooth count/);
+  assert.doesNotMatch(root.getElementById('trend-note').textContent, /counts? missing/);
+  assert.ok(root.getElementById('trend-gap').hidden);
+  assert.match(root.getElementById('trend-note').textContent, /Select a time/);
   const control = root.getElementById('trend-cursor');
   control.value = '1';
   control.dispatchEvent(new dom.window.Event('input'));

@@ -163,6 +163,11 @@ later cannot explain what was known at detection.
   when the reader changes which counts to show. Keep the
   full time window and a zero baseline. Scale the vertical axis to the
   visible counts. Wi-Fi totals can include duplicates across sources.
+- Omit a line when the whole window lacks readings for it. Keep every
+  timestamp on the axis. Count gaps separately from changes in Wi-Fi
+  sources. Group adjacent checks only while the same counts are missing.
+  Put gap navigation beside the slider and move focus back to the slider
+  after a jump. Include the gap position in the visible and spoken time.
 - Keep known Wi-Fi omissions with the selected time, below the slider
   and in its spoken value. Give each line its own short note. Stack
   the two notes when each would have less than 18 rem. Switching to
