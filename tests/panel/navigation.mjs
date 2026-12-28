@@ -680,7 +680,9 @@ test('first-use navigation names the destination and offers receiver setup only 
   data = { ...data, feed_enabled: true };
   await timers.advance(1);
   assert.ok(settings.hidden);
-  assert.equal(root.activeElement?.id, 'events-next');
+  assert.equal(root.activeElement, get('rises-empty'));
+  assert.equal(get('events-spectrum').closest('[hidden]'), null);
+  assert.ok(get('events-sources').hidden);
   data = { ...data, recent_rises: [exportRise] };
   await timers.advance(1);
   assert.equal(get('rises-title').textContent, 'Power events');

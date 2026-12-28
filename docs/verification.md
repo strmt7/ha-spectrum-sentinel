@@ -233,6 +233,26 @@ across a delayed poll and the same ID under a different administrator.
 Keep the [review lifetime checks](../tests/panel/review-lifetime.mjs)
 for timeouts, denials, corrections and interrupted connections.
 
+## Empty event list
+
+Run `node --test --test-concurrency=1 tests/panel/events.mjs tests/panel/navigation.mjs`.
+Start on Events with no saved events. Switch external reports on and
+off. The button for the old destination must stop working. If the
+button or Receiver settings had focus, the explanation should receive
+it. A change to the explanation alone should leave the button focused.
+Let the snapshot expire and try all three actions. The next valid
+reply must restore the actions even if every field is unchanged.
+
+The [Chrome exercise](../tests/sidebar_browser.py) separates
+[key down and key up](https://www.w3.org/TR/webdriver2/#actions)
+across a real panel refresh. Check both directions at 320px with
+enlarged text and at 1360px. The press starts on a button and ends
+on the explanation. Only summary requests may have run. Tab once
+and press [Space](https://www.w3.org/WAI/ARIA/apg/patterns/button/)
+to open the new destination. Also check the
+[focus destination](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/)
+when the setup link disappears.
+
 ## Core compatibility
 
 The [stable Core release](https://github.com/home-assistant/core/releases/tag/2026.12.3)

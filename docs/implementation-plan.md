@@ -221,9 +221,18 @@ overdue snapshots cannot start a review. A prepared file remains available
 while the list updates. Verify the [page transition](verification.md#event-history-refresh)
 with the browser on both screen sizes.
 
-Next, review the controls that replace an empty event list when external
-reports are turned on or off. Check whether a pressed key can trigger
-a different destination after a refresh, including during setup.
+**Empty Events review after [4ca1842](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52362296464).**
+Chrome kept the focused event on page two at both widths. All six new
+[shortcut tests](../tests/panel/events.mjs) failed on 4ca1842. A refresh
+could change the destination of a pressed button. A hidden button could
+still request power data. Late polls left three actions available.
+Each action now has a fixed destination and uses the event list's
+freshness check. All 57 Events and navigation tests passed locally.
+Verify the [held Space check](verification.md#empty-event-list) at both widths.
+
+Next, review the Sources shortcut on Overview when the first reporting
+radio changes. Check for a change in destination during a key press
+and whether the return path survives a refresh.
 Keep the observed UX-1 study separate from browser fixtures.
 
 **Decision after review.** Keep REL-2 on hold until the review and

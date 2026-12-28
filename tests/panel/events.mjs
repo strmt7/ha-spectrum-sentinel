@@ -37,7 +37,7 @@ test('event receiver filter keeps exact IDs through reorder, eviction and return
   assert.equal(root.activeElement, picker);
   assert.equal(picker.value, exportRise.source);
   assert.deepEqual(ids(), []);
-  assert.ok(get('rises-table').hidden && get('events-next').hidden && get('events-settings').hidden);
+  assert.ok(get('rises-table').hidden && get('events-sources').hidden && get('events-spectrum').hidden && get('events-settings').hidden);
   assert.equal(get('rises-empty').textContent, 'No saved events from this receiver.');
   assert.equal(get('rises-title').textContent, 'Power events');
   assert.ok(!reset.hidden);
@@ -267,6 +267,74 @@ test('ignores an overdue evidence reply even when the timeout callback is delaye
   assert.match(root.querySelector('#evidence-status').textContent, /did not respond/);
 });
 
+for (const enabled of [false, true]) {
+  test('empty Events retires a pressed shortcut when reports turn ' + (enabled ? 'off' : 'on'), async t => {
+    const timers = controlTimers(t);
+    const snapshot = { ...empty, recent_rises: [], feed_enabled: enabled };
+    const { root, requests } = mount(t, () => ({ ...snapshot }), {}, false, 'events');
+    await tick();
+    const action = () => root.querySelector('.event-actions button:not([hidden])');
+    const before = action();
+    before.focus();
+    snapshot.feed_enabled = !enabled;
+    await timers.advance(1);
+    before.click();
+    await tick();
+    assert.equal(root.getElementById('tab-events').getAttribute('aria-selected'), 'true');
+    assert.ok(requests.every(row => row.view === 'summary'));
+    assert.equal(root.activeElement?.id, 'rises-empty');
+    assert.notEqual(action(), before);
+    assert.equal(action().textContent, enabled ? 'View sources' : 'Open spectrum');
+    action().focus();
+    snapshot.alarm = true;
+    await timers.advance(1);
+    assert.equal(root.activeElement, action());
+    action().click();
+    await tick();
+    assert.equal(root.activeElement?.id, enabled ? 'tab-sources' : 'tab-spectrum');
+    assert.equal(requests.filter(row => row.view === 'power').length, enabled ? 0 : 1);
+  });
+}
+
+test('empty Events ignores shortcuts after switching workspaces', async t => {
+  const { root, requests } = mount(t, () => ({ ...empty, recent_rises: [], feed_enabled: true }), {}, false, 'events');
+  await tick();
+  const button = root.querySelector('.event-actions button:not([hidden])');
+  root.getElementById('tab-overview').click();
+  button.click();
+  await tick();
+  assert.equal(requests.length, 1);
+  assert.equal(root.getElementById('page-overview').hidden, false);
+});
+
+for (const label of ['Receiver settings', 'View sources', 'Open spectrum']) {
+  test('empty Events pauses overdue ' + label + ' and restores it on an identical reply', async t => {
+    const timers = controlTimers(t);
+    let now = 0;
+    t.mock.method(performance, 'now', () => now);
+    const snapshot = { ...empty, recent_rises: [], feed_enabled: label === 'Open spectrum' };
+    const { root, requests } = mount(t, () => snapshot, {}, false, 'events');
+    await tick();
+    const action = [...root.querySelectorAll('.event-actions > *')].find(el => el.textContent === label);
+    const notice = root.getElementById('rises-empty');
+    const original = notice.textContent;
+    action.focus();
+    now = 8001;
+    const click = new dom.window.MouseEvent('click', { bubbles: true, cancelable: true });
+    const allowed = action.dispatchEvent(click);
+    assert.ok(!allowed);
+    assert.equal(requests.length, 1);
+    assert.equal(root.activeElement, notice);
+    assert.match(notice.textContent, /Waiting for the latest events/);
+    assert.equal(root.querySelector('.event-actions > :not([hidden])'), null);
+    await timers.advance(1);
+    assert.equal(requests.length, 2);
+    assert.equal(notice.textContent, original);
+    assert.equal(root.activeElement, notice);
+    assert.equal(action.closest('[hidden]'), null);
+  });
+}
+
 test('empty Events explains coverage changes and only opens receiver details on request', async t => {
   const timers = controlTimers(t);
   let snapshot = { ...empty, recent_rises: [] };
@@ -274,7 +342,8 @@ test('empty Events explains coverage changes and only opens receiver details on 
   const get = id => root.getElementById(id);
   await tick();
   assert.equal(get('signal-status').textContent, 'No recent power readings');
-  const shortcut = get('events-next');
+  const shortcut = get('events-sources');
+  const spectrum = get('events-spectrum');
   const notice = get('rises-empty');
   assert.match(notice.textContent, /External reports are off.*spectrum receiver/);
   assert.equal(get('rises-guide').hidden, true);
@@ -298,15 +367,20 @@ test('empty Events explains coverage changes and only opens receiver details on 
     snapshot = { ...snapshot, ...changes };
     await timers.advance(1);
     assert.match(notice.textContent, text);
+    if (changes.feed_enabled) {
+      assert.equal(root.activeElement, notice);
+      assert.ok(shortcut.hidden && !spectrum.hidden);
+      spectrum.focus();
+    }
     if (changes.alarm === true) assert.equal(get('signal-status').textContent, 'Sustained power rise');
     if (changes.alarm === false) assert.equal(get('signal-status').textContent, 'No sustained rise in power');
-    assert.equal(root.activeElement, shortcut);
+    assert.equal(root.activeElement, spectrum);
   }
   snapshot = { ...snapshot, recent_rises: [exportRise] };
   await timers.advance(1);
   assert.equal(root.activeElement, get('rises-table'));
   assert.equal(get('rises-guide').hidden, false);
-  assert.equal(shortcut.hidden, true);
+  assert.ok(shortcut.hidden && spectrum.hidden);
   snapshot = { ...empty, recent_rises: [] };
   await timers.advance(1);
   assert.equal(root.activeElement, notice);
@@ -318,9 +392,10 @@ test('empty Events explains coverage changes and only opens receiver details on 
   assert.match(notice.textContent, /unavailable/);
   snapshot = { ...empty, feed_enabled: true, recent_rises: [] };
   await timers.advance(1);
-  assert.equal(shortcut.textContent, 'Open spectrum');
+  assert.equal(spectrum.textContent, 'Open spectrum');
+  assert.ok(!spectrum.hidden && shortcut.hidden);
   assert.ok(requests.every(row => row.view === 'summary'));
-  shortcut.click();
+  spectrum.click();
   await tick();
   assert.equal(root.activeElement, get('tab-spectrum'));
   assert.equal(requests.at(-1).view, 'power');

@@ -1203,8 +1203,8 @@
       button:enabled:hover, select:enabled:hover, .action:hover { background-color: var(--wash); cursor: pointer; }
       button:disabled, select:disabled { cursor: default; opacity: .7; }
       #refresh[aria-disabled=true] { cursor: wait; opacity: .7; }
-      #rf-sources, #receiver-other, #sweep-other, #events-next, #go-spectrum[data-live='true'] { color: var(--panel); background: var(--wave); border-color: var(--wave); }
-      #rf-sources:hover, #receiver-other:hover, #sweep-other:hover, #events-next:hover, #go-spectrum[data-live='true']:hover { background: color-mix(in srgb, var(--wave) 88%, var(--ink)); }
+      #rf-sources, #receiver-other, #sweep-other, .event-actions button, #go-spectrum[data-live='true'] { color: var(--panel); background: var(--wave); border-color: var(--wave); }
+      #rf-sources:hover, #receiver-other:hover, #sweep-other:hover, .event-actions button:hover, #go-spectrum[data-live='true']:hover { background: color-mix(in srgb, var(--wave) 88%, var(--ink)); }
       #go-spectrum[data-live='false'], #events-settings { color: var(--wave); background: transparent; }
       #go-spectrum[data-live='false']:hover, #events-settings:hover { background: var(--wash); }
       main { padding-bottom: 44px; min-width: 0; }
@@ -3762,7 +3762,8 @@
         <button id="review-close" type="button" hidden>Close review</button>
         <p id="rises-empty" class="muted" tabindex="-1"></p>
         <div class="event-actions">
-          <button id="events-next" type="button" aria-describedby="rises-empty" hidden>Open spectrum</button>
+          <button id="events-sources" type="button" aria-describedby="rises-empty" hidden>View sources</button>
+          <button id="events-spectrum" type="button" aria-describedby="rises-empty" hidden>Open spectrum</button>
           <a id="events-settings" class="action" href="/config/integrations/integration/spectrum_observatory" hidden>Receiver settings</a>
         </div>
         <div id="event-pages" class="overview-pages event-pages" role="group" aria-label="Event history" hidden></div>
@@ -9306,9 +9307,6 @@
         else this.#inspectSource(action.dataset.target, action);
       });
       this.$('go-spectrum').addEventListener('click', () => this.#showPage('spectrum', true));
-      this.$('events-next').addEventListener('click', ({ currentTarget }) => {
-        if (!currentTarget.hidden) this.#showPage(currentTarget.value, true);
-      });
       const count = value => Number.isFinite(value) ? this.#fmt.num(value) : 'no reading';
       this.$('trend-lines').addEventListener('change', () => {
         if (this.#data && !this.$('trend-lines').hidden) this.#trend(this.#data.trends);
@@ -9514,6 +9512,12 @@
         this.#holdReadings();
         return false;
       };
+      for (const action of ['sources', 'spectrum', 'settings']) {
+        this.$('events-' + action).addEventListener('click', event => {
+          if (event.currentTarget.closest('[hidden]') || !currentEvents()) event.preventDefault();
+          else if (action !== 'settings') this.#showPage(action, true);
+        });
+      }
       this.#eventPages = new EventPages(this.shadowRoot, this.#fmt, currentEvents, (row, button) => {
         if (this.#exportState?.url && this.#exportState.id === row.evidence_id) this.#showDownload();
         else if (currentEvents()) this.#prepareExport(row, button);
@@ -9837,6 +9841,9 @@
       if (!this.$('rises-table').hidden || this.#exportState?.url) {
         this.$('events-wait').hidden = false;
         this.#reviewActions();
+      } else if (!this.$('events-sources').hidden || !this.$('events-spectrum').hidden) {
+        this.#risesKey = undefined;
+        this.#eventNotice(this.$('events-wait').textContent);
       }
       const readings = this.$('readings');
       if (readings.contains(this.shadowRoot.activeElement)) {
@@ -13141,6 +13148,23 @@
       this.#text('event-count', hidden ? '' : selected ? this.#fmt.num(shown) + ' of ' + total : total);
     }
 
+    // Never change a button's destination between keydown and keyup.
+    // When a shortcut disappears, Tab from the explanation to the new one.
+    #eventNotice(message, action, setup = false) {
+      const active = this.shadowRoot.activeElement;
+      const focused = active?.closest('.event-actions');
+      const visible = focused && reportInView(active);
+      this.#text('rises-empty', message);
+      this.$('events-sources').hidden = action !== 'sources';
+      this.$('events-spectrum').hidden = action !== 'spectrum';
+      this.$('events-settings').hidden = !setup;
+      if (focused && message) {
+        const target = active.hidden ? this.$('rises-empty') : active;
+        if (target !== active) target.focus({ preventScroll: true });
+        if (visible && !reportInView(target)) target.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+      }
+    }
+
     #rises(data, online, sources) {
       if (!this.$('events-wait').hidden) {
         this.$('events-wait').hidden = true;
@@ -13154,8 +13178,8 @@
       const showExport = !!this.#evidenceViewer && rows.some(hasEvidence);
       const message = !available ? 'Recent events are unavailable.' : rows.length ? '' :
         selected ? 'No saved events from this receiver.' : emptyEvents(data, sources);
-      const action = data.feed_enabled === false ? 'sources' : 'spectrum';
-      const setup = available && !all.length && action === 'sources' && !!this.#evidenceViewer;
+      const action = !available || all.length ? null : data.feed_enabled === false ? 'sources' : 'spectrum';
+      const setup = action === 'sources' && !!this.#evidenceViewer;
       const key = JSON.stringify([available, showExport, all, selected, message, action, setup]);
       if (this.#risesKey === key) return;
       this.#risesKey = key;
@@ -13168,9 +13192,7 @@
       const filter = this.$('event-filter');
       const fromFilter = filter.contains(active);
       this.#updateEventFilter(all, selected, rows.length);
-      const shortcut = this.$('events-next');
-      const settings = this.$('events-settings');
-      const fromEmpty = active === empty || active === shortcut || active === settings;
+      const fromEmpty = active === empty || active?.closest('.event-actions');
       const fromRow = body.contains(active);
       const wasVisible = fromRow && reportInView(active, table);
       const clearExport = this.#exportState && (!showExport || !rows.some(row =>
@@ -13180,22 +13202,17 @@
       this.$('evidence-tools').hidden = !showExport;
       this.$('evidence-column').hidden = !showExport;
       this.#text('rises-title', available && !all.length ? 'No events yet' : 'Power events');
-      settings.hidden = !setup;
       table.hidden = !rows.length;
       empty.hidden = !!rows.length;
-      empty.textContent = message;
+      this.#eventNotice(message, action, setup);
       this.$('rises-guide').hidden = !rows.length;
       this.$('rises-limit').hidden = !rows.length;
-      shortcut.hidden = !!all.length || !available;
-      shortcut.value = action;
-      shortcut.textContent = action === 'sources' ? 'View sources' : 'Open spectrum';
       const { events, restoreFocus } = this.#eventPages.render(rows, showExport, headers, active);
       this.#eventPages.replace(events, selected, restoreFocus);
       if (showExport) this.#reviewActions();
       if (fromFilter && filter.hidden) (rows.length ? table : empty).focus({ preventScroll: true });
       else if (!rows.length && selected && (fromTable || lostReview)) picker.focus();
-      else if (!rows.length && active === settings && settings.hidden) (shortcut.hidden ? empty : shortcut).focus({ preventScroll: true });
-      else if (!rows.length && (fromTable || lostReview || (active === shortcut && shortcut.hidden))) empty.focus({ preventScroll: true });
+      else if (!rows.length && (fromTable || lostReview)) empty.focus({ preventScroll: true });
       else if (rows.length && (fromRow || fromEmpty || lostReview)) {
         const target = restoreFocus ?? table;
         if (target !== this.shadowRoot.activeElement) target.focus({ preventScroll: true });

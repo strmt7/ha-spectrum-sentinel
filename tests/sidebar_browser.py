@@ -4920,6 +4920,98 @@ def check_event_list(post, width, font):
         raise AssertionError(f"Clipped event or missing label at {width}px: {result}")
 
 
+def check_event_shortcuts(post, width):
+    """Keep a real Space press across an update, then choose the new action."""
+    for action in ("sources", "spectrum", "settings"):
+        if not post(
+            "/execute/async",
+            {
+                "script": """
+const [action, done] = arguments;
+const scenario = {enabled:action === 'spectrum', views:[]};
+const root = loadFixture('event-setup', true, scenario).shadowRoot;
+const get = id => root.getElementById(id);
+const target = get('events-' + action);
+const keys = [];
+for (const type of ['keydown', 'keyup']) {
+  root.addEventListener(type, event => {
+    if (event.isTrusted && event.key === ' ') keys.push([type, event.target.id]);
+  });
+}
+window.eventSetup = {scenario, root, keys};
+requestAnimationFrame(() => {
+  get('tab-events').click();
+  requestAnimationFrame(() => {
+    target.focus();
+    target.scrollIntoView({block:'center', behavior:'instant'});
+    done(root.activeElement === target && target.offsetHeight >= 44);
+  });
+});
+""",
+                "args": [action],
+            },
+        ):
+            raise AssertionError(f"Cannot focus Events {action} at {width}px")
+        # Receiver settings is a link. Space scrolls the page there.
+        hold = action != "settings"
+        if hold:
+            send_keys(post, [("keyDown", "\ue00d")])
+        try:
+            post(
+                "/execute/async",
+                {
+                    "script": """
+const {scenario, root} = window.eventSetup, done = arguments[0];
+scenario.enabled = !scenario.enabled;
+root.getElementById('refresh').click();
+requestAnimationFrame(() => requestAnimationFrame(() => done(true)));
+""",
+                    "args": [],
+                },
+            )
+        finally:
+            if hold:
+                send_keys(post, [("keyUp", "\ue00d")])
+        result = post(
+            "/execute/sync",
+            {
+                "script": """
+const {scenario, root, keys} = window.eventSetup, notice = root.getElementById('rises-empty');
+const box = notice.getBoundingClientRect();
+return {keys, stayed:root.activeElement === notice && !root.getElementById('page-events').hidden &&
+  box.top >= document.querySelector('.fixture').getBoundingClientRect().bottom && box.bottom <= innerHeight &&
+  scenario.views.length >= 2 && scenario.views.every(view => view === 'summary')};
+""",
+                "args": [],
+            },
+        )
+        expected = [["keydown", "events-" + action], ["keyup", "rises-empty"]]
+        if not result["stayed"] or result["keys"] != (expected if hold else []):
+            raise AssertionError(
+                f"Events {action} changed during input at {width}px. {result}"
+            )
+        press_key(post, "\ue004")
+        press_key(post, "\ue00d")
+        if not post(
+            "/execute/sync",
+            {
+                "script": """
+const {scenario, root} = window.eventSetup;
+delete window.eventSetup;
+const page = scenario.enabled ? 'spectrum' : 'sources';
+return root.activeElement === root.getElementById('tab-' + page) &&
+  !root.getElementById('page-' + page).hidden &&
+  scenario.views.at(-1) === (scenario.enabled ? 'power' : 'summary');
+""",
+                "args": [],
+            },
+        ):
+            raise AssertionError(
+                f"Tab and Space failed after Events {action} at {width}px"
+            )
+    print(f"PASS: Events changed shortcuts without redirecting a held key at {width}px")
+
+
 def check_event_pages(root, session, post, output, width, height):
     """Page by keyboard at both ends, including the final event in a full history."""
     if not post(
@@ -5049,6 +5141,7 @@ return root.querySelector('#event-pages output').textContent === 'Events 17–20
     if result != "ok":
         raise AssertionError(f"Focused event moved out of view at {width}px. {result}")
     print(f"PASS: a new event kept the focused review button on page two at {width}px")
+    check_event_shortcuts(post, width)
 
 
 def check_event_filter(root, session, post, output):
@@ -5573,6 +5666,14 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 
 def press_key(post, key, *, shift=False):
     keys = ["\ue008", key] if shift else [key]
+    send_keys(
+        post,
+        [("keyDown", value) for value in keys]
+        + [("keyUp", value) for value in reversed(keys)],
+    )
+
+
+def send_keys(post, actions):
     post(
         "/actions",
         {
@@ -5581,12 +5682,7 @@ def press_key(post, key, *, shift=False):
                     "type": "key",
                     "id": "exercise-keyboard",
                     "actions": [
-                        {"type": action, "value": value}
-                        for action, sequence in (
-                            ("keyDown", keys),
-                            ("keyUp", reversed(keys)),
-                        )
-                        for value in sequence
+                        {"type": action, "value": value} for action, value in actions
                     ],
                 }
             ]
@@ -13327,7 +13423,7 @@ document.documentElement.style.fontSize = '100%';
 const root = loadFixture('activity', false).shadowRoot;
 root.querySelector('#tab-events').click();
 requestAnimationFrame(() => requestAnimationFrame(() => {
-  const button = root.querySelector('#events-next');
+  const button = root.querySelector('#events-sources');
   button.focus();
   const box = button.getBoundingClientRect();
   const copy = root.querySelector('#rises-empty').getBoundingClientRect();
