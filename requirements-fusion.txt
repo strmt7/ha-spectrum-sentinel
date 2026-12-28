@@ -1,5 +1,5 @@
 # Optional offline fusion pilot only; not installed into Home Assistant.
-numpy==2.5.5
+numpy==2.6.0
 scikit-learn==1.10.0
 scipy==1.18.1
 joblib==1.6.0

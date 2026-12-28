@@ -249,6 +249,18 @@ Wi-Fi shortcuts retire their old buttons on a change of destination.
 All 38 focused Wi-Fi tests passed locally. Verify the
 [mouse and touch checks](verification.md#secondary-wi-fi-shortcuts).
 
+**Tool review after [88ba1ca](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52368444674).**
+Chrome checked the radio swap with a mouse at 1360px and touch at
+320px. [NumPy 2.6.0](https://pypi.org/project/numpy/2.6.0/) became
+available during this review. PyPI lists the NumPy release workflow
+for the Python 3.15 Windows x64 and Linux x64 and ARM64 wheels.
+The [source tag](https://github.com/numpy/numpy/tree/v2.6.0) points at
+58ae5844. Test and offline requirements now pin 2.6.0. The independent
+[pilot comparison](offline-multi-radio-pilot.md#reproduce) reproduced
+every metric and model parameter before and after the scikit-learn
+change. Verify the new test dependency in the full platform matrix.
+The Home Assistant manifest and runtime are unchanged.
+
 Next, review whether the secondary Wi-Fi link can lead to a different
 connection after a reconnect, including when a relay has the same radio
 name as the local adapter.

@@ -89,13 +89,39 @@ file. Use `--csv` with an exact local copy to run offline instead.
 
 ```sh
 python -m pip install -r requirements-fusion.txt
-python -m benchmarks.vehicle_fusion --download --model-out model.json
+python -W error -m benchmarks.vehicle_fusion --download --model-out model.json > metrics.json
 ```
 
 The [result](../benchmarks/results/vehicle_fusion_6884095.json) includes the
 model parameters, the full-coverage and paired comparisons, and per-trace
 results. It does not include GPS, device names, raw samples, or a serialized
 Python object. The `--download` path rejects redirects and mismatched file bytes.
+
+On 28 December 2026 a clean Windows x64 run with Python 3.14.11,
+NumPy 2.6.0 and scikit-learn 1.10.0 reproduced the saved model and
+metrics. The historical record retains NumPy 2.5.5 and `C=1.0`.
+The trainer uses [the equivalent `alpha=1.0`](https://scikit-learn.org/stable/whats_new/v1.10.html)
+to avoid a deprecation warning. The two fits on NumPy 2.6.0 produced
+byte-identical model files and byte-identical metric reports. The
+decision to keep the pilot offline stands.
+
+Compare both outputs with the original record. Exact equality here
+checks reproduction on a matching platform. Results from other math
+libraries or architectures can differ in the last decimal places.
+
+```python
+import json
+from pathlib import Path
+
+
+def load(path):
+    return json.loads(Path(path).read_bytes())
+
+
+reference = load("benchmarks/results/vehicle_fusion_6884095.json")
+assert load("model.json") == reference["artifact"]
+assert load("metrics.json") == reference["metrics"]
+```
 
 ## Requirements for broader diagnosis
 

@@ -297,7 +297,7 @@ def _fit(mode: str, examples: list[Window], cutoff: float) -> tuple[Logistic, in
     ]
     with threadpool_limits(limits=1):
         trainer = LogisticRegression(
-            C=1.0, solver="lbfgs", max_iter=1000, tol=1e-9
+            alpha=1.0, solver="lbfgs", max_iter=1000, tol=1e-9
         ).fit(x, y)
         if trainer.n_iter_[0] >= trainer.max_iter or list(trainer.classes_) != [0, 1]:
             raise ValueError("Fit did not converge to the expected binary model")
