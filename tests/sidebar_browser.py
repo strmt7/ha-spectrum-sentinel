@@ -4569,6 +4569,70 @@ def frame_phone_header(post, selector):
         raise AssertionError(f"Clipped header or {selector} in phone capture")
 
 
+def check_setup_pages(root, session, post, output):
+    """Reach a skipped cache and a failed integration after four controllers."""
+    ready = post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[0];
+      const root = loadFixture('setup-pages', true).shadowRoot;
+      const get = id => root.getElementById(id);
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        window.scrollTo({top:0, behavior:'instant'});
+        get('overview-setup-next').focus({preventScroll:true});
+        done(get('overview-setup-range').textContent === 'Reports 1–4 of 6' &&
+          get('setup-preview').textContent.includes('Controller 4') &&
+          get('setup-preview').querySelectorAll('a:not([hidden])').length === 1 &&
+          get('signal-status').textContent === 'Check OpenThread Border Router');
+      }));
+    """,
+            "args": [],
+        },
+    )
+    if not ready:
+        raise AssertionError("Missing controller page or Thread failure")
+    press_key(post, "\ue007")
+    fits = post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.getElementById(id);
+      const pages = get('overview-setup-pages'), list = get('setup-preview');
+      const button = get('overview-setup-next');
+      const link = list.querySelector('.mesh-action:not([hidden])');
+      return innerWidth === 320 && parseFloat(getComputedStyle(document.documentElement).fontSize) >= 20 &&
+        root.activeElement === button && button.getAttribute('aria-disabled') === 'true' &&
+        get('overview-setup-range').textContent === 'Reports 5–6 of 6' &&
+        [...pages.querySelectorAll('button')].every(b => b.offsetHeight >= 44 && b.offsetWidth >= 44) &&
+        [pages, list, document.documentElement].every(el => el.scrollWidth <= el.clientWidth + 1) &&
+        list.childElementCount === 2 && list.textContent.includes('Matter server 1') &&
+        list.textContent.includes('4,096 endpoints') && list.textContent.includes('Setup failed for 1 entry') &&
+        link?.getAttribute('href') === '/config/integrations/integration/otbr' &&
+        link.getBoundingClientRect().bottom <= innerHeight && pages.getBoundingClientRect().top >= 25;
+    """,
+            "args": [],
+        },
+    )
+    if not fits:
+        raise AssertionError("Missing or clipped second setup page")
+    save_capture(output / "setup-pages-phone.png", screenshot(root, session, 320, 1080))
+    press_key(post, "\ue004")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      return root.activeElement === root.querySelector('#setup-preview .mesh-action');
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Tab missed the integration on the second setup page")
+    print("PASS: setup pages and keyboard focus at 320 CSS pixels and 125% text")
+
+
 def check_event_list(post, width, font):
     result = post(
         "/execute/async",
@@ -11322,6 +11386,7 @@ return !root.querySelector('#radio-rows [aria-current]') &&
     ):
         raise AssertionError("Tab missed the Thread settings link")
     print("PASS: mixed Thread setup and source focus at 320 CSS pixels and 125% text")
+    check_setup_pages(root, session, post, output)
     result = post("/execute/async", {"script": ZIGBEE, "args": []})
     if result != "ok":
         raise AssertionError(result)

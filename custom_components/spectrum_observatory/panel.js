@@ -480,6 +480,7 @@
   }
   const bleTypes = new Map([['usb', 'USB adapter'], ['uart', 'UART adapter'], ['remote', 'Remote Bluetooth scanner']]);
   const PREVIEW_SIZE = 3;
+  const SETUP_PAGE_SIZE = 4;
   const meshNames = new Map([
     ['zigbee', 'Zigbee · ZHA'], ['zwave', 'Z-Wave JS'], ['matter', 'Matter diagnostics'],
     ['matter_thread', 'Matter · Thread'], ['matter_wifi', 'Matter · Wi-Fi'],
@@ -916,6 +917,18 @@
   const currentMesh = (fmt, row, controller) => row.kind === 'mesh_cache' && row.scope === 'ha_mesh' &&
     row.state === 'reported' && (row.family === 'zwave' ? controller ?? controllerGroups(fmt, row) : meshMeasurements(fmt, row)).length > 0;
   const meshReports = (fmt, paths) => paths?.filter(row => currentMesh(fmt, row)) ?? [];
+  const setupReports = (fmt, paths) => paths?.filter(row => meshSetup(fmt, row)) ?? [];
+  const hasEntryError = row => entryStates(row).some(([key]) => entryErrors.has(key));
+  // One integration error can repeat on server rows across a page boundary.
+  function focusedSetupIndex(list, rows) {
+    const link = list.getRootNode().activeElement;
+    if (!list.contains(link) || !link.matches('.mesh-action')) return -1;
+    const { issue, source } = link.closest('li').dataset;
+    if (issue) return rows.findIndex(row => meshOutage(row)?.key === issue);
+    const families = link.dataset.families.split(' ');
+    return rows.findIndex(row => families.includes(row.family) && hasEntryError(row) &&
+      (!source || meshServerAlias(row) === source));
+  }
   const entryProgress = (fmt, row) => fmt.num(row.loaded) + ' of ' + fmt.num(row.eligible) + ' entries loaded';
   const meshCoverage = (fmt, row) => [
     serverClosed(row) ? 'No server connection' : '',
@@ -1252,7 +1265,6 @@
       #setup-preview { margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
       #setup-preview li { display: grid; gap: .45rem; padding: .8rem 0; }
       #setup-preview li + li { border-top: 1px solid var(--line); }
-      #setup-preview strong { color: var(--wave); }
       #setup-preview small { font-size: var(--note); color: var(--muted); line-height: 1.4; }
       #mesh-preview { margin: 0; padding: 0; list-style: none; overflow-wrap: anywhere; }
       #mesh-preview .bar-list { grid-template-columns: minmax(0, 1.4fr) minmax(2rem, 1fr) auto; margin: 0; }
@@ -2822,6 +2834,7 @@
         <div class="overview-layout">
           <section class="sheet activity-sheet" aria-labelledby="trend-title">
             <h2 id="trend-title">Nearby activity</h2><p id="trend-note" class="muted section-note"></p>
+            <div id="overview-setup-pages" class="overview-pages" role="group" aria-label="Integration status" hidden></div>
             <ul id="setup-preview" aria-labelledby="trend-title" hidden></ul>
             <button type="button" id="radio-toggle" aria-controls="radio-preview" aria-expanded="false" hidden>Show all reports</button>
             <ul id="radio-preview" aria-labelledby="trend-title" hidden></ul>
@@ -6416,7 +6429,7 @@
     const reports = evidenceViewer ? radioReports(fmt, data) : [];
     const radio = reports.filter(row => row.fresh);
     const mesh = meshReports(fmt, paths);
-    const setup = paths?.filter(row => meshSetup(fmt, row)) ?? [];
+    const setup = setupReports(fmt, paths);
     const wifiCount = wifi.reduce((sum, row) => sum + row.count, 0);
     const bleCount = data.ble.state === 'fresh' ? data.ble.count : null;
     const receivers = data.receivers ?? data.power_sources;
@@ -6593,7 +6606,12 @@
     }
     if (model.radio.length) return ['External radio readings', 'These readings describe individual radio links. Check the time of each report before comparing them.', 'quiet'];
     if (mesh.length) return ['Cached diagnostics available', 'Home Assistant saved these reports. Devices may have changed since the last update.', 'quiet'];
-    if (setup.length) return ['Integration status available', 'Home Assistant has setup information but no recent mesh readings.', 'quiet'];
+    if (setup.length) {
+      const failures = new Set(setup.filter(hasEntryError).map(row => meshIntegration.get(row.family)));
+      const title = failures.size > 1 ? 'Check ' + fmt.num(failures.size) + ' integrations'
+        : failures.size ? 'Check ' + failures.values().next().value : 'No recent mesh readings';
+      return [title, '', 'quiet'];
+    }
     if (model.scanners.noneScanning) return ['No Bluetooth scanning at last check', model.scanners.pause || 'Scanning may have paused briefly. Check the next update.', 'quiet'];
     if (model.observers.queueSource) return ['Wi-Fi transmit queue', 'Open Wi-Fi to see what the driver reported about outgoing traffic.', 'quiet'];
     if (model.inventory.primary === 'queues') return ['Wi-Fi transmit queues', 'Your driver reported queue details without a list of channels.', 'quiet'];
@@ -8479,6 +8497,9 @@
       this.#bindPreviewPages('mesh', 'mesh-preview', 'diagnostic reports', () => {
         if (this.#evidenceViewer) this.#meshPreview(meshReports(this.#fmt, receiverRows(this.#data.receiver_paths)));
       });
+      this.#bindPreviewPages('setup', 'setup-preview', 'integration reports', () => {
+        if (this.#evidenceViewer) this.#setupPreview(setupReports(this.#fmt, receiverRows(this.#data.receiver_paths)));
+      });
       this.$('overview-wifi-bars').addEventListener('click', event => {
         const button = event.target.closest('button[data-band]');
         if (!button || !this.#data?.wifi_hardware) return;
@@ -9830,7 +9851,9 @@
         : id === 'mesh-entry' ? preferredReport(target, '[data-mesh-failed]') ?? preferredReport(target, '[data-mesh-entry]')
         : id === 'mesh-outage' ? outageReport(target, origin.value)
         : id === 'mesh-limit' ? preferredReport(target, '[data-mesh-limit]')
-        : id === 'mesh-setup' ? preferredReport(target, '[data-mesh-failed]') ?? preferredReport(target, '[data-mesh-setup]')
+        : id === 'mesh-setup' ? preferredReport(target, '[data-mesh-failed]') ??
+          (this.$('overview-setup-pages').hidden ? preferredReport(target, '[data-mesh-setup]')
+            : target.querySelectorAll('[data-mesh-setup]')[this.#previewPage.setup * SETUP_PAGE_SIZE])
         : mesh && !this.$('overview-mesh-pages').hidden
           ? target.querySelectorAll('[data-current-mesh]')[this.#previewPage.mesh * PREVIEW_SIZE]
         : mesh ? preferredReport(target, '[data-current-mesh]')
@@ -9916,7 +9939,7 @@
     }
 
     #appendMeshAction(parent, row) {
-      if (!serverClosed(row) && !entryStates(row).some(([key]) => entryErrors.has(key))) return;
+      if (!serverClosed(row) && !hasEntryError(row)) return;
       const link = Array.from(this.$('mesh-destinations').children)
         .find(item => item.dataset.families.split(' ').includes(row.family));
       if (link) parent.append(link.cloneNode(true));
@@ -9933,27 +9956,33 @@
 
     #setupPreview(rows) {
       const list = this.$('setup-preview');
+      if (!rows.length && list.hidden) return;
+      const shown = this.#previewRows('setup', rows, focusedSetupIndex(list, rows));
       list.hidden = !rows.length;
-      list.dataset.limited = String(rows.some(meshLimit));
-      list.replaceChildren(...rows.slice(0, 4).map(row => {
+      list.dataset.notice = rows.some(meshLimit) ? 'Some diagnostics were skipped. Radio reception is unknown.'
+        : rows.some(hasEntryError) ? 'No recent signal readings.' : '';
+      list.replaceChildren(...shown.map(row => {
         const item = element('li', '');
-        item.append(element('strong', meshNames.get(row.family)));
         const outage = meshOutage(row);
         if (outage) item.dataset.issue = outage.key;
         const controller = controllerSettings(this.#fmt, row);
-        if (serverClosed(row) || controller.length) item.append(element('span', row.source));
         const reason = serverClosed(row) ? 'No server connection' : meshLimit(row);
+        const source = reason || controller.length ? meshServerAlias(row) : '';
+        if (source) item.dataset.source = source;
+        const name = source && row.family === 'zwave' ? 'Z-Wave JS · ' + source : source || meshNames.get(row.family);
+        item.append(element('strong', name));
         if (reason) item.append(element('span', reason));
         const status = partialMesh(row) ? entryProgress(this.#fmt, row)
-          : meshReadings(this.#fmt, row)[0] || pathState.get(row.state);
+          : reason ? '' : meshReadings(this.#fmt, row)[0] || pathState.get(row.state);
         const description = setupDescription(this.#fmt, row);
-        if (!description || row.state !== 'not_loaded') item.append(element('span', status));
+        if (status && (!description || row.state !== 'not_loaded')) item.append(element('span', status));
         for (const setting of zigbeeSettings(this.#fmt, row)) item.append(element('span', setting));
         appendControllerSettings(item, controller);
         item.append(element('small', description || pathGuide(this.#fmt, row)));
         this.#appendMeshAction(item, row);
         return item;
       }));
+      this.#meshActions(list);
     }
 
     #showStatus() {
@@ -10036,7 +10065,7 @@
       }));
       zigbeeGuide(this.$('zigbee-guide'), zigbeeTerms);
       matterGuide(this.$('matter-guide'), matterTerms);
-      this.#meshActions(this.$('page-overview'));
+      this.#meshActions(preview);
     }
 
     #overview(data, online, model) {
@@ -10989,13 +11018,13 @@
 
     #previewRows(kind, rows, focusedIndex = -1, showAll = false) {
       const id = 'overview-' + kind + '-';
-      const size = kind === 'limit' ? 1 : PREVIEW_SIZE;
+      const size = kind === 'limit' ? 1 : kind === 'setup' ? SETUP_PAGE_SIZE : PREVIEW_SIZE;
       const page = focusedIndex >= 0 ? Math.floor(focusedIndex / size) : this.#previewPage[kind] ?? 0;
       this.#previewPage[kind] = Math.max(0, Math.min(page, Math.ceil(rows.length / size) - 1));
       const start = this.#previewPage[kind] * size;
       const end = Math.min(start + size, rows.length);
       const num = this.#fmt.num;
-      const noun = kind === 'mesh' ? 'Report' : kind === 'noise' ? 'Interface' : kind === 'limit' ? 'Source' : 'Row';
+      const noun = kind === 'mesh' || kind === 'setup' ? 'Report' : kind === 'noise' ? 'Interface' : kind === 'limit' ? 'Source' : 'Row';
       const range = end === start + 1 ? noun + ' ' + num(end) : noun + 's ' + num(start + 1) + '–' + num(end);
       this.#text(id + 'range', rows.length > size ? range + ' of ' + num(rows.length) : '');
       this.$(id + 'back').setAttribute('aria-disabled', String(start === 0));
@@ -13225,11 +13254,10 @@
       }
       if (setup || !mesh.hidden) {
         this.#text('trend-title', setup ? 'Integration status' : 'Device diagnostics');
-        this.#text('trend-note', setup
-          ? (this.$('setup-preview').dataset.limited === 'true'
-            ? 'Some diagnostics were skipped. Radio reception is unknown.'
-            : 'There’s no recent signal reading for these integrations.')
-          : 'Home Assistant has these readings but doesn’t know when they were taken.');
+        const note = setup ? this.$('setup-preview').dataset.notice
+          : 'Home Assistant has these readings but doesn’t know when they were taken.';
+        this.$('trend-note').hidden = !note;
+        this.#text('trend-note', note);
         body.hidden = true;
         return this.#activity.clear();
       }

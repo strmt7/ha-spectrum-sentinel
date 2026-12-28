@@ -949,6 +949,131 @@ test('Thread setup shows entry state without claiming reception and clears after
   assert.doesNotMatch(get('page-overview').textContent, /OTBR|retry setup|Setup failed|No status for/);
 });
 
+test('setup pages reveal later failures and follow the focused integration across refreshes', async t => {
+  const timers = controlTimers(t);
+  const closed = { kind: 'mesh_cache', scope: 'ha_mesh', state: 'unavailable', server_connected: false };
+  const controllers = [1, 2, 3, 4].map(n => ({ ...closed, family: 'zwave', source: 'Controller ' + n }));
+  const servers = [1, 2].map(n => ({ ...closed, family: 'matter', source: 'Matter server ' + n }));
+  const thread = { kind: 'mesh_cache', scope: 'ha_mesh', state: 'not_loaded', family: 'thread_router',
+    entry_states: [['setup_error', 1]] };
+  let rows = [...controllers, ...servers, thread];
+  const { root, requests, setViewer } = mount(t, () => ({ ...empty, receiver_paths: pathView(...rows) }));
+  const get = id => root.getElementById(id);
+  await tick();
+  const list = get('setup-preview'), range = get('overview-setup-range');
+  const next = get('overview-setup-next'), back = get('overview-setup-back');
+  const links = () => [...list.querySelectorAll('.mesh-action:not([hidden])')];
+  assert.equal(get('signal-status').textContent, 'Check OpenThread Border Router');
+  assert.equal(range.textContent, 'Reports 1–4 of 7');
+  assert.equal(list.childElementCount, 4);
+  assert.equal(links().length, 1);
+  assert.equal(next.getAttribute('aria-controls'), list.id);
+  assert.equal(back.getAttribute('aria-disabled'), 'true');
+  next.focus();
+  next.click();
+  next.click();
+  assert.equal(root.activeElement, next);
+  assert.equal(range.textContent, 'Reports 5–7 of 7');
+  assert.equal(next.getAttribute('aria-disabled'), 'true');
+  assert.deepEqual(links().map(a => a.textContent), ['View Matter', 'View OpenThread Border Router']);
+  assert.match(list.textContent, /Matter server 1.*Matter server 2.*Setup failed for 1 entry/);
+  assert.equal(requests.length, 1);
+  await timers.advance(1);
+  assert.equal(range.textContent, 'Reports 5–7 of 7');
+  links()[1].focus();
+  rows = [thread, ...controllers, ...servers];
+  await timers.advance(1);
+  assert.equal(range.textContent, 'Reports 1–4 of 7');
+  assert.equal(root.activeElement, links()[0]);
+  assert.equal(root.activeElement.textContent, 'View OpenThread Border Router');
+  next.focus();
+  next.click();
+  rows = servers;
+  await timers.advance(1);
+  assert.ok(get('overview-setup-pages').hidden);
+  assert.equal(root.activeElement, get('go-sources'));
+  assert.equal(range.textContent, '');
+  assert.doesNotMatch(get('signal-status').textContent, /OpenThread/);
+  rows = [...controllers, ...servers, thread];
+  await timers.advance(1);
+  assert.equal(range.textContent, 'Reports 1–4 of 7');
+  next.click();
+  rows = [{ ...thread, family: 'zigbee', state: 'reported', lqi: [10, 35] }, ...rows];
+  await timers.advance(1);
+  assert.ok(list.hidden && get('overview-setup-pages').hidden);
+  assert.equal(range.textContent + list.textContent, '');
+  rows.shift();
+  await timers.advance(1);
+  next.focus();
+  next.click();
+  setViewer({ id:'guest', is_admin:false });
+  next.click();
+  assert.ok(list.hidden && get('overview-setup-pages').hidden);
+  assert.equal(range.textContent + list.textContent, '');
+  assert.equal(root.activeElement, get('signal-status'));
+});
+
+test('check setup opens the displayed page unless a confirmed integration failure takes priority', async t => {
+  const timers = controlTimers(t);
+  const closed = { kind: 'mesh_cache', scope: 'ha_mesh', state: 'unavailable', server_connected: false };
+  const controllers = [1, 2, 3, 4].map(n => ({ ...closed, family: 'zwave', source: 'Controller ' + n }));
+  const thread = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'thread_router', state: 'not_loaded' };
+  const server = { ...closed, family:'matter', source:'Matter server 1' };
+  let paths = pathView(...controllers, server, { ...thread, entry_states: [['setup_retry', 1]] });
+  const { root, requests } = mount(t, () => ({ ...empty, receiver_paths:paths }));
+  const get = id => root.getElementById(id);
+  await tick();
+  const jumps = [];
+  const open = () => {
+    for (const tr of get('coverage-rows').children) tr.scrollIntoView = () => jumps.push(tr);
+    get('go-sources').click();
+    assert.equal(root.activeElement, get('paths-table'));
+    get('tab-overview').click();
+  };
+  assert.equal(get('signal-status').textContent, 'No recent mesh readings');
+  assert.ok(get('trend-note').hidden);
+  get('overview-setup-next').click();
+  open();
+  assert.match(jumps.at(-1).textContent, /Matter server 1/);
+  get('overview-setup-back').click();
+  paths = pathView(...controllers, server, { ...thread, entry_states: [['migration_error', 1]] });
+  await timers.advance(1);
+  assert.equal(get('signal-status').textContent, 'Check OpenThread Border Router');
+  assert.equal(get('overview-setup-range').textContent, 'Reports 1–4 of 6');
+  open();
+  assert.match(jumps.at(-1).textContent, /Thread border router.*Migration failed/);
+  assert.equal(requests.length, 2);
+});
+
+test('a repeated Matter setup error keeps the focused server page after a poll', async t => {
+  const timers = controlTimers(t);
+  const base = { kind:'mesh_cache', scope:'ha_mesh' };
+  const controllers = [1, 2, 3].map(n => ({ ...base, family:'zwave', source:'Controller ' + n,
+    state:'unavailable', server_connected:false }));
+  const servers = [1, 2].map(n => ({ ...base, family:'matter', source:'Matter server ' + n,
+    state:'partial', cache_limit:'nodes', coverage:'partial', loaded:2, eligible:3, entry_states:[['setup_error',1]] }));
+  let rows = [...controllers, ...servers];
+  const { root } = mount(t, () => ({ ...empty, receiver_paths:pathView(...rows) }));
+  await tick();
+  const get = id => root.getElementById(id);
+  assert.equal(get('signal-status').textContent, 'Check Matter');
+  get('overview-setup-next').click();
+  const link = () => get('setup-preview').querySelector('.mesh-action:not([hidden])');
+  link().focus();
+  await timers.advance(1);
+  assert.equal(get('overview-setup-range').textContent, 'Report 5 of 5');
+  assert.match(get('setup-preview').textContent, /Matter server 2/);
+  assert.equal(root.activeElement, link());
+  rows = [servers[1], ...controllers, servers[0]];
+  await timers.advance(1);
+  assert.equal(get('overview-setup-range').textContent, 'Reports 1–4 of 5');
+  assert.equal(root.activeElement, link());
+  assert.equal(root.activeElement.textContent, 'View Matter');
+  rows.push({ ...base, family:'zigbee', state:'not_loaded', entry_states:[['failed_unload', 1]] });
+  await timers.advance(1);
+  assert.equal(get('signal-status').textContent, 'Check 2 integrations');
+});
+
 test('mesh setup rejects inconsistent counts and yields to device evidence', async t => {
   const setup = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'thread_router', state: 'not_loaded' };
   const report = { ...setup, family: 'zigbee', state: 'reported', lqi: [12, 12] };
@@ -15362,7 +15487,12 @@ test('mesh limits retain other reports and link to the affected server until rec
   paths = pathView(limited);
   root.querySelector('#refresh').click();
   await tick();
-  assert.match(root.querySelector('#setup-preview').textContent, /4,096 endpoints/);
+  assert.match(root.querySelector('#setup-preview').textContent, /Matter server 2.*4,096 endpoints/);
+  paths = pathView({ ...limited, source: 'private-server' }, { ...limited, source: 'Matter server 5' });
+  root.querySelector('#refresh').click();
+  await tick();
+  assert.doesNotMatch(root.querySelector('#setup-preview').textContent, /private-server|Matter server 5/);
+  assert.match(root.querySelector('#setup-preview').textContent, /Matter diagnostics.*4,096 endpoints/);
   assert.doesNotMatch(status.textContent, /No readings/);
   link.focus();
   paths = pathView(working);
@@ -15879,7 +16009,7 @@ test('Z-Wave controller configuration is distinct from measured power and disapp
   };
   await tick();
   assert.equal(get('mesh-preview').hidden, true);
-  assert.match(get('signal-status').textContent, /Integration status/);
+  assert.equal(get('signal-status').textContent, 'No recent mesh readings');
   assert.match(get('setup-preview').textContent, /Controller 1.*No readings.*Long Range supported.*Long Range channel Auto.*12.3 dBm.*150 bytes.*46 bytes/);
   assert.equal(get('measure-power').textContent, 'No report');
   get('go-sources').click();

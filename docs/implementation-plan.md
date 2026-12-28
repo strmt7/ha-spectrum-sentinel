@@ -1404,6 +1404,15 @@ image; never change the working integration to mask an image failure.
 
 ### UX-1: Keep advanced hardware optional
 
+**Integration status.** Overview now pages through [all setup reports](evidence/mesh-setup/README.md#checking-later-reports)
+instead of stopping after four. The [panel tests](../tests/panel.test.mjs)
+cover a failure on a later page, numbered Matter servers sharing an error,
+keyboard focus during reordering, recovery and loss of access. Check
+`setup-pages-phone.png` in the hosted sidebar job for the 320 px layout with
+125% text. During an observed session, ask which integration needs attention
+and where the participant would go to investigate. The automated test
+cannot establish that a first-time user understands the distinction.
+
 **First use and recovery.** The [interface review](evidence/competitive-review/interface-review.md#setup-and-navigation)
 compares installed forms, menus and empty states. Use **Spectrum** and
 **Sources** for the tabs previously called Live spectrum and Radio sources.

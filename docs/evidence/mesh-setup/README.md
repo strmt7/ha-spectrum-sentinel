@@ -2,7 +2,7 @@
 
 **Check setup** leads to the first relevant Receiver reports entry when
 no Wi-Fi, Bluetooth, signal sensor or mesh report takes priority. The
-overview can show up to four integration status rows when there is no
+overview shows four integration status rows per page when there is no
 activity chart, sensor preview or mesh reading. The separate diagnostics
 list remains empty for setup information alone.
 
@@ -14,6 +14,28 @@ Home Assistant entry state for this integration. It never calls the router,
 enumerates its devices, or reads [Thread network credentials](https://www.home-assistant.io/integrations/thread/).
 A loaded entry establishes neither the number of physical routers nor
 radio reception.
+
+## Checking later reports
+
+The [provider list](../../../custom_components/spectrum_observatory/mesh_observations.py)
+checks ZHA, Z-Wave JS, Matter and OpenThread Border Router. Four disconnected
+Z-Wave controllers can fill the first page before any Matter or Thread rows
+appear. Paging uses the current summary. It never requests another check.
+The [entry state](https://developers.home-assistant.io/docs/config_entries_index/)
+determines which failures to count. Multiple servers can repeat one error.
+Only a confirmed setup, migration or unload failure prompts **Check** with
+the integration name or a count of affected integrations. Home Assistant
+handles [automatic retries](https://developers.home-assistant.io/docs/integration_setup_failures/).
+
+In the hosted [keyboard check](../../../tests/sidebar_browser.py), open
+the second page with Enter. The `setup-pages-phone.png` capture should show
+reports 5–6 of 6, the Matter server whose cache was skipped, and the Thread
+setup failure. Tab must reach the OpenThread Border Router link. The
+[panel tests](../../../tests/panel.test.mjs) also move a focused report
+across a page boundary. Follow the numbered server while its link is focused
+and return to the Overview shortcut if the controls disappear. This keeps
+[focus order](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html)
+predictable without storing a permanent device identity.
 
 ## What to do next
 

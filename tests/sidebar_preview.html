@@ -683,15 +683,20 @@
         data.receiver_paths.rows.push({ ...row, family: 'thread_router', state: 'unavailable' });
       }
     }
-    if (mode === 'thread-setup') {
+    if (mode === 'thread-setup' || mode === 'setup-pages') {
       const row = { kind: 'mesh_cache', scope: 'ha_mesh', at: now - 4, check_age_s: 4, basis: 'cache_check' };
+      const thread = { ...row, family: 'thread_router', state: 'loaded', routers: 1, coverage: 'partial',
+        loaded: 1, eligible: 3, entry_states: [['setup_retry', 1], ['setup_error', 1]] };
       Object.assign(data, {
         wifi_sources: [], wifi_hardware: null, ble: { state: 'no_scanner', count: null },
         trends: [], ble_signal_history: [],
-        receiver_paths: { version: 1, rows: [
-          { ...row, family: 'zigbee', state: 'not_configured' },
-          { ...row, family: 'thread_router', state: 'loaded', routers: 1, coverage: 'partial',
-            loaded: 1, eligible: 3, entry_states: [['setup_retry', 1], ['setup_error', 1]] },
+        receiver_paths: { version: 1, rows: mode === 'setup-pages' ? [
+          ...[1, 2, 3, 4].map(n => ({ ...row, family: 'zwave', source: 'Controller ' + n,
+            state: 'unavailable', server_connected: false })),
+          { ...row, family: 'matter', source: 'Matter server 1', state: 'partial', cache_limit: 'endpoints' },
+          thread,
+        ] : [
+          { ...row, family: 'zigbee', state: 'not_configured' }, thread,
           { ...row, family: 'matter', state: 'not_loaded', entry_states: [['setup_in_progress', 1]] },
         ] },
       });

@@ -100,11 +100,16 @@ who transmitted anything.
 
 ### Checking setup
 
-If no device readings are available, **Integration status** can show
-what Home Assistant has loaded. **Check setup** opens the matching
-row in **Receiver reports**. If you see **Check integration errors** under Mesh
-networks, use it to jump to the first error. Both shortcuts prioritize a
-setup, migration or unload problem over a scheduled retry.
+When no device readings are available, look for **Integration status** on
+Overview. Use the arrows above the list to see more than four reports.
+A number such as **Matter server 2** identifies the server for this check.
+Several servers can share one integration error.
+
+**Check setup** opens **Receiver reports** at a setup, migration or unload
+failure, even if the failure is on another page. Otherwise it opens the
+first report on the current page. For a shorter list it prefers a report
+that matches your search. **Check integration errors** under Mesh networks
+also takes you to a failed entry.
 
 **Evidence** shows the readings that are still available. **State** tells
 you how many entries loaded and what happened to the rest. Home Assistant
