@@ -3,12 +3,13 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
-import { adminViewer, empty, exportRise, frame, live, pathView, powerPath } from './panel/fixtures.mjs';
+import { adminViewer, dbReport, empty, exportRise, frame, live, pathView, powerPath, sensorGap, signalPair } from './panel/fixtures.mjs';
 import { checkReservedEscape, controlTimers, dom, mount, stalledPanel, tick, trackChartFocus } from './panel/harness.mjs';
 import './panel/lifecycle.mjs';
 import './panel/navigation.mjs';
 import './panel/reports.mjs';
 import './panel/report-refresh.mjs';
+import './panel/sensor-preview.mjs';
 import './panel/spectrum.mjs';
 import './panel/events.mjs';
 import './panel/review-lifetime.mjs';
@@ -926,18 +927,6 @@ test('sensor preview and details reject the same invalid reports and private lab
   }
 });
 
-function signalPair(index, latest, previous, seconds = 27) {
-  return { kind: 'ha_signal', scope: 'ha_entity', state: 'reported', basis: 'ha_report',
-    source: 'HA signal ' + index, signal_dbm: latest, at: empty.at - 7,
-    previous_report: { at: empty.at - seconds, signal_dbm: previous } };
-}
-
-function sensorGap(index, issue) {
-  return { kind: 'ha_signal', scope: 'ha_entity', state: issue === 'stale' ? 'stale' : 'unavailable',
-    basis: 'ha_report', source: 'HA signal ' + index, at: empty.at - (issue === 'stale' ? 126 : 36),
-    ...(issue && issue !== 'stale' ? { reading_issue: issue } : {}) };
-}
-
 test('sensor gaps show why a reading is missing and preserve a matching search through recovery', async t => {
   const timers = controlTimers(t);
   const current = signalPair(1, -60, -65);
@@ -1063,12 +1052,6 @@ test('a returning sensor never compares across a gap in either view or a timesta
   assert.match(table.textContent, /24 dB higher/);
   assert.doesNotMatch(table.textContent, /Reporting again|private-value/);
 });
-
-function dbReport(index, latest, previous) {
-  return { kind: 'ha_signal_db', scope: 'ha_entity', state: 'reported', basis: 'ha_report',
-    source: 'HA signal ' + index, signal_db: latest, at: empty.at - 7,
-    ...(previous === undefined ? {} : { previous_report: { at: empty.at - 29, signal_db: previous } }) };
-}
 
 test('selected sensors keep their numbers through missing reports and reset to automatic', async t => {
   const timers = controlTimers(t);
@@ -1817,39 +1800,6 @@ test('sensor legend follows visible comparisons and clears the marker on an ordi
     assert.doesNotMatch(reading, /previous report|27 s ago/i);
   }
   assert.equal(root.querySelector('#sensor-readings .sensor-prior'), null);
-});
-
-test('sensor preview reveals promoted rows after a reorder while the list is collapsed', async t => {
-  const timers = controlTimers(t);
-  const rows = [1, 2, 3, 4].map(i => signalPair(i, -61, -80));
-  const { root } = mount(t, () => ({ ...empty, receiver_paths: pathView(...rows) }));
-  await tick();
-  const visible = () => [...root.querySelectorAll('#sensor-readings li:not([hidden]) button')].map(b => b.dataset.sensor);
-  assert.deepEqual(visible(), ['HA signal 1', 'HA signal 2', 'HA signal 3']);
-  rows.reverse();
-  await timers.advance(1);
-  assert.deepEqual(visible(), ['HA signal 4', 'HA signal 3', 'HA signal 2']);
-  assert.equal(root.getElementById('sensor-toggle').getAttribute('aria-expanded'), 'false');
-});
-
-test('sensor preview keeps offscreen focus without scrolling back when another sensor disappears', async t => {
-  const timers = controlTimers(t);
-  const rows = [1, 2, 3].map(i => signalPair(i, -61, -80));
-  const { root } = mount(t, () => ({ ...empty, receiver_paths: pathView(...rows) }));
-  await tick();
-  const list = root.getElementById('sensor-readings');
-  const button = list.querySelector('[data-sensor="HA signal 2"]');
-  button.focus();
-  Object.defineProperty(document.documentElement, 'clientHeight', { configurable:true, value:dom.window.innerHeight });
-  t.after(() => { delete document.documentElement.clientHeight; });
-  button.getBoundingClientRect = () => new dom.window.DOMRect(0, -100, 150, 44);
-  let scrolls = 0;
-  button.scrollIntoView = () => scrolls++;
-  rows.pop();
-  await timers.advance(1);
-  assert.equal(list.childElementCount, 2);
-  assert.equal(root.activeElement, button);
-  assert.equal(scrolls, 0);
 });
 
 test('sensor list shortcut keeps a compatible search and scrolls to the visible sensor', async t => {

@@ -18,3 +18,21 @@ const exportFile = { kind: 'rf_rise_evidence', version: 1, evidence_id: exportId
   spectrum: { start_hz: 2440000000, step_hz: 10000, unit: 'dBFS', values_db: [-43, -41], reference_db: [-67, -67] }, radio_context: [] };
 
 export { adminViewer, empty, exportFile, exportId, exportRise, frame, live, pathView, powerPath };
+
+export function signalPair(index, latest, previous, seconds = 27) {
+  return { kind: 'ha_signal', scope: 'ha_entity', state: 'reported', basis: 'ha_report',
+    source: 'HA signal ' + index, signal_dbm: latest, at: empty.at - 7,
+    previous_report: { at: empty.at - seconds, signal_dbm: previous } };
+}
+
+export function sensorGap(index, issue) {
+  return { kind: 'ha_signal', scope: 'ha_entity', state: issue === 'stale' ? 'stale' : 'unavailable',
+    basis: 'ha_report', source: 'HA signal ' + index, at: empty.at - (issue === 'stale' ? 126 : 36),
+    ...(issue && issue !== 'stale' ? { reading_issue: issue } : {}) };
+}
+
+export function dbReport(index, latest, previous) {
+  return { kind: 'ha_signal_db', scope: 'ha_entity', state: 'reported', basis: 'ha_report',
+    source: 'HA signal ' + index, signal_db: latest, at: empty.at - 7,
+    ...(previous === undefined ? {} : { previous_report: { at: empty.at - 29, signal_db: previous } }) };
+}

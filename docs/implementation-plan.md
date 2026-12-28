@@ -184,9 +184,17 @@ compare updated and freshly rendered reports, including stale data and
 changes of ownership. A retained mesh link could move offscreen during
 a poll. Check its position when it had visible focus before the poll.
 
-Next, review the path from the Overview sensor list into a report and
-back when another sensor starts or stops reporting. Check whether the
-overview rebuilds unchanged controls, and measure that cost separately.
+**Overview review after [7d51492](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52354356821).**
+Chrome kept focus on Back and the Matter link during ordinary updates.
+On Overview, adding or losing a reading detached the entire list.
+The [new tests](../tests/panel/sensor-preview.mjs) caught the interruption
+even when focus returned. Both lists now keep shortcuts by sensor number
+until the settings revision changes. In the [eight-reading fixture](verification.md#overview-sensor-focus),
+an identical poll went from 61 DOM mutations to zero inside the list.
+
+Next, review the Measurements shortcuts. Check the return destination
+if the first sensor changes while the reader is on Sources.
+Verify that an old shortcut cannot open another sensor’s report.
 Keep the observed UX-1 study separate from browser fixtures.
 
 **Decision after review.** Keep REL-2 on hold until the review and

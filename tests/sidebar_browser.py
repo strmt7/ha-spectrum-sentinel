@@ -3675,7 +3675,7 @@ def check_sensor_report_scroll(post):
 
 
 def check_sensor_focus_loss(post):
-    """A poll removes the focused eighth sensor while the fallback is offscreen."""
+    """Keep focus across a neighbor's removal, then recover if the focused sensor goes away."""
     result = post(
         "/execute/async",
         {
@@ -3688,7 +3688,33 @@ def check_sensor_focus_loss(post):
                 await document.fonts.ready;
                 await frame();
                 get('sensor-toggle').click();
-                const last = get('sensor-readings').querySelector('li:last-child button');
+                const list = get('sensor-readings');
+                const neighbor = list.querySelector('[data-sensor="HA signal 7"]');
+                neighbor.focus();
+                let blurred = false;
+                neighbor.addEventListener('blur', () => { blurred = true; }, {once:true});
+                scenario.removeLast = true;
+                get('refresh').click();
+                await frame();
+                if (blurred || root.activeElement !== neighbor || list.childElementCount !== 7)
+                  return 'Removing another sensor interrupted focus';
+                neighbor.click();
+                await frame();
+                const back = root.querySelector('.sensor-back');
+                if (root.activeElement?.dataset.currentSignal !== 'HA signal 7' || !back)
+                  return 'Wrong report after removal';
+                back.focus();
+                scenario.removeLast = false;
+                get('refresh').click();
+                await frame();
+                if (root.activeElement !== back || list.childElementCount !== 8)
+                  return 'Returning sensor interrupted Back';
+                back.click();
+                await frame();
+                if (root.activeElement !== neighbor || neighbor.getBoundingClientRect().bottom > innerHeight ||
+                    neighbor.getBoundingClientRect().top < document.querySelector('.fixture').getBoundingClientRect().bottom)
+                  return 'Sensor shortcut out of view after Back';
+                const last = list.querySelector('li:last-child button');
                 const fallback = get('go-sources');
                 last.focus();
                 last.scrollIntoView({block:'center', behavior:'instant'});
@@ -3714,6 +3740,7 @@ def check_sensor_focus_loss(post):
     )
     if result != "ok":
         raise AssertionError(f"Sensor focus recovery at 320px: {result}")
+    print("PASS: focus stayed on sensor 7 through removal and return of sensor 8")
     print("PASS: focus returned to a visible shortcut after sensor removal")
 
 

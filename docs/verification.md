@@ -176,6 +176,25 @@ switches number formats and expires the inventory. Row identity checks
 catch unnecessary DOM replacement. They do not measure
 [browser layout cost](https://web.dev/articles/avoid-large-complex-layouts-and-layout-thrashing).
 
+## Overview sensor focus
+
+Run `node --test tests/panel/sensor-preview.mjs` after installing the test
+dependencies. On Windows with Node 26.15.1 and jsdom 31.3.0, a
+[MutationObserver](https://developer.mozilla.org/en-US/docs/Web/API/MutationObserver)
+recorded 61 changes inside `sensor-readings` at 7d51492 and zero after
+the update. The test repeats the same snapshot with fresh objects, four
+dBm sensors and four dB sensors. This counts writes inside that list only.
+When time advances, the visible age and accessible label must both
+change. When a comparison expires, its marker and description must go.
+Changing a collapsed reading can still change the scale of visible meters.
+
+In the hosted Chrome check at 320px with enlarged text, focus sensor 7.
+Remove sensor 8 and check for [blur](https://developer.mozilla.org/en-US/docs/Web/API/Element/blur_event)
+as well as the final focus position. Open report 7 and focus Back.
+Restore sensor 8, then return to the same visible shortcut. Finally,
+focus sensor 8 and remove it again. The fallback must be visible.
+Changing the settings revision still retires all old sensor shortcuts.
+
 ## Core compatibility
 
 The [stable Core release](https://github.com/home-assistant/core/releases/tag/2026.12.3)
@@ -357,6 +376,7 @@ as standalone files. The sensor comparison exercise checks that keyboard
 focus returns to the same sensor in the expanded list after inspection.
 Only main pushes retain the HTML artifact. No
 browser test demonstrates participant comprehension.
+
 The Marketplace upgrade rehearsal
 starts from the released `v0.16.0` and verifies retained entry settings and
 credentials after restarting the new integration.

@@ -4177,6 +4177,76 @@
   const comparisonLabel = (row, comparisons) => row.resumed_after_gap === true
     ? 'Reporting again' : comparisons.get(row)?.label ?? (comparisons.size ? 'No comparison' : '');
 
+  function sensorItems(list) {
+    return new Map(Array.from(list.children, item => [item.querySelector('button').dataset.sensor, item]));
+  }
+
+  function sensorButton(source) {
+    const button = element('button', source);
+    button.type = 'button';
+    button.dataset.sensor = source;
+    return button;
+  }
+
+  function sensorMark(row) {
+    const relative = isDbSensor(row);
+    const gauge = relative ? element('span', '') : document.createElement('meter');
+    if (relative) gauge.className = 'sensor-reference';
+    else gauge.setAttribute('aria-label', row.source);
+    const mark = readingRow('', gauge, '');
+    mark.toggleAttribute('data-relative', relative);
+    mark.firstElementChild.append(sensorButton(row.source), Object.assign(element('span', ''), { className: 'muted' }));
+    return mark;
+  }
+
+  function updateSensorMark(mark, row, comparisons, now, fmt, low, high) {
+    const name = mark.firstElementChild;
+    const button = name.firstElementChild;
+    const received = age(row.at, now);
+    if (name.lastElementChild.textContent !== received) name.lastElementChild.textContent = received;
+    const value = sensorValue(fmt, row, sensorLevel(row));
+    const comparison = comparisons.get(row);
+    const label = comparisonLabel(row, comparisons);
+    const detail = mark.querySelector('.bar-detail');
+    if (detail.textContent !== value + label) {
+      detail.textContent = value;
+      if (label) {
+        const difference = element('span', label);
+        difference.className = 'sensor-difference';
+        detail.append(difference);
+      }
+    }
+    const reading = value + ', ' + received + (comparison
+      ? ', ' + comparison.label + ', previous report ' + comparison.value + ', ' + comparison.age
+      : label ? ', ' + label : '');
+    const action = 'View report for ' + row.source + ', ' + reading;
+    if (button.getAttribute('aria-label') !== action) button.setAttribute('aria-label', action);
+    const gauge = name.nextElementSibling;
+    if (isDbSensor(row)) {
+      const previous = comparison ? 'Previous ' + comparison.value : '';
+      if (gauge.textContent !== previous) gauge.textContent = previous;
+      return;
+    }
+    // The full list sets the scale. A hidden reading can move a visible tick.
+    for (const [field, number] of [['min', low], ['max', high], ['value', row.signal_dbm]]) {
+      if (gauge.getAttribute(field) !== String(number)) gauge.setAttribute(field, number);
+    }
+    if (gauge.getAttribute('aria-valuetext') !== reading) gauge.setAttribute('aria-valuetext', reading);
+    let tick = mark.querySelector('.sensor-prior');
+    if (!comparison) {
+      tick?.remove();
+      return;
+    }
+    if (!tick) {
+      tick = element('span', '');
+      tick.className = 'sensor-prior';
+      tick.setAttribute('aria-hidden', 'true');
+      mark.append(tick);
+    }
+    const position = (comparison.level - low) * 100 / (high - low) + '%';
+    if (tick.style.getPropertyValue('--position') !== position) tick.style.setProperty('--position', position);
+  }
+
   // Only Core can pair writes by registry owner. Never join aliases across snapshots.
   function sensorComparison(fmt, row, now) {
     if (row.resumed_after_gap === true || !row.previous_report) return;
@@ -11133,26 +11203,24 @@
     #sensorOutages(rows) {
       const list = this.$('sensor-outages');
       if (!rows.length && list.hidden) return;
-      list.hidden = !rows.length;
-      // Keep the focused button in place while the same positions are shown.
-      while (list.children.length > rows.length) list.lastElementChild.remove();
-      rows.forEach((row, i) => {
-        const pair = list.children[i] ?? list.appendChild(element('div', ''));
-        let button = pair.querySelector('button');
-        if (button?.dataset.sensor !== row.source) {
+      list.toggleAttribute('hidden', !rows.length);
+      const existing = sensorItems(list);
+      const items = rows.map(row => {
+        let pair = existing.get(row.source);
+        if (!pair) {
+          pair = element('div', '');
           const name = element('dt', '');
-          button = element('button', row.source);
-          button.type = 'button';
-          button.dataset.sensor = row.source;
-          name.append(button);
-          pair.replaceChildren(name, element('dd', ''));
+          name.append(sensorButton(row.source));
+          pair.append(name, element('dd', ''));
         }
         const { status } = sensorGapDetail(row);
         if (pair.lastElementChild.textContent !== status) {
           pair.lastElementChild.textContent = status;
-          button.setAttribute('aria-label', row.source + ', ' + status + '. Open report');
+          pair.querySelector('button').setAttribute('aria-label', row.source + ', ' + status + '. Open report');
         }
+        return pair;
       });
+      orderRows(list, items);
     }
 
     #sensorTarget(alias) {
@@ -11182,65 +11250,14 @@
       this.#text('sensor-scale', levels.length ? scale : '');
       this.#text('sensor-relative', rows.some(isDbSensor) ? relativeGuide : '');
       const list = this.$('sensor-readings');
-      const existing = new Map(Array.from(list.children, item => [item.querySelector('button').dataset.sensor, item]));
+      const existing = sensorItems(list);
       const items = rows.map(row => {
-        const relative = isDbSensor(row);
         let mark = existing.get(row.source);
-        if (!mark || mark.hasAttribute('data-relative') !== relative) {
-          mark = relative
-            ? readingRow(row.source, Object.assign(element('span', ''), { className: 'sensor-reference' }), '')
-            : meterRow(row.source, row.signal_dbm, high, '', low);
-          mark.toggleAttribute('data-relative', relative);
-        }
-        const name = mark.firstElementChild;
-        let button = name.querySelector('button');
-        if (!button) {
-          button = element('button', row.source);
-          button.type = 'button';
-          button.dataset.sensor = row.source;
-          name.replaceChildren(button, Object.assign(element('span', ''), { className: 'muted' }));
-        }
-        const received = age(row.at, now);
-        name.lastElementChild.textContent = received;
-        const value = sensorValue(this.#fmt, row, sensorLevel(row));
-        const detail = mark.querySelector('.bar-detail');
-        detail.textContent = value;
-        const comparison = comparisons.get(row);
-        const label = comparisonLabel(row, comparisons);
-        if (label) {
-          const difference = element('span', label);
-          difference.className = 'sensor-difference';
-          detail.append(difference);
-        }
-        const reading = value + ', ' + received + (comparison
-          ? ', ' + comparison.label + ', previous report ' + comparison.value + ', ' + comparison.age
-          : label ? ', ' + label : '');
-        button.setAttribute('aria-label', 'View report for ' + row.source + ', ' + reading);
-        if (relative) {
-          mark.querySelector('.sensor-reference').textContent = comparison ? 'Previous ' + comparison.value : '';
-          return mark;
-        }
-        const meter = mark.querySelector('meter');
-        meter.min = low;
-        meter.max = high;
-        meter.value = row.signal_dbm;
-        let tick = mark.querySelector('.sensor-prior');
-        if (comparison) {
-          if (!tick) {
-            tick = element('span', '');
-            tick.className = 'sensor-prior';
-            tick.setAttribute('aria-hidden', 'true');
-            mark.append(tick);
-          }
-          tick.style.setProperty('--position', (comparison.level - low) * 100 / (high - low) + '%');
-        } else tick?.remove();
-        meter.setAttribute('aria-label', row.source);
-        meter.setAttribute('aria-valuetext', reading);
+        if (!mark || mark.hasAttribute('data-relative') !== isDbSensor(row)) mark = sensorMark(row);
+        updateSensorMark(mark, row, comparisons, now, this.#fmt, low, high);
         return mark;
       });
-      if (items.length !== list.children.length || items.some((item, i) => item !== list.children[i])) {
-        list.replaceChildren(...items);
-      }
+      orderRows(list, items);
       this.#showSensors(this.$('sensor-toggle').getAttribute('aria-expanded') === 'true');
     }
 
@@ -11253,7 +11270,7 @@
       toggle.setAttribute('aria-expanded', String(open));
       this.#text('sensor-toggle', open ? 'Show fewer sensors' : 'Show all ' + this.#fmt.num(items.length) + ' sensors');
       // A previously hidden row can move into the first three after a refresh.
-      for (let i = 0; i < items.length; i++) items[i].hidden = !open && i >= preview;
+      for (let i = 0; i < items.length; i++) items[i].toggleAttribute('hidden', !open && i >= preview);
       const previous = this.$('sensor-readings').querySelector('li:not([hidden]) .sensor-prior');
       this.$('sensor-note').hidden = !this.$('sensor-readings').querySelector('li:not([hidden]) meter');
       this.$('sensor-relative').hidden = !this.$('sensor-readings').querySelector('li[data-relative]:not([hidden])');
