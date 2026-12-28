@@ -113,6 +113,13 @@ function verify() {
     if (!visible(link) || link.offsetHeight < 44 || link.scrollWidth > link.clientWidth + 1 ||
         link.getBoundingClientRect().bottom > innerHeight || sources.length !== 4)
       return fail('Missing monitoring setup or source descriptions');
+    const heading = root.getElementById('trend-title').getBoundingClientRect();
+    const instruction = root.getElementById('trend-empty-detail').getBoundingClientRect();
+    const action = link.getBoundingClientRect();
+    if (visible(root.getElementById('measurement-sheet')) || visible(root.getElementById('roster-title')) ||
+        heading.left !== instruction.left || instruction.top < heading.bottom ||
+        action.left < instruction.right || action.bottom <= heading.top || action.top >= instruction.bottom)
+      return fail('Setup guidance and action must share one row above the choices');
     const boxes = sources.map(source => source.getBoundingClientRect());
     if (new Set(boxes.map(box => box.left)).size !== columns ||
         new Set(boxes.map(box => box.top)).size !== 4 / columns ||
@@ -8420,9 +8427,11 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
                   return name.textContent !== label || !name.offsetHeight || !summary.offsetHeight ||
                     [name, summary].some(el => el.getBoundingClientRect().right > innerWidth);
                 }) ||
-                !get('measurements').hidden || get('measurement-note').hidden ||
+                !get('measurements').hidden || get('measurement-sheet').offsetHeight || get('roster-title').offsetHeight ||
+                !get('ble-summary').textContent.includes('One device can use several') ||
+                !get('wifi-summary').textContent.includes('without starting a scan') ||
                 link.getAttribute('href') !== get('settings-link').getAttribute('href') ||
-                !get('trend-empty-detail').textContent.includes('On the next page, select the gear')) return done(false);
+                !get('trend-empty-detail').textContent.includes('Configure (the gear icon)')) return done(false);
             link.focus({preventScroll: true});
             window.scrollTo({top:0, behavior:'instant'});
             const box = link.getBoundingClientRect();
@@ -8436,11 +8445,26 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         },
     ):
         raise AssertionError("Missing or clipped local monitoring settings")
-    check_missing_measurements(post, 320)
     save_capture(
         output / "monitoring-off-phone.png", screenshot(root, session, 320, 1080)
     )
     print("PASS: one settings link for disabled local monitoring at 320 CSS pixels")
+    # With monitoring on but no readings, all four measurement names still need to fit.
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+              const done = arguments[0];
+              const panel = loadFixture('empty', false);
+              requestAnimationFrame(() => done(
+                getComputedStyle(document.documentElement).fontSize === '20px' &&
+                panel.shadowRoot.getElementById('measurement-note').offsetHeight > 0));
+            """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Missing measurement guidance while waiting for readings")
+    check_missing_measurements(post, 320)
     result = post("/execute/async", {"script": WIFI_NOISE, "args": []})
     if result != "ok":
         raise AssertionError(result)

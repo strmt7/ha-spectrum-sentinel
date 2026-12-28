@@ -81,14 +81,15 @@ still matches the number you typed.
 If you delete the second sensor, **HA signal 3** keeps its number and
 **HA signal 2** shows **Sensor not found** after the next check. A replacement with the same
 entity name won't take its place. Only the remaining sensors appear
-in the picker. **Close gaps in the panel** lists the missing numbers.
-Select it or edit the list to renumber the remaining sensors.
+in the picker. If at least one remains, **Close gaps in the panel**
+lists the missing numbers. Select it or edit the list to renumber
+the remaining sensors.
 If none remain, choose new sensors or select **Clear
 my list and choose automatically**. That option is also how to return
 to automatic selection at any time.
 
 To pause observation and keep your choices, turn off **Signal strength
-from Home Assistant sensors**. The list alone won't turn it back on.
+sensors**. The list alone won't turn it back on.
 
 ## Why did a reading disappear?
 
@@ -139,7 +140,7 @@ hasn’t recovered.
 
 **Signal strength** in Receiver reports shows values already reported to
 Home Assistant. It is enabled by default. To turn it off, clear **Signal
-strength from Home Assistant sensors** in the integration options.
+strength sensors** in the integration options.
 It makes no service calls or device, network, driver, or radio requests.
 
 In automatic mode, **Disabled sensor found** means a recent check found

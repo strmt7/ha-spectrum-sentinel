@@ -1424,9 +1424,19 @@ single **Choose data sources** link at 320 px with enlarged text. Compare
 `monitoring-off-tablet.png` and `monitoring-off-desktop.png` for alignment
 of the same four choices. The [browser checks](../tests/sidebar_browser.py)
 also verify that “Z-Wave” and “dBm or dB” each fit on one line at 960 and
-1360 px. Check whether people can find the gear on the integration page
-and explain why a count of Bluetooth addresses can exceed the number of
-devices. Home Assistant documents [address rotation](https://www.home-assistant.io/integrations/ibeacon/#randomized-mac-addresses).
+1360 px. The [frontend shipped with Core 2026.12.3](https://github.com/home-assistant/core/blob/2026.12.3/homeassistant/components/frontend/manifest.json)
+labels the [gear on the integration entry](https://github.com/home-assistant/frontend/blob/fdda759a62a4231de9ece48ba06c7b2d26546ecc/src/panels/config/integrations/ha-config-entry-row.ts)
+**Configure**. Check whether people can find it and explain why a count
+of Bluetooth addresses can exceed the number of devices. Home Assistant
+documents [address rotation](https://www.home-assistant.io/integrations/ibeacon/#randomized-mac-addresses).
+
+Overview groups the four choices and the settings link in one card
+when all four local sources are off. It omits the empty Measurements
+card only during this setup step. The panel tests check that a scanner
+reading, receiver recovery or earlier activity restores the usual view.
+For a missing sensor, the panel points to **Configure → Signal sensors**.
+The [options form](../custom_components/spectrum_observatory/config_flow.py)
+only offers **Close gaps in the panel** if another saved sensor remains.
 
 **Saving settings.** The first unchanged save used to copy setup data into
 empty options. Core treated that as an edit and reloaded the integration.
@@ -1649,7 +1659,7 @@ numbers, both report ages and missing measurement names for split
 lines and verifies the dark panel reaches the bottom of a light host.
 Measurement names use [inline text](https://www.w3.org/TR/css-text-3/#line-breaking)
 so a comma stays with the name. The browser check measures both on the
-same line, including when monitoring is off.
+same line while waiting for readings at 320 and 390 CSS pixels.
 Each [grid row](https://www.w3.org/TR/css-grid-1/#abspos)
 contains its own visually hidden labels. [Exercise F](evidence/ux-1/README.md#prompts)
 asks a first-time user to check a change outside the first three sensors,

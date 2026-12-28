@@ -1626,7 +1626,14 @@
         background: var(--wave); color: var(--page); text-decoration: none; text-align: center;
       }
       [data-local-setup] #overview-wifi-settings:hover { text-decoration: underline; }
-      [data-local-setup] .overview-layout { grid-template-columns: minmax(0, 1fr); }
+      [data-local-setup] .overview-layout {
+        grid-template-columns: minmax(0, 1fr); gap: var(--inset);
+        background: var(--panel); border: 1px solid var(--line);
+        border-radius: var(--radius); padding: var(--inset);
+      }
+      [data-local-setup] .sheet { border: 0; padding: 0; }
+      [data-local-setup] .roster-heading { display: none; }
+      [data-local-setup] .roster { border-top: 1px solid var(--edge-color); }
       [data-local-setup] .roster dd { text-wrap: balance; }
       @container observatory (width > 36rem) {
         [data-local-setup] .roster { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; }
@@ -1636,10 +1643,13 @@
         [data-local-setup] .roster { grid-template-columns: repeat(4, minmax(0, 1fr)); }
       }
       @container observatory (width > 52rem) {
-        [data-local-setup] #trend-empty {
-          grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 20px;
+        [data-local-setup] .activity-sheet {
+          display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 20px;
         }
-        [data-local-setup] #overview-wifi-settings { margin-top: 0; }
+        [data-local-setup] #trend-empty { display: contents; }
+        [data-local-setup] #overview-wifi-settings {
+          grid-area: 1 / 2 / 3; align-self: center; margin-top: 0;
+        }
       }
       #sensor-outages { width: 100%; margin: 0; font-size: var(--body); container: sensor-gaps / inline-size; }
       #sensor-outages div {
@@ -3084,7 +3094,7 @@
             </dl>
             <a class="wifi-settings" id="source-settings" href="/config/integrations/integration/spectrum_observatory" hidden>Choose data sources</a>
             </div>
-            <div class="sheet">
+            <div class="sheet" id="measurement-sheet">
             <h2>Measurements</h2>
             <dl id="measurements">
               <div><dt><span id="measure-busy-label">Wi-Fi busy time</span><span class="measurement-source" id="measure-busy-source"></span></dt><dd id="measure-busy"></dd></div>
@@ -3973,7 +3983,7 @@
     ['invalid', { status: 'Invalid reading', guide: 'Expected a number from −200 to 100 dBm.' }],
   ]);
   const waitingReasons = new Map([
-    ['missing', { status: 'Sensor not found', guide: 'Replace it in Signal sensors or close the gap.', action: 'list' }],
+    ['missing', { status: 'Sensor not found', guide: 'Open Configure → Signal sensors to choose a replacement.', action: 'list' }],
     ['disabled', { status: 'Sensor disabled', guide: 'In Entities, filter by Disabled.', action: 'entities' }],
     ['restored', { status: 'Waiting for setup', guide: 'Check whether the sensor’s integration has loaded.' }],
     ['incompatible', { status: 'Check sensor type', guide: 'Choose a signal strength sensor that reports dBm or dB.', action: 'list' }],
@@ -10686,10 +10696,12 @@
       // Offer a starting point only for a confirmed opt-out. Preserve the
       // normal overview for history, remote sources and receiver recovery.
       const guide = online && model.options.labels.size === 4 && target === 'coverage-title' &&
-        !hasChart && !model.reports.length && !model.receivers.length && !data.feed_enabled &&
+        !hasChart && !Object.values(model.measurements).some(Boolean) &&
+        !model.reports.length && !model.receivers.length && !data.feed_enabled &&
         !data.wifi_sources.length && !data.sweep_sources?.length && !data.recent_rises?.length &&
         data.receiver_health?.state !== 'disabled';
       this.$('page-overview').toggleAttribute('data-local-setup', guide);
+      this.$('measurement-sheet').hidden = guide;
       this.#text('roster-title', guide ? 'What you can monitor' : 'Sources');
       this.#text('roster-wifi', guide ? localSourceNames.wifi : 'Wi-Fi');
       this.#text('roster-ble', guide ? localSourceNames.ble : 'Bluetooth');
@@ -10719,7 +10731,7 @@
       // Only a fully reconciled count can take the reader to a particular interface.
       const single = online && !omitted && wifi.length === 1 && model.contributions.length === 1;
       const channelSource = this.#wifiTarget('wifi-count-link', single ? model.contributions : [], item => item.identity);
-      this.#sourceCount('wifi', guide ? 'See saved results and link quality from Linux adapters.' : online ? wifiMessage : 'Unavailable',
+      this.#sourceCount('wifi', guide ? 'See saved results and link quality from Linux adapters without starting a scan.' : online ? wifiMessage : 'Unavailable',
         channelSource && 'View channels for ' + channelSource.label);
       this.#showWifiLimits(omitted ? model : null);
       this.#wifiCounts(online ? model.contributions : []);
@@ -10752,7 +10764,7 @@
       this.#text('wifi-stale-link', staleCount ? 'Check ' + this.#fmt.num(staleCount) + (staleCount === 1 ? ' stale source' : ' stale sources') : '');
       const scanners = online ? model.scanners : {};
       const showCount = online && Number.isFinite(bleCount);
-      this.#sourceCount('ble', guide ? 'Count addresses seen in the last minute.' : online ? bleMessage : 'Unavailable',
+      this.#sourceCount('ble', guide ? 'Count addresses seen in the last minute. One device can use several.' : online ? bleMessage : 'Unavailable',
         showCount && 'View Bluetooth readings');
       const { unmatched } = scanners;
       const redundant = unmatched && !scanners.group && (unmatched.all || scanners.incomplete);
@@ -10834,7 +10846,7 @@
       const showGaps = online && !hasChart && target === 'sensor-gap' && model.selectedGaps.length > 0;
       this.#sensorOutages(showGaps ? model.selectedGaps : []);
       const [activityTitle, activityDetail, offerSettings] = guide
-        ? ['Set up monitoring', 'On the next page, select the gear to turn on the sources you want.', true]
+        ? ['Set up monitoring', 'On the next page, select Configure (the gear icon) and turn on the sources you want.', true]
         : showGaps ? ['Signal strength', 'Choose a sensor to see what to check.']
         : activityMessage(online, model, data.ble, cache);
       // Keep one settings link. When a chart or another preview fills the

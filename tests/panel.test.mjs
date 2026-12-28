@@ -1986,6 +1986,13 @@ test('selected sensor setup guidance follows the visible gaps and keyboard focus
   assert.equal(actions().length, 2);
   assert.equal(settings.closest('tr'), rows[0]);
   assert.equal(entities.closest('tr'), rows[1]);
+  const file = new URL('../custom_components/spectrum_observatory/translations/en.json', import.meta.url);
+  const selection = JSON.parse(readFileSync(file, 'utf8')).options.step.init.sections.signal_selection;
+  assert.ok(rows[0].textContent.includes('Configure → ' + selection.name));
+  assert.ok(rows[0].textContent.includes('choose a replacement'));
+  // The form omits this switch when none of the selected sensors remain.
+  assert.ok(!rows[0].textContent.includes(selection.data.remove_missing_signals));
+  assert.doesNotMatch(rows[0].textContent, /close the gap/i);
   assert.match(get('paths-note').textContent, /Missing sensors keep/);
   const field = get('path-filter');
   const search = term => {
@@ -3203,7 +3210,10 @@ test('disabled monitoring names the shipped options and offers one route back to
   await tick();
   assert.equal(get('signal-status').textContent, 'Nearby monitoring is off');
   assert.equal(get('trend-title').textContent, 'Set up monitoring');
-  assert.match(get('trend-empty-detail').textContent, /On the next page, select the gear/);
+  assert.match(get('trend-empty-detail').textContent, /Configure \(the gear icon\)/);
+  const sheet = get('measurements').parentElement;
+  assert.equal(sheet.hidden, true);
+  assert.equal(get('measurement-note').closest('[hidden]'), sheet);
   assert.equal(get('roster-title').textContent, 'What you can monitor');
   assert.match(get('overview-mesh').textContent, /Zigbee, Z-Wave, Thread and Matter/);
   assert.equal(get('overview-sensor-row').hidden, false);
@@ -3231,6 +3241,7 @@ test('disabled monitoring names the shipped options and offers one route back to
   ]) {
     Object.assign(snapshot, extra);
     await update(sensor, mesh, wifi, ble);
+    assert.equal(sheet.hidden, false);
     assert.equal(get('page-overview').hasAttribute('data-local-setup'), false);
     assert.equal(get('roster-title').textContent, 'Sources');
     assert.equal(get('roster-ble').textContent, 'Bluetooth');
@@ -3239,11 +3250,20 @@ test('disabled monitoring names the shipped options and offers one route back to
     for (const key of Object.keys(extra)) delete snapshot[key];
     Object.assign(snapshot, empty, { ble: { state: 'disabled' } });
   }
+  // Even with all four switches off, a reported signal must not disappear.
+  await update(sensor, mesh, wifi, ble, { kind: 'ble_scanner', scope: 'ha', source: 'BLE scanner 1',
+    state: 'reported', selected_dbm: -65, selected_age_s: 2 });
+  assert.equal(get('page-overview').hasAttribute('data-local-setup'), false);
+  assert.equal(get('measure-scanner').closest('[hidden]'), null);
+  assert.match(get('measure-scanner').textContent, /65 dBm/);
   await update(sensor, mesh, wifi, ble);
+  assert.equal(sheet.hidden, true);
   assert.equal(get('trend-title').textContent, 'Set up monitoring');
   snapshot.ble = live.ble;
   for (const rows of [[sensor, mesh], [mesh], [sensor]]) {
     await update(...rows);
+    assert.equal(sheet.hidden, false);
+    assert.equal(get('measurement-note').closest('[hidden]'), null);
     assert.equal(get('page-overview').hasAttribute('data-local-setup'), false);
     assert.deepEqual(links(), [get('source-settings')]);
   }
