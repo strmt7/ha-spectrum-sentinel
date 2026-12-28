@@ -160,20 +160,24 @@ them. See [entry states and guidance](evidence/mesh-setup/README.md).
 ### Reading the availability chart
 
 Choose **View mesh history** on Overview to jump to the time slider.
-Under **Sources**, **Mesh availability** appears after two checks
+Under **Sources**, **Mesh history** appears after two checks
 when at least one family was configured or had a check failure. Select a mark
 on any row to see how all networks looked at that check. The oldest check
-comes first. Use the arrow keys to move one check at a time. **Previous change** skips
-back to the last earlier check where at least one row changed. An arrow
-shows the previous and new states for every row that changed at that check.
-The first check has no earlier state to compare.
+comes first. Use the arrow keys to move one check at a time.
+
+**Previous change** and **Next change** skip checks where every row stayed
+the same. If two networks changed at once, the chart counts one change
+and shows a before-and-after arrow on both rows. The first check has no
+earlier state to compare.
 
 An older selection stays at the same time until it leaves the chart.
 Choose **Show latest** or move the slider to the end to follow new checks
 as they arrive. Each column represents one
 check, so spacing does not measure elapsed time. The labels show the
-state at the selected time. A loaded Thread router entry only establishes
-that Home Assistant loaded the integration.
+state at the selected time. A hollow **Loaded only** mark means Home
+Assistant loaded the integration. It tells you nothing about radio health.
+The time beside **Receiver reports** shows when the current reports were
+updated while you browse earlier checks.
 
 Multiple transports from one Matter server share a single history row.
 Mixed bridge results and incomplete entry coverage show as partial.

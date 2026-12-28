@@ -3560,8 +3560,11 @@ test('activity, Bluetooth and mesh keep the selected instant across a repeated h
   assert.match(get('ble-signal').textContent, /30 s ago.*just now/);
   assert.match(get('ble-readout').textContent, /No new reading/);
   select('mesh');
+  assert.match(get('reports-update').textContent, /01:00:10 GMT-5/);
   const mark = get('mesh-tracks').querySelector('[data-selected]');
   zone('UTC');
+  assert.match(get('reports-update').textContent, /06:00:10/);
+  assert.doesNotMatch(get('reports-update').textContent, /GMT/);
   assert.equal(root.activeElement, get('mesh-cursor'));
   assert.equal(get('mesh-tracks').querySelector('[data-selected]'), mark);
   assert.match(get('mesh-cursor').getAttribute('aria-valuetext'), /05:59:50.*Partial check/);
@@ -16451,6 +16454,101 @@ test('mesh row picks snap across gaps and keep the same check on every track', a
   assert.equal(root.activeElement, control);
 });
 
+test('mesh history separates loaded integrations, hides unused keys and counts changed checks once', async t => {
+  const { advance } = controlTimers(t);
+  let history = { at: [100, 130, 160], thread_router: [[0, 'loaded']] };
+  const { root } = mount(t, () => ({ ...empty, mesh_history: history }), {}, false, 'sources');
+  await tick();
+  const get = id => root.getElementById(id);
+  const keys = () => [...root.querySelectorAll('.mesh-legend span:not([hidden])')].map(el => el.textContent);
+  assert.equal(get('mesh-title').textContent, 'Mesh history');
+  assert.deepEqual(keys(), ['Loaded only']);
+  assert.match(get('mesh-history-summary').textContent, /No changes in 3 checks/);
+  assert.ok(get('mesh-previous').hidden && get('mesh-next').hidden);
+  history = { ...history, matter: [[0, 'not_loaded'], [1, 'reported']],
+    zigbee: [[0, 'partial'], [1, 'reported'], [2, 'reported']] };
+  await advance(1);
+  assert.deepEqual(keys(), ['Reported', 'Partial check', 'Loaded only', 'No reading']);
+  assert.match(get('mesh-history-summary').textContent, /1 change in 3 checks/);
+  assert.ok(!get('mesh-previous').hidden);
+  history = { at: [130, 160], zigbee: [[0, 'reported']] };
+  await advance(1);
+  assert.deepEqual(keys(), ['Reported']);
+  history = null;
+  await advance(1);
+  assert.deepEqual(keys(), []);
+  assert.equal(get('mesh-history-summary').textContent, '');
+});
+
+test('change buttons follow visible Wi-Fi and Bluetooth transitions without jumping across gaps', async t => {
+  const { advance } = controlTimers(t);
+  const times = Array.from({ length: 6 }, (_, index) => empty.at - (5 - index) * 10);
+  const trends = times.map((at, i) => ({ at, wifi: i === 1 ? null : i, ble: 2, wifi_changed: [2, 3, 5].includes(i) }));
+  const history = times.map((at, i) => i === 1 ? { at } :
+    { at, count: 1, median_dbm: -70, strongest_dbm: -70, scanner_changed: [2, 3, 5].includes(i) });
+  const { root, requests } = mount(t, () => ({ ...live, trends, ble_signal_history: history }));
+  await tick();
+  const get = id => root.getElementById(id);
+  for (const [tab, name] of [['overview', 'trend'], ['sources', 'ble']]) {
+    get('tab-' + tab).click();
+    const control = get(name + '-cursor'), next = get(name + '-next');
+    assert.ok(next.disabled && !next.hidden);
+    control.value = '0';
+    control.dispatchEvent(new dom.window.Event('input'));
+    next.click();
+    assert.equal(control.value, '3');
+    assert.equal(root.activeElement, control);
+    assert.ok(get(name + '-previous').disabled);
+    next.click();
+    assert.equal(control.value, '5');
+    assert.ok(next.disabled && get(name + '-latest').disabled);
+    get(name + '-previous').click();
+    assert.equal(control.value, '3');
+    if (name === 'trend') {
+      get('trend-lines').querySelector('[value="ble"]').click();
+      assert.ok(next.disabled && next.hidden && get('trend-previous').hidden);
+    }
+  }
+  assert.equal(requests.length, 1);
+  get('ble-next').focus();
+  history[5].scanner_changed = false;
+  await advance(1);
+  assert.ok(get('ble-next').disabled);
+  assert.equal(root.activeElement, get('ble-cursor'));
+});
+
+test('receiver report time follows the snapshot while either Sources history stays selected', async t => {
+  const { advance } = controlTimers(t);
+  const times = [empty.at - 60, empty.at - 30, empty.at];
+  let at = empty.at;
+  const { root, setViewer } = mount(t, () => ({ ...live, at,
+    mesh_history: { at: times, zigbee: [[0, 'reported'], [1, 'partial']] },
+    ble_signal_history: times.map(at => ({ at, count: 1, median_dbm: -74, strongest_dbm: -74 })),
+  }), {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  const report = get('reports-update');
+  assert.ok(report.hidden);
+  get('mesh-previous').click();
+  assert.equal(report.textContent, get('as-of').textContent);
+  assert.ok(!report.hidden);
+  const selected = get('mesh-readout').textContent, stamp = report.textContent;
+  at += 5;
+  await advance(1);
+  assert.equal(get('mesh-readout').textContent, selected);
+  assert.notEqual(report.textContent, stamp);
+  assert.equal(report.textContent, get('as-of').textContent);
+  get('ble-cursor').value = '0';
+  get('ble-cursor').dispatchEvent(new dom.window.Event('input'));
+  get('mesh-latest').click();
+  assert.ok(!report.hidden);
+  get('ble-latest').click();
+  assert.ok(report.hidden && !report.textContent);
+  get('mesh-previous').click();
+  setViewer({ id: 'guest', is_admin: false });
+  assert.ok(report.hidden && !report.textContent);
+});
+
 test('mesh navigation skips repeated checks, groups simultaneous changes and resumes live updates', async t => {
   const { advance } = controlTimers(t);
   const at = Array.from({ length: 7 }, (_, i) => empty.at + i * 30);
@@ -16477,6 +16575,14 @@ test('mesh navigation skips repeated checks, groups simultaneous changes and res
   assert.equal(control.value, '2');
   assert.ok(back.disabled);
   assert.equal(tracks.querySelectorAll('[data-selected]').length, 3);
+  const next = get('mesh-next');
+  next.click();
+  assert.equal(control.value, '4');
+  assert.equal(root.activeElement, control);
+  assert.ok(next.disabled && !latest.disabled);
+  assert.match(get('mesh-history-summary').textContent, /2 changes in 7 checks/);
+  back.click();
+  assert.equal(control.value, '2');
   assert.equal(requests.length, 1);
   await advance(1);
   assert.ok(marks.every((mark, i) => mark === tracks.querySelectorAll('i')[i]));
@@ -16521,7 +16627,7 @@ test('mesh controls recover focus as changes expire and history disappears', asy
   assert.ok(get('mesh-history').hidden);
   assert.equal(get('mesh-readout').textContent, '');
   assert.equal(control.hasAttribute('aria-valuetext'), false);
-  assert.ok(back.disabled && get('mesh-latest').disabled);
+  assert.ok(back.disabled && get('mesh-next').disabled && get('mesh-latest').disabled);
 });
 
 test('interrupted mesh checks clear the preview and chart together and recover on a new pass', async t => {

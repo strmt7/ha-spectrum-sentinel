@@ -694,15 +694,21 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       label.scrollWidth > label.clientWidth + 1 || output.scrollWidth > output.clientWidth + 1)
     return next('Duplicate or clipped single-report Bluetooth signal');
   const previous = root.querySelector('#ble-previous');
+  const forward = root.querySelector('#ble-next');
   const latest = root.querySelector('#ble-latest');
   const slider = root.querySelector('#ble-cursor');
-  if (previous.hidden || previous.disabled || [previous, latest].some(button =>
+  if (previous.hidden || previous.disabled || !forward.disabled || [previous, forward, latest].some(button =>
       button.scrollWidth > button.clientWidth + 1 || button.getBoundingClientRect().height < 44))
     return next('Bluetooth change controls unavailable or clipped');
   previous.click();
   if (root.activeElement !== slider || slider.value !== '1' || !previous.disabled ||
       !output.textContent.includes('Scanner coverage changed') || output.scrollWidth > output.clientWidth + 1)
     return next('Could not inspect a scanner change');
+  slider.value = '0';
+  slider.dispatchEvent(new Event('input'));
+  forward.click();
+  if (root.activeElement !== slider || slider.value !== '1' || !forward.disabled)
+    return next('Could not return to the scanner change');
   latest.click();
   if (slider.value !== '2' || latest.getBoundingClientRect().bottom + 6 > output.getBoundingClientRect().top)
     return next('Bluetooth focus outline crowds the time readout');
@@ -874,6 +880,12 @@ const root = loadFixture('partial-cache', false).shadowRoot;
       !root.activeElement.getAttribute('aria-valuetext').includes(context.textContent) ||
       !root.querySelector('#trend-readout').textContent.includes('New Wi-Fi series'))
     return next('Wrong Wi-Fi change selected');
+  const slider = root.querySelector('#trend-cursor');
+  slider.value = '0';
+  slider.dispatchEvent(new Event('input'));
+  root.querySelector('#trend-next').click();
+  if (root.activeElement !== slider || slider.value !== '70')
+    return next('Could not return to the Wi-Fi change');
   root.querySelector('#trend-latest').click();
   if (context.hidden || !context.textContent.includes('2 Wi-Fi interfaces left out.'))
     return next('Previous omissions followed the slider back to the latest report');
@@ -1804,14 +1816,15 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 
 def check_mesh_changes(post, width):
     """Start with the focused mesh slider and navigate changes using native keys."""
-    for expected, change in (
-        (32, "Zigbee Partial check, previously Reported"),
-        (17, "Z-Wave Reported, previously Not accessible"),
-        (39, "Latest"),
+    # Each action returns focus to the slider. Disabled buttons leave the tab order.
+    for expected, change, tabs in (
+        (32, "Zigbee Partial check, previously Reported", 1),
+        (17, "Z-Wave Reported, previously Not accessible", 1),
+        (32, "Zigbee Partial check, previously Reported", 2),
+        (39, "Latest", 2),
     ):
-        press_key(post, "\ue004")  # Previous change
-        if expected == 39:
-            press_key(post, "\ue004")  # Show latest
+        for _ in range(tabs):
+            press_key(post, "\ue004")
         press_key(post, "\ue007")
         if not post(
             "/execute/sync",
@@ -1835,6 +1848,8 @@ def check_mesh_changes(post, width):
             slider.getAttribute('aria-valuetext').includes(change) &&
             get('mesh-readout').textContent.startsWith(index === 39 ? 'Latest' : 'Selected') &&
             section.textContent.includes('→') === (index !== 39) &&
+            get('mesh-next').disabled === (index >= 32) &&
+            get('reports-update').hidden === (index === 39) &&
             get('mesh-latest').disabled === (index === 39) &&
             marks.length === 4 && marks.every(mark => mark.parentElement.children[index] === mark) &&
             bounds.top >= 25 && bounds.bottom <= innerHeight && section.scrollWidth <= section.clientWidth + 1 &&
@@ -4525,11 +4540,19 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   const box = section.getBoundingClientRect();
   const marks = [...section.querySelectorAll('.mesh-band i')];
   const legend = [...section.querySelectorAll('.mesh-legend i')];
-  if (legend.length !== 3 || !legend.every(key => {
+  const loaded = section.querySelector('.mesh-legend [data-state="loaded"]');
+  if (section.querySelector('#mesh-history-summary').textContent !== '4 changes in 40 checks.' ||
+      loaded.parentElement.textContent !== 'Loaded only' || getComputedStyle(loaded).borderStyle !== 'solid' ||
+      loaded.offsetHeight === section.querySelector('.mesh-legend [data-state="reported"]').offsetHeight ||
+      legend.length !== 4 || !legend.every(key => {
     const sample = marks.find(mark => mark.dataset.state === (key.dataset.state || 'not_loaded'));
     return sample && key.offsetHeight > 0 && key.offsetHeight === sample.offsetHeight &&
+      getComputedStyle(key).borderStyle === getComputedStyle(sample).borderStyle &&
       getComputedStyle(key).backgroundColor === getComputedStyle(sample).backgroundColor;
   })) return next('Mesh legend does not match the chart');
+  if ([...section.querySelectorAll('.history-time button')].some(button =>
+      button.getBoundingClientRect().height < 44 || button.scrollWidth > button.clientWidth + 1))
+    return next('Mesh change controls unavailable or clipped');
   if (root.activeElement !== cursor || !cursor.getAttribute('aria-valuetext')?.includes('Partial check') ||
       marks.length !== 160 || marks.some(mark => mark.getBoundingClientRect().width < 2) ||
       box.left < 0 || box.right > innerWidth || box.top < 0 || box.bottom > innerHeight ||

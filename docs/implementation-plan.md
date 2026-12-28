@@ -2781,10 +2781,11 @@ depend on the counts, other fields and WebSocket compression.
 
 On **Nearby activity** and the Bluetooth signal chart, tap or click a time
 to inspect the nearest recorded check. Arrow keys move one check at a time.
-When an earlier change is available, **Previous change** selects the first
-reading after Wi-Fi sources or Bluetooth scanner coverage changed. Press
-Left to compare the reading just before it. The button skips missing
-readings and disappears when no earlier pair remains in the window. The
+**Previous change** and **Next change** select the first reading after
+Wi-Fi sources or Bluetooth scanner coverage changed. Press Left to compare
+the reading just before it. Only adjacent readings on visible lines count.
+Check that the buttons stop at either end and disappear together when no
+changes remain. The
 [focus outline](https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/Properties/outline-offset)
 has space above the Bluetooth readout. **Show latest** resumes live updates.
 Choosing a gap leaves missing values
@@ -2804,11 +2805,18 @@ and allows [pointer cancellation](https://www.w3.org/WAI/WCAG22/Understanding/po
 The **Receiver reports** section explains Wi-Fi and mesh below the filter
 only when the corresponding rows are visible.
 **View mesh history** opens the time slider from Overview when history is available.
-**Mesh availability** keeps one mark per check. Select a position on
+**Mesh history** keeps one mark per check, as in a
+[status history](https://grafana.com/docs/grafana/latest/visualizations/panels-visualizations/visualizations/status-history/).
+Verify that a loaded integration has a hollow mark and its own legend
+entry so it can be distinguished from a report
+[without relying on color](https://www.w3.org/WAI/WCAG22/Understanding/use-of-color.html).
+Select a position on
 [any row](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum)
 to move all rows together. The [slider](https://www.w3.org/WAI/ARIA/apg/patterns/slider/)
-then takes focus for adjustments with the arrow keys. **Previous change** skips
-unchanged checks and compares all rows at the same time. **Show latest**
+then takes focus for adjustments with the arrow keys. Both change buttons
+visit a check once even if several rows changed together. While either
+Sources chart shows an earlier check, verify the timestamp beside
+**Receiver reports** still follows the latest snapshot. **Show latest**
 and the end of the slider both resume live updates. The keyboard checks
 at 320 and 1360 CSS pixels cover navigation, focus and the time readout.
 The clock and check count can move to separate lines. The enlarged

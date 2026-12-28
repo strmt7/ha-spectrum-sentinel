@@ -1228,8 +1228,8 @@
         flex-wrap: wrap; margin-bottom: 16px; padding: 12px 0; border-bottom: 1px solid var(--line);
       }
       .strip > div { min-width: 0; overflow-wrap: anywhere; }
-      #as-of, #preview-clock, #roster-update { display: inline-flex; gap: 7px; align-items: center; }
-      :is(#as-of, #preview-clock, #roster-update):not(:empty)::before {
+      #as-of, #preview-clock, #roster-update, #reports-update { display: inline-flex; gap: 7px; align-items: center; }
+      :is(#as-of, #preview-clock, #roster-update, #reports-update):not(:empty)::before {
         content: ''; width: 14px; height: 14px; flex: none;
         border: 1.5px solid currentColor; border-radius: 50%;
         background: linear-gradient(currentColor 0 0) 50% 30% / 1px 4px no-repeat,
@@ -1414,7 +1414,8 @@
       }
       #preview-update { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--edge-color); }
       #preview-update strong { font-weight: 600; }
-      #preview-clock, #roster-update { min-width: 0; }
+      #preview-clock, #roster-update, #reports-update { min-width: 0; }
+      #reports-update { font-size: var(--caption); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
       #measurements { font-size: var(--body); margin: 0; container: readings / inline-size; }
       #measurement-note {
         margin-top: 12px; font-size: var(--caption); overflow-wrap: anywhere;
@@ -1825,14 +1826,19 @@
       #ble-history input { accent-color: var(--ble); }
       :is(#ble-history, #trend-body) .history-time { padding-top: 6px; row-gap: 6px; }
       .history-time:has(.previous-change:not([hidden])) {
-        display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-        font-size: var(--note);
+        display: grid; grid-template-columns: minmax(0, 1.25fr) repeat(2, minmax(0, 1fr));
+        font-size: var(--note); column-gap: 6px;
       }
       .history-time:has(.previous-change:not([hidden])) input { grid-column: 1 / -1; width: 100%; }
       .history-time:has(.previous-change:not([hidden])) button { padding: 2px; line-height: 1.2; overflow-wrap: anywhere; }
       #trend-time:has(#trend-gap:not([hidden])) { font-size: var(--note); gap: 4px 8px; }
       #trend-time:has(#trend-gap:not([hidden])):has(#trend-previous:not([hidden])) {
-        grid-template-columns: 1fr 1.3fr 1fr;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+      @container activity (width < 28rem) {
+        #trend-time:has(#trend-gap:not([hidden])):has(#trend-previous:not([hidden])) {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
       }
       @container activity (width < 20rem) {
         #trend-time:has(#trend-gap:not([hidden])) input { flex-basis: 100%; }
@@ -2273,17 +2279,29 @@
       #mesh-tracks { display: grid; gap: 10px; margin: 18px 0 12px; }
       .mesh-track { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; justify-content: space-between; }
       .mesh-track > span { color: var(--muted); overflow-wrap: anywhere; }
-      .mesh-band { display: flex; gap: 2px; flex-basis: 100%; min-width: 0; height: 28px; align-items: center; cursor: crosshair; }
+      .mesh-band {
+        display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr);
+        gap: 2px; flex-basis: 100%; min-width: 0; height: 28px; align-items: center; cursor: crosshair;
+      }
       .mesh-legend { display: flex; flex-wrap: wrap; gap: 5px 16px; margin-top: 8px; }
-      .mesh-legend span { display: inline-flex; gap: 6px; align-items: center; }
-      .mesh-legend i { width: 10px; }
-      .mesh-band i { flex: 1; }
+      .mesh-legend span { display: inline-flex; gap: 6px; align-items: center; overflow-wrap: anywhere; }
+      .mesh-legend i { width: 10px; flex: none; }
       :is(.mesh-legend, .mesh-band) i { background: var(--muted); height: 3px; border-radius: 2px; }
-      :is(.mesh-legend, .mesh-band) i:is([data-state="reported"], [data-state="loaded"]) { background: var(--positive); height: 14px; }
+      :is(.mesh-legend, .mesh-band) i[data-state="reported"] { background: var(--positive); height: 14px; }
+      :is(.mesh-legend, .mesh-band) i[data-state="loaded"] { background: transparent; border: 1px solid var(--ref); height: 12px; }
       :is(.mesh-legend, .mesh-band) i[data-state="partial"] { background: var(--alert); height: 8px; }
       .mesh-band i[data-selected] { outline: 2px solid var(--ink); outline-offset: 1px; }
+      @media (forced-colors: active) {
+        :is(.mesh-legend, .mesh-band) i { forced-color-adjust: none; }
+        :is(.mesh-legend, .mesh-band) i:not([data-state="loaded"]) { background: CanvasText; }
+        :is(.mesh-legend, .mesh-band) i[data-state="loaded"] { border-color: CanvasText; }
+        .mesh-band i[data-selected] { outline-color: Highlight; }
+      }
       #mesh-history input { width: 100%; margin: 0; min-height: 44px; accent-color: var(--wave); }
-      #mesh-history .history-time { justify-content: space-between; gap: 0 4px; }
+      #mesh-history .history-time { justify-content: end; gap: 4px; }
+      @container observatory (width < 15rem) {
+        .history-time:has(.previous-change:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
+      }
       #mesh-readout {
         display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
         gap: 4px 12px; font-size: var(--note); font-variant-numeric: tabular-nums;
@@ -2946,6 +2964,7 @@
                 <input id="trend-cursor" aria-label="Time in activity chart" type="range" min="0" max="0" value="0" step="1">
                 <button id="trend-gap" type="button" aria-describedby="trend-note" hidden disabled>Show gap</button>
                 <button id="trend-previous" class="previous-change" type="button" aria-label="Previous change in Wi-Fi sources" hidden disabled>Previous change</button>
+                <button id="trend-next" type="button" aria-label="Next change in Wi-Fi sources" hidden disabled>Next change</button>
                 <button id="trend-latest" type="button" disabled>Show latest</button>
               </div>
               <div id="trend-coverage" class="muted section-note" hidden><p id="trend-wifi-note"></p><p id="trend-ble-note"></p></div>
@@ -3491,6 +3510,7 @@
               <div class="history-time">
                 <input id="ble-cursor" aria-label="Time in Bluetooth signal chart" type="range" min="0" max="0" value="0" step="1">
                 <button id="ble-previous" class="previous-change" type="button" aria-label="Previous change in Bluetooth scanner coverage" hidden disabled>Previous change</button>
+                <button id="ble-next" type="button" aria-label="Next change in Bluetooth scanner coverage" hidden disabled>Next change</button>
                 <button id="ble-latest" type="button" disabled>Show latest</button>
               </div>
               <output id="ble-readout" for="ble-cursor" aria-live="off"></output>
@@ -3526,23 +3546,25 @@
         </details>
       </section>
       <section class="sheet coverage" id="mesh-history" aria-labelledby="mesh-title" hidden>
-        <div class="source-heading"><h2 id="mesh-title" tabindex="-1">Mesh availability</h2></div>
-        <p class="muted subtle">Select a mark or move the slider to compare the same check across networks.</p>
+        <div class="source-heading"><h2 id="mesh-title" tabindex="-1">Mesh history</h2></div>
+        <p class="muted subtle"><span id="mesh-history-summary"></span> Select a mark to compare networks.</p>
         <div class="mesh-legend muted subtle">
-          <span><i data-state="reported" aria-hidden="true"></i>Reported or loaded</span>
-          <span><i data-state="partial" aria-hidden="true"></i>Partial check</span>
-          <span><i aria-hidden="true"></i>No reading</span>
+          <span hidden><i data-state="reported" aria-hidden="true"></i>Reported</span>
+          <span hidden><i data-state="partial" aria-hidden="true"></i>Partial check</span>
+          <span hidden><i data-state="loaded" aria-hidden="true"></i>Loaded only</span>
+          <span hidden><i aria-hidden="true"></i>No reading</span>
         </div>
         <div id="mesh-tracks"></div>
         <output id="mesh-readout" for="mesh-cursor" aria-live="off"></output>
-        <input id="mesh-cursor" aria-label="Time of mesh check" type="range" min="0" max="0" step="1" value="0">
+        <input id="mesh-cursor" aria-label="Time of mesh check" aria-describedby="mesh-history-summary" type="range" min="0" max="0" step="1" value="0">
         <div class="history-time">
-          <button type="button" id="mesh-previous" disabled>Previous change</button>
+          <button type="button" id="mesh-previous" class="previous-change" hidden disabled>Previous change</button>
+          <button type="button" id="mesh-next" hidden disabled>Next change</button>
           <button type="button" id="mesh-latest" disabled>Show latest</button>
         </div>
       </section>
       <section class="sheet coverage" aria-labelledby="coverage-title">
-        <div class="source-heading"><h2 id="coverage-title" tabindex="-1">Receiver reports</h2></div>
+        <div class="source-heading"><h2 id="coverage-title" tabindex="-1">Receiver reports</h2><span id="reports-update" class="muted" hidden></span></div>
         <section id="scanner-review" aria-labelledby="scanner-review-title" hidden>
           <h3 id="scanner-review-title"></h3>
           <p class="muted subtle" id="scanner-review-time"></p>
@@ -7661,16 +7683,40 @@
     return [...reports, 'Median ' + level(row.median_dbm), 'Strongest ' + level(row.strongest_dbm)];
   }
 
+  // Both directions use the same list of observed transitions. Endpoints
+  // stop at the edge of the retained window instead of wrapping around.
+  class ChangeButtons {
+    constructor(previous, next, select) {
+      this.previous = previous;
+      this.next = next;
+      previous.addEventListener('click', () => {
+        if (!previous.disabled) select(this.before);
+      });
+      next.addEventListener('click', () => {
+        if (!next.disabled) select(this.after);
+      });
+    }
+
+    update(changes, index) {
+      this.before = changes.findLast(i => i < index);
+      this.after = changes.find(i => i > index);
+      this.previous.hidden = this.next.hidden = !changes.length;
+      this.previous.disabled = this.before === undefined;
+      this.next.disabled = this.after === undefined;
+    }
+  }
+
   // The selection follows a check timestamp, never an index in a moving window.
   class HistoryPlot {
     #at;
     #plot;
 
-    constructor({ chart, control, output, jump, previous, gap, describe, renderValues, hasReading, fmt }) {
+    constructor({ chart, control, output, jump, previous, next, gap, describe, renderValues, hasReading, onSelection, fmt }) {
       this.fmt = fmt;
       this.jump = jump;
       this.hasReading = hasReading;
-      this.previous = previous;
+      this.changes = new ChangeButtons(previous, next, index => this.#select(index));
+      this.onSelection = onSelection;
       this.gap = gap;
       gap?.addEventListener('click', () => {
         if (!this.#plot || gap.disabled) return;
@@ -7680,9 +7726,6 @@
       });
       jump.addEventListener('click', () => {
         if (this.#plot && !jump.disabled) this.#select(this.#target());
-      });
-      previous.addEventListener('click', () => {
-        if (this.#plot && !previous.disabled) this.#select(this.#previousChange());
       });
       this.renderValues = renderValues;
       this.chart = chart;
@@ -7715,17 +7758,15 @@
       focusChartCursor(this.control);
     }
 
-    #previousChange() {
-      const index = Number(this.control.value);
-      return this.#plot.changes.findLast(i => i < index);
-    }
+    get selectedAt() { return this.#at; }
 
     clear() {
       this.#plot = this.#at = undefined;
       this.chart.replaceChildren();
       this.output.textContent = '';
       this.renderValues?.();
-      this.previous.hidden = this.previous.disabled = true;
+      this.changes.update([], 0);
+      this.onSelection?.();
       if (this.gap) {
         this.gap.hidden = this.gap.disabled = true;
         this.gap.textContent = 'Show gap';
@@ -7790,7 +7831,6 @@
         if (series.some(({ key, breakKey }) => breakKey && rows[i][breakKey] === true &&
             Number.isFinite(rows[i - 1][key]) && Number.isFinite(rows[i][key]))) changes.push(i);
       }
-      this.previous.hidden = !changes.some(i => i < rows.length - 1);
       this.#plot = { rows, x, y, g, cursor, series, clock, changes, gaps };
       const previous = this.#at === undefined ? -1 : rows.findIndex(row => row.at === this.#at);
       control.max = String(rows.length - 1);
@@ -7809,7 +7849,8 @@
       if (fromInput) this.#at = index === rows.length - 1 ? undefined : row.at;
       const latest = index === rows.length - 1;
       const target = this.#target();
-      this.previous.disabled = this.#previousChange() === undefined;
+      this.changes.update(this.#plot.changes, index);
+      this.onSelection?.();
       this.jump.disabled = target < 0 || target === index;
       this.jump.textContent = target >= 0 && target < index ? 'Last reading' : 'Show latest';
       let time = (latest ? 'Latest' : 'Selected') + ' · ' + this.#plot.clock.format(row.at);
@@ -7877,16 +7918,22 @@
     return rows;
   }
 
-  // The slider visits every check. Only the shortcut skips repeated states.
+  // The slider visits every check. Both shortcuts skip repeated states.
   class MeshHistory {
     #rows = [];
     #tracks = [];
     #at;
-    #previous = -1;
+    #changes = [];
 
-    constructor(section, fmt) {
+    get selectedAt() { return this.#at; }
+
+    constructor(section, fmt, onSelection) {
       this.fmt = fmt;
       this.section = section;
+      this.onSelection = onSelection;
+      this.summary = section.querySelector('#mesh-history-summary');
+      this.legend = new Map(Array.from(section.querySelectorAll('.mesh-legend i'),
+        key => [key.dataset.state, key.parentElement]));
       this.control = section.querySelector('#mesh-cursor');
       this.output = section.querySelector('#mesh-readout');
       this.clock = element('bdi', '');
@@ -7898,12 +7945,12 @@
       const selection = element('span', '');
       selection.append(this.prefix, this.clock);
       this.output.append(selection, this.separator, this.position);
-      this.previous = section.querySelector('#mesh-previous');
+      this.buttons = new ChangeButtons(section.querySelector('#mesh-previous'),
+        section.querySelector('#mesh-next'), index => this.#select(index, true));
       this.latest = section.querySelector('#mesh-latest');
       this.container = section.querySelector('#mesh-tracks');
       this.container.addEventListener('click', event => this.#pick(event));
       this.control.addEventListener('input', () => this.#select(Number(this.control.value)));
-      this.previous.addEventListener('click', () => this.#select(this.#previous, true));
       this.latest.addEventListener('click', () => this.#select(this.#rows.length - 1, true));
     }
 
@@ -7926,6 +7973,13 @@
       this.#select(Math.max(0, Math.min(last, index)), true);
     }
 
+    #summarize() {
+      const count = this.#changes.length;
+      const changes = count ? this.fmt.num(count) + (count === 1 ? ' change' : ' changes') : 'No changes';
+      const text = changes + ' in ' + this.fmt.num(this.#rows.length) + ' checks.';
+      if (this.summary.textContent !== text) this.summary.textContent = text;
+    }
+
     update(history, now) {
       const rows = meshChecks(history);
       const families = meshFamilies.filter(([key]) => rows.some(row => row[key] && row[key] !== 'not_configured'));
@@ -7935,11 +7989,15 @@
         this.#rows = [];
         this.#tracks = [];
         this.#at = undefined;
-        this.#previous = -1;
+        this.#changes = [];
+        this.buttons.update([], 0);
+        this.summary.textContent = '';
+        for (const item of this.legend.values()) item.hidden = true;
         this.container.replaceChildren();
         this.control.max = this.control.value = '0';
         this.control.removeAttribute('aria-valuetext');
-        this.latest.disabled = this.previous.disabled = true;
+        this.latest.disabled = true;
+        this.onSelection();
         this.prefix.data = this.clock.textContent = this.separator.textContent = this.position.textContent = '';
         return;
       }
@@ -7947,11 +8005,19 @@
       if (rows.length === this.#rows.length && rows.every((row, i) =>
         row.at === this.#rows[i].at && meshFamilies.every(([key]) => row[key] === this.#rows[i][key]))) {
         // A profile change or a new day can relabel a check without changing its state.
+        this.#summarize();
         const index = Number(this.control.value);
         if (this.output.textContent !== this.#label(index).join(' · ')) this.#select(index);
         return;
       }
       this.#rows = rows;
+      // Changes across several networks at one check are one destination.
+      this.#changes = [];
+      for (let i = 1; i < rows.length; i++) {
+        if (families.some(([key]) => rows[i][key] !== rows[i - 1][key])) this.#changes.push(i);
+      }
+      this.#summarize();
+      const keys = new Set();
       this.control.max = String(rows.length - 1);
       this.#tracks = families.map(([key, name]) => {
         const track = element('div', '');
@@ -7963,11 +8029,13 @@
         for (const row of rows) {
           const mark = element('i', '');
           mark.dataset.state = row[key];
+          keys.add(this.legend.has(row[key]) ? row[key] : undefined);
           band.append(mark);
         }
         track.append(element('strong', name), state, band);
         return { key, name, track, state, band };
       });
+      for (const [key, item] of this.legend) item.hidden = !keys.has(key);
       this.container.replaceChildren(...this.#tracks.map(item => item.track));
       const pinned = rows.findIndex(row => row.at === this.#at);
       this.#select(pinned < 0 ? rows.length - 1 : pinned);
@@ -7986,14 +8054,8 @@
       const latest = index === rows.length - 1;
       this.#at = latest ? undefined : row.at;
       this.control.value = String(index);
-      this.#previous = -1;
-      for (let i = index - 1; i > 0; i--) {
-        if (this.#tracks.some(({ key }) => rows[i][key] !== rows[i - 1][key])) {
-          this.#previous = i;
-          break;
-        }
-      }
-      this.previous.disabled = this.#previous < 0;
+      this.buttons.update(this.#changes, index);
+      this.onSelection();
       this.latest.disabled = latest;
       const [prefix, time, position] = this.#label(index);
       this.prefix.data = prefix + ' · ';
@@ -8669,7 +8731,7 @@
       this.#activity = new HistoryPlot({
         fmt: this.#fmt,
         chart: this.$('trend'), control: this.$('trend-cursor'),
-        gap: this.$('trend-gap'),
+        gap: this.$('trend-gap'), next: this.$('trend-next'),
         output: this.$('trend-readout'), jump: this.$('trend-latest'), previous: this.$('trend-previous'),
         hasReading: (row, series) => series.some(({ key }) => Number.isFinite(row[key])),
         describe: (row, series) => activityReadings.filter(item => series.includes(item))
@@ -8695,6 +8757,7 @@
       });
       this.#signals = new HistoryPlot({
         fmt: this.#fmt,
+        next: this.$('ble-next'), onSelection: () => this.#reportTime(),
         chart: this.$('ble-signal'), control: this.$('ble-cursor'),
         output: this.$('ble-readout'), jump: this.$('ble-latest'), previous: this.$('ble-previous'),
         hasReading: row => row.count > 0,
@@ -8847,7 +8910,7 @@
       };
       this.$('wifi-phy-filter').addEventListener('change', changeFilter);
       this.$('wifi-band-filter').addEventListener('change', changeFilter);
-      this.#meshHistory = new MeshHistory(this.$('mesh-history'), this.#fmt);
+      this.#meshHistory = new MeshHistory(this.$('mesh-history'), this.#fmt, () => this.#reportTime());
       for (const id of ['trace', 'waterfall']) {
         this.$(id).addEventListener('click', event => this.#pickPower(event));
       }
@@ -13726,6 +13789,26 @@
       chartReading(this.$('heat-reading'), frequency, parts);
     }
 
+    #updateStamp(id, clock, first, second) {
+      const at = this.#data?.at;
+      // Match the status strip's seconds unless a selected check shares one.
+      const seconds = Math.floor(at);
+      const updated = clock && Number.isFinite(at)
+        ? clock.format(seconds === Math.floor(first) || seconds === Math.floor(second) ? at : seconds) : '';
+      this.$(id).hidden = !clock;
+      this.#text(id, !clock ? '' : updated ? 'Updated ' + updated : 'Latest update');
+      return updated;
+    }
+
+    // Bluetooth and mesh have independent cursors above the same reports.
+    #reportTime() {
+      const first = this.#signals.selectedAt;
+      const second = this.#meshHistory.selectedAt;
+      const clock = first === undefined && second === undefined ? null
+        : this.#fmt.historyClock(first ?? second, second ?? first, this.#data?.at);
+      this.#updateStamp('reports-update', clock, first, second);
+    }
+
     // The slider only moves through activity counts. The reports around it
     // still follow the snapshot, which can arrive between two chart checks.
     #activityScope(clock, selectedAt) {
@@ -13734,13 +13817,7 @@
       this.$('trend-body').toggleAttribute('data-historical', historical);
       if (historical) slider.setAttribute('aria-describedby', 'trend-scope');
       else slider.removeAttribute('aria-describedby');
-      const at = this.#data?.at;
-      // Match the status strip's seconds unless the two instants share one.
-      const seconds = Math.floor(at);
-      const updated = historical && Number.isFinite(at)
-        ? clock.format(seconds === Math.floor(selectedAt) ? at : seconds) : '';
-      this.$('roster-update').hidden = !historical;
-      this.#text('roster-update', !historical ? '' : updated ? 'Updated ' + updated : 'Latest update');
+      const updated = this.#updateStamp('roster-update', clock, selectedAt);
       const preview = historical && ['sensor-preview', 'noise-preview', 'overview-wifi-plot']
         .some(id => !this.$(id).hidden);
       this.$('preview-update').hidden = !preview;
