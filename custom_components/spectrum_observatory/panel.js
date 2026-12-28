@@ -9032,6 +9032,8 @@
       const label = menu ? 'Sections' : from?.heading.id === 'ble-title' ? 'Bluetooth'
         : from ? from.heading.textContent : 'Overview';
       report.origin = origin;
+      // The button may be detached before Back is used. Keep its section.
+      report.originHeading = from?.heading;
       const direct = target.id === 'wifi-link-table' || origin.closest('#measurements');
       report.region = direct && target.matches('[role="region"]') ? target : undefined;
       report.source = origin.dataset.interface ?? origin.dataset.observer;
@@ -9048,7 +9050,7 @@
     forget(id) {
       const report = this.#reports.get(id);
       if (!report?.origin) return;
-      report.origin = report.source = report.region = undefined;
+      report.origin = report.originHeading = report.source = report.region = undefined;
       report.back.hidden = true;
       report.back.removeAttribute('data-menu');
       report.back.textContent = '';
@@ -9056,18 +9058,17 @@
     }
 
     #return(report) {
-      const { origin, shortcut, source } = report;
+      const { origin, originHeading, shortcut, source } = report;
       if (!origin || report.back.closest('[hidden]')) return;
       this.forget(report.heading.id);
-      const from = this.#report(origin);
       if (origin === shortcut) this.#expand(true);
-      else if (!from) this.showOverview();
+      else if (!originHeading) this.showOverview();
       // Overview rebuilds its band buttons on each poll. A replaced adapter
       // or a missing band must not transfer focus to a different measurement.
       const current = origin.dataset.band ? matchingBandButton(this.bands, origin) : origin;
       const usable = current?.isConnected && !current.disabled && !current.closest('[hidden], details:not([open])') &&
         (current.dataset.interface ?? current.dataset.observer) === source;
-      const fallback = from ? from.heading : origin === shortcut ? this.toggle : this.fallback;
+      const fallback = originHeading ?? (origin === shortcut ? this.toggle : this.fallback);
       const target = usable ? current : fallback;
       target.focus({ preventScroll: true });
       target.scrollIntoView?.({ block: 'center', behavior: 'instant' });
@@ -9612,18 +9613,6 @@
       this.$('sensor-toggle').addEventListener('click', event => {
         this.#showSensors(event.currentTarget.getAttribute('aria-expanded') !== 'true');
       });
-      this.$('wifi-alternative').addEventListener('click', ({ currentTarget }) => {
-        if (currentTarget.value && this.#currentReading(currentTarget)) this.#inspectWifi(currentTarget.value);
-      });
-      this.$('wifi-current-results').addEventListener('click', ({ currentTarget }) => {
-        if (!this.#currentReading(currentTarget)) return;
-        const row = Array.from(this.$('wifi-channel-bars').children)
-          .find(item => item.dataset.frequency === currentTarget.value);
-        if (!row) return;
-        row.querySelector('details').open = true;
-        row.querySelector('summary').focus({ preventScroll: true });
-        row.scrollIntoView?.({ block: 'center' });
-      });
       this.#compareCounts = this.#bindWifiComparison('count', 'Wi-Fi interfaces', (button, item) =>
         this.#countButton(button, item));
       this.#showWifiLimits = this.#bindWifiLimits();
@@ -9912,21 +9901,6 @@
         this.#wifiBand = button.dataset.band;
         this.#wifiBands();
         this.#inspectSource('wifi-hardware-title', button);
-      });
-      this.$('wifi-band-other').addEventListener('click', ({ currentTarget }) => {
-        if (!this.#bandChoice || !this.#currentReading(currentTarget)) return;
-        this.#wifiPhy = this.#removedPhy = '';
-        this.#wifiBand = inventoryKey(this.#bandChoice);
-        this.#wifiBands();
-        this.$('wifi-band-filter').focus();
-      });
-      this.$('wifi-view-phy').addEventListener('click', ({ currentTarget }) => {
-        if (!this.#currentReading(currentTarget)) return;
-        this.#bandChoice = undefined;
-        this.#wifiBand = this.#removedPhy = '';
-        this.#wifiPhy = currentTarget.dataset.phy;
-        this.#wifiBands();
-        this.#inspectSource('wifi-hardware-title', currentTarget);
       });
       this.$('wifi-interface-list').addEventListener('click', event => {
         const button = event.target.closest('button[data-observer]');
@@ -11073,13 +11047,22 @@
       }
     }
 
-    // The inspector follows a name. A focused shortcut and its return
-    // destination also need continuity across reports with that name.
-    #trackWifiShortcut(link, identity, fallback) {
-      if (link.dataset.interface === identity) return;
-      if (this.shadowRoot.activeElement === link) this.$(fallback).focus();
-      if (identity) link.dataset.interface = identity;
-      else delete link.dataset.interface;
+    // A native press belongs to one destination, even if a replacement
+    // has the same label. Keep the node when only the readings change.
+    #wifiAction(id, identity, fallback, activate) {
+      const current = this.$(id);
+      if (current.dataset.interface === identity) return current;
+      if (this.shadowRoot.activeElement === current) this.$(fallback).focus();
+      current.onclick = null;
+      delete current.dataset.interface;
+      if (!identity) return current;
+      const next = current.cloneNode(false);
+      next.dataset.interface = identity;
+      next.onclick = () => {
+        if (this.#currentReading(next)) activate(next);
+      };
+      current.replaceWith(next);
+      return next;
     }
 
     #wifiTarget(id, candidates, identify = wifiInterfaceKey) {
@@ -11090,24 +11073,11 @@
     }
 
     #wifiShortcut(id, identity, observer) {
-      const link = this.$(id);
-      if (identity === link.dataset.interface) return;
-      // Retire the button, including an unfinished press, before assigning
-      // a replacement. A returning interface gets a fresh button too.
-      this.#trackWifiShortcut(link, undefined, 'go-sources');
-      link.onclick = null;
-      link.dataset.observer = '';
-      if (identity) {
-        const next = link.cloneNode(true);
-        next.dataset.interface = identity;
-        next.dataset.observer = observer ?? '';
-        next.onclick = () => {
-          if (!this.#currentReading(next)) return;
-          if (observer) this.#inspectWifi(observer, next);
-          else this.#inspectSource('wifi-link-detail', next);
-        };
-        link.replaceWith(next);
-      }
+      const link = this.#wifiAction(id, identity, 'go-sources', button => {
+        if (observer) this.#inspectWifi(observer, button);
+        else this.#inspectSource('wifi-link-detail', button);
+      });
+      if (link.dataset.observer !== (observer ?? '')) link.dataset.observer = observer ?? '';
     }
 
     #inspectWifi(key, origin) {
@@ -11919,15 +11889,16 @@
     }
 
     #offerWifiChannels({ adapters, primary }, rowCount) {
-      const button = this.$('wifi-alternative');
       // Keep the named destination across reordering. Never change the
       // action under keyboard focus when that destination goes away.
       let target;
       if (!rowCount && primary?.top.length) {
-        const previous = adapters.find(item => item.key === button.value);
+        const key = this.$('wifi-alternative').value;
+        const previous = adapters.find(item => item.key === key);
         target = previous?.top.length ? previous : primary;
       }
-      this.#trackWifiShortcut(button, target && wifiChannelKey(target), 'wifi-title');
+      const button = this.#wifiAction('wifi-alternative', target && wifiChannelKey(target),
+        'wifi-title', link => this.#inspectWifi(link.value));
       button.hidden = !target;
       button.value = target?.key ?? '';
       this.#text('wifi-alternative', target ? 'View channels from ' + target.label : '');
@@ -12134,7 +12105,6 @@
 
     #wifiRadioShortcut(observed, {ids, units}) {
       const {candidates, linked: matches} = this.#wifiReport.local;
-      const button = this.$('wifi-view-phy');
       const phy = observed?.local_phy;
       const linked = matches.has(observed);
       let note = '';
@@ -12156,7 +12126,14 @@
       const permission = linked ? allowedRadios(observed, units) : '';
       this.$('wifi-allowed').hidden = !permission;
       this.#text('wifi-allowed', permission ? permission + '. This setting doesn’t show which radio is in use.' : '');
-      this.#trackWifiShortcut(button, linked ? wifiInterfaceKey(observed) : undefined, 'wifi-title');
+      const identity = linked ? wifiInterfaceKey(observed) : undefined;
+      const button = this.#wifiAction('wifi-view-phy', identity, 'wifi-title', link => {
+        this.#bandChoice = undefined;
+        this.#wifiBand = this.#removedPhy = '';
+        this.#wifiPhy = link.dataset.phy;
+        this.#wifiBands();
+        this.#inspectSource('wifi-hardware-title', link);
+      });
       button.hidden = !linked;
       if (linked) button.dataset.phy = String(phy);
       else delete button.dataset.phy;
@@ -12278,7 +12255,16 @@
       const frequency = observed?.surveyReading?.frequency_mhz;
       const current = frequency == null ? null : rows.find(row =>
         row.frequency_mhz === frequency && Number.isSafeInteger(row.count) && row.count > 0);
-      const shortcut = this.$('wifi-current-results');
+      const cache = observed && wifiChannelKey(observed);
+      const identity = current ? JSON.stringify([cache, frequency]) : undefined;
+      const shortcut = this.#wifiAction('wifi-current-results', identity, 'wifi-title', link => {
+        const row = Array.from(this.$('wifi-channel-bars').children)
+          .find(item => item.dataset.frequency === link.value);
+        if (!row) return;
+        row.querySelector('details').open = true;
+        row.querySelector('summary').focus({ preventScroll: true });
+        row.scrollIntoView?.({ block: 'center' });
+      });
       shortcut.hidden = !current;
       shortcut.value = current ? String(frequency) : '';
       this.#text('wifi-current-results', current
@@ -12293,7 +12279,6 @@
       this.#text('wifi-channel-chart-note', limit +
         'One access point can broadcast several network names. ' + channelGuidance(shown));
       // Keep the user's selection by name, but scope local view state to this cache.
-      const cache = observed && wifiChannelKey(observed);
       this.#channelBars(this.$('wifi-channel-bars'), cache, shown);
       this.$('wifi-channel-viz').hidden = !top.length;
       this.#channelTable(cache, rows);
@@ -12897,7 +12882,15 @@
       this.#text('wifi-band-status', missing ? source + ' doesn’t list ' + label + '.' + fallback : '');
       const elsewhere = missing && this.#wifiPhy && all.some(row =>
         boundedInt(row.phy, 0, 0xffffffff) && inventoryKey(row) === inventoryKey(missing));
-      this.$('wifi-band-other').hidden = !elsewhere;
+      const key = elsewhere ? inventoryKey(missing) : undefined;
+      const identity = elsewhere ? JSON.stringify([this.#wifiPhy, key]) : undefined;
+      const link = this.#wifiAction('wifi-band-other', identity, 'wifi-hardware-title', () => {
+        this.#wifiPhy = this.#removedPhy = '';
+        this.#wifiBand = key;
+        this.#wifiBands();
+        this.$('wifi-band-filter').focus();
+      });
+      link.hidden = !elsewhere;
       this.#text('wifi-band-other', elsewhere ? 'Show ' + label + ' across adapters' : '');
     }
 

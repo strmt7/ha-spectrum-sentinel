@@ -288,6 +288,27 @@ the selected adapter and timing chart. Swap again, then use Back.
 The main shortcut should be visible and point to Radio 1. Exercise
 mouse input at 1360px and touch input at 320px with enlarged text.
 
+## Wi-Fi shortcuts on Sources
+
+Run `node --test tests/panel/wifi-shortcuts.mjs`. Change a channel
+count while the operating channel button has focus. It should keep focus
+and show the new count. Change the frequency or replace the channel
+cache. Activating the original button must leave the new details closed.
+Repeat with a different interface, another administrator and a missing
+band that returns and disappears again.
+
+In [hosted Chrome](../tests/sidebar_browser.py), hold Space on **View
+Adapter 8**. Replace the interface with another one of the same name
+and adapter number, then release. Verify that focus moves to Wi-Fi
+channels and the adapter filter stays clear. Repeat with a mouse at
+1360px and touch at 320px. Change to Adapter 0 before releasing over
+the new button. Only a fresh press should open that adapter. Replace
+the interface again, then press Escape. Check that the Wi-Fi channels
+heading is visible and focused. These tests exercise native
+[button activation](https://www.w3.org/WAI/ARIA/apg/patterns/button/)
+and [pointer cancellation](https://www.w3.org/WAI/WCAG22/Understanding/pointer-cancellation.html)
+in a synthetic panel. They don’t simulate a physical disconnect.
+
 ## Wi-Fi link navigation
 
 Run `node --test tests/panel/link-navigation.mjs`. The [fixtures](../tests/panel/link-navigation.mjs)

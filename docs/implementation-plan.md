@@ -339,10 +339,22 @@ an unwanted switch from Adapter 0 to Adapter 8, misplaced focus after
 expiry and a redraw for an unrelated update. All 139 related cases passed
 after the filters started using the same selection checks and the chart
 began reusing unchanged bars. Verify the count, scale and accessible name
-in the enlarged phone view. Next, check whether a refresh can redirect
-an interface shortcut while a key or pointer is held down.
+in the enlarged phone view.
 The inventory can identify the current adapter number. Two devices with
 identical reports and no observed gap can’t be distinguished by this view.
+
+**Shortcut review after [a19d73d](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52385479720).**
+All eight hosted jobs passed. The enlarged phone capture shows the
+adapter and band above the scale, with 13 of 14 beside “Not disabled”.
+The candidate matched all 324 files in the GitHub archive. Four
+[Sources tests](verification.md#wi-fi-shortcuts-on-sources) reproduced
+late presses opening the wrong adapter, alternate interface, operating
+channel or band. Overview and Sources now replace the button when its
+destination changes. A count change keeps focus. Back remembers the
+original section after the button is gone. Check Space, mouse and touch
+across a refresh in hosted Chrome. Next, check whether the other views
+keep keyboard and pointer actions attached to the original reading,
+especially when the receiver roster changes.
 Keep the observed UX-1 study separate from browser fixtures.
 
 **Decision after review.** Keep REL-2 on hold until the review and

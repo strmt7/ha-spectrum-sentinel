@@ -3116,6 +3116,147 @@ def check_sensor_units(post, width, capture=None, capture_guide=None):
     )
 
 
+def check_adapter_press(post, width):
+    """Keep Sources on the original section through a held key, pointer and Back."""
+    ready = post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[0], scenario = {revision:1, phy:8};
+const root = loadFixture('wifi-radio-shortcut', true, scenario).shadowRoot;
+const get = id => root.getElementById(id);
+const button = () => get('wifi-view-phy');
+requestAnimationFrame(() => {
+  get('tab-sources').click();
+  const first = button();
+  window.adapterPress = {root, get, button, first, scenario};
+  first.focus();
+  first.addEventListener('keydown', e => {
+    if (e.isTrusted && e.key === ' ') scenario.space = true;
+  }, {once:true});
+  done(first.textContent === 'View Adapter 8' && root.activeElement === first);
+});
+""",
+            "args": [],
+        },
+    )
+    if not ready:
+        raise AssertionError(f"Missing adapter shortcut at {width}px")
+
+    def replace_adapter(phy):
+        post(
+            "/execute/async",
+            {
+                "script": """
+const [phy, done] = arguments;
+const {get, scenario} = window.adapterPress;
+scenario.phy = phy;
+scenario.revision++;
+get('refresh').click();
+requestAnimationFrame(() => requestAnimationFrame(() => done(true)));
+""",
+                "args": [phy],
+            },
+        )
+
+    send_keys(post, [("keyDown", "\ue00d")])
+    try:
+        replace_adapter(8)
+    finally:
+        send_keys(post, [("keyUp", "\ue00d")])
+    position = post(
+        "/execute/sync",
+        {
+            "script": """
+const state = window.adapterPress;
+const {root, get, button, first, scenario} = state;
+const next = state.next = button();
+if (!scenario.space || first.isConnected || next.textContent !== 'View Adapter 8' ||
+    root.activeElement !== get('wifi-title') || get('wifi-phy-filter').value) return null;
+next.scrollIntoView({block:'center', behavior:'instant'});
+const box = next.getBoundingClientRect();
+const x = Math.round(box.left + box.width/2), y = Math.round(box.top + box.height/2);
+next.addEventListener('pointerdown', e => {
+  if (e.isTrusted) scenario.pointer = e.pointerType;
+}, {once:true});
+return box.height >= 44 && root.elementFromPoint(x,y) === next ? [x,y] : null;
+""",
+            "args": [],
+        },
+    )
+    if not position:
+        raise AssertionError(f"Space followed a replaced interface at {width}px")
+    x, y = position
+    pointer = pointer_actions(
+        post,
+        width,
+        [
+            {"type": "pointerMove", "x": x, "y": y, "duration": 0},
+            {"type": "pointerDown", "button": 0},
+        ],
+    )
+    try:
+        replace_adapter(0)
+    finally:
+        pointer_actions(post, width, [{"type": "pointerUp", "button": 0}])
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+const [x, y, pointer, done] = arguments;
+const {root, get, button, next, scenario} = window.adapterPress;
+requestAnimationFrame(() => {
+  const link = button();
+  const selected = get('wifi-phy-filter').value;
+  const hit = root.elementFromPoint(x,y);
+  if (scenario.pointer !== pointer || next.isConnected || link.textContent !== 'View Adapter 0' ||
+      selected || hit !== link)
+    return done({pressed:scenario.pointer, selected, old:next.isConnected, hit:hit?.id, text:link.textContent});
+  done(true);
+});
+""",
+            "args": [x, y, pointer],
+        },
+    )
+    if result is not True:
+        raise AssertionError(f"Adapter changed under {pointer} at {width}px. {result}")
+    select_at(post, width, x, y)
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[0], {root, get} = window.adapterPress;
+requestAnimationFrame(() => done(root.activeElement === get('wifi-hardware-title') &&
+  get('wifi-phy-filter').value === '0' && get('wifi-hardware-rows').children.length === 2));
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError(f"Fresh {pointer} press missed Adapter 0 at {width}px")
+    replace_adapter(8)
+    press_key(post, "\ue00c")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const {root, get} = window.adapterPress;
+delete window.adapterPress;
+const title = get('wifi-title');
+const box = title.getBoundingClientRect();
+return !get('page-sources').hidden && root.activeElement === title &&
+  box.top >= document.querySelector('.fixture').getBoundingClientRect().bottom && box.bottom <= innerHeight;
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            f"Back missed Wi-Fi channels after replacement at {width}px"
+        )
+    print(
+        f"PASS: Adapter replacement during Space and {pointer} preserved Back at {width}px"
+    )
+
+
 def check_radio_swap(post, width):
     """Release on the same spot after another radio takes over timing."""
     position = post(
@@ -8331,6 +8472,7 @@ def exercise(root, session, output):
             check_radio_return(post, width)
             check_overview_shortcut(post, width)
             check_radio_swap(post, width)
+            check_adapter_press(post, width)
             check_link_navigation(post, width)
             check_measurement_return(post, width)
             check_sensor_reload(post, width)
@@ -10447,6 +10589,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     check_radio_return(post, 320)
     check_overview_shortcut(post, 320)
     check_radio_swap(post, 320)
+    check_adapter_press(post, 320)
     check_link_navigation(
         post,
         320,

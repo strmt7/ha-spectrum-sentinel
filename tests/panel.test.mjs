@@ -11,6 +11,7 @@ import './panel/link-navigation.mjs';
 import './panel/link-comparison.mjs';
 import './panel/traffic.mjs';
 import './panel/selection.mjs';
+import './panel/wifi-shortcuts.mjs';
 import './panel/measurement-return.mjs';
 import './panel/reports.mjs';
 import './panel/report-refresh.mjs';
@@ -5170,54 +5171,6 @@ test('Wi-Fi continuity keeps a multi-channel noise button only for the same set 
   assert.equal(list.childElementCount, 0);
 });
 
-test('Wi-Fi continuity moves focus off shortcuts when the same names report a different interface', async t => {
-  const {poll} = controlTimers(t);
-  const source = structuredClone(live.wifi_sources[0]);
-  source.id = 'Home Assistant';
-  source.backend = 'nl80211';
-  const [radio] = source.interfaces;
-  Object.assign(radio, {local_phy:0, interface_revision:1, channel_revision:1, tx_levels:[{mbm:1250}]});
-  const missing = {name:'other', state:'unavailable', channels:[], survey:[], local_phy:1, interface_revision:1};
-  source.interfaces.push(missing);
-  const {root} = mount(t, () => ({...empty, wifi_sources:[source]}));
-  const get = id => root.getElementById(id);
-  const refresh = async () => { poll(); await tick(); };
-  await tick();
-  for (const [id, adapter, field] of [
-    ['wifi-count-link', radio, 'channel_revision'], ['wifi-tx-link', radio, 'interface_revision'],
-    ['wifi-cache-link', missing, 'local_phy'],
-  ]) {
-    const link = get(id);
-    assert.ok(!link.hidden);
-    link.focus();
-    source.interfaces.reverse();
-    await refresh();
-    assert.equal(root.activeElement, link);
-    adapter[field]++;
-    await refresh();
-    assert.equal(root.activeElement, get('go-sources'), id);
-    link.click();
-    assert.ok(get('page-sources').hidden);
-    get(id).click();
-    assert.equal(root.activeElement, get('wifi-title'));
-    adapter[field]++;
-    await refresh();
-    get('wifi-title').nextElementSibling.click();
-    assert.equal(root.activeElement, get('go-sources'), 'return from ' + id);
-  }
-  get('wifi-cache-link').click();
-  const alternative = get('wifi-alternative');
-  alternative.focus();
-  await refresh();
-  assert.equal(root.activeElement, alternative);
-  radio.channel_revision++;
-  await refresh();
-  assert.equal(root.activeElement, get('wifi-title'));
-  assert.equal(get('wifi-select').value, 'Home Assistant:other');
-  alternative.click();
-  assert.equal(get('wifi-select').value, 'Home Assistant:wifi0');
-});
-
 test('Wi-Fi noise counts interfaces and shares the inspector’s local adapter grouping without rebuilding on clicks', async t => {
   const {poll} = controlTimers(t);
   const interfaces = [0, 0, 8, 8].map((local_phy, i) => ({
@@ -7278,53 +7231,6 @@ test('independent receive and transmit time works without a busy or noise readin
   assert.ok(get('overview-wifi-plot').hidden);
 });
 
-test('Wi-Fi recovery names a reporting adapter and never silently switches the selected source', async t => {
-  const { poll } = controlTimers(t);
-  const local = live.wifi_sources[0];
-  const relay = { ...local, id: 'relay' };
-  const lost = { id: 'upstairs', state: 'stale', interfaces: [] };
-  let sources = [local, lost, relay];
-  const { root, dom, requests } = mount(t, () => ({ ...empty, wifi_sources: sources }), {}, false, 'sources');
-  await tick();
-  const get = id => root.getElementById(id);
-  const action = get('wifi-alternative');
-  const select = get('wifi-select');
-  const refresh = async list => { sources = list; poll(); await tick(); };
-  assert.equal(action.hidden, true);
-  select.value = lost.id;
-  select.dispatchEvent(new dom.window.Event('change'));
-  assert.equal(action.hidden, false);
-  assert.equal(action.textContent, `View channels from ${local.id} / wifi0`);
-  assert.equal(action.childElementCount, 0);
-  action.focus();
-  await refresh([relay, local, lost]);
-  assert.equal(action.value, `${local.id}:wifi0`);
-  assert.equal(root.activeElement, action);
-  await refresh([relay, lost]);
-  assert.equal(root.activeElement, get('wifi-title'));
-  assert.equal(action.value, 'relay:wifi0');
-  assert.equal(select.value, lost.id);
-  action.focus();
-  await refresh([{ ...relay, state: 'stale' }, lost]);
-  assert.equal(root.activeElement, get('wifi-title'));
-  assert.equal(action.hidden, true);
-  assert.equal(action.value, '');
-  assert.equal(action.textContent, '');
-  action.click();
-  assert.equal(select.value, lost.id);
-  await refresh([local]);
-  assert.equal(select.value, '');
-  const before = requests.length;
-  action.click();
-  assert.equal(requests.length, before);
-  assert.equal(select.value, `${local.id}:wifi0`);
-  assert.equal(get('wifi-table').hidden, false);
-  assert.equal(root.activeElement, get('wifi-title'));
-  assert.equal(action.hidden, true);
-  await refresh([relay, lost, local]);
-  assert.equal(select.value, `${local.id}:wifi0`);
-});
-
 test('channel survey explanations follow the selected adapter and clear on expiry or recovery', async t => {
   const local = live.wifi_sources[0];
   const iface = { ...local.interfaces[0], survey: [], survey_issue: 'denied' };
@@ -7607,54 +7513,6 @@ test('Wi-Fi table search keeps both scales together and uses exact channel and l
   assert.equal(root.activeElement, get('wifi-empty'));
 });
 
-test('Operating channel opens its exact frequency even below the twelve leading channels', async t => {
-  const timers = controlTimers(t);
-  const local = structuredClone(live.wifi_sources[0]);
-  const radio = local.interfaces[0];
-  const make = (frequency_mhz, count) => ({
-    ...radio.channels[0], band: 'Other', channel: null, frequency_mhz, count,
-  });
-  const leaders = Array.from({ length: 12 }, (_, i) => make(915 + i, 3));
-  const exact = make(915.005, 1);
-  radio.channels = [...leaders, exact];
-  radio.survey[0].frequency_mhz = 915.005;
-  local.count = 37;
-  const { root, requests } = mount(t, () => ({ ...empty, wifi_sources: [local] }), {}, false, 'sources');
-  const get = id => root.getElementById(id);
-  await tick();
-  const link = get('wifi-current-results');
-  const list = get('wifi-channel-bars');
-  assert.equal(link.hidden, false);
-  assert.equal(link.textContent, 'View 1 result on this frequency');
-  assert.equal(list.children.length, 13);
-  assert.match(get('wifi-channel-chart-note').textContent, /plus the operating channel/);
-  const before = requests.length;
-  link.click();
-  const target = list.lastElementChild;
-  assert.equal(target.dataset.frequency, '915.005');
-  assert.ok(target.querySelector('details').open);
-  assert.equal(root.activeElement, target.querySelector('summary'));
-  assert.equal(requests.length, before);
-  link.focus();
-  radio.survey[0].frequency_mhz = 915.006;
-  await timers.advance(1);
-  assert.equal(link.hidden, true);
-  assert.equal(link.value, '');
-  assert.equal(link.textContent, '');
-  assert.equal(root.activeElement, get('wifi-title'));
-  assert.equal(list.children.length, 12);
-  link.click();
-  assert.equal(list.querySelector('details[open]'), null);
-  radio.survey[0].frequency_mhz = 915;
-  await timers.advance(1);
-  assert.equal(link.textContent, 'View 3 results on this frequency');
-  assert.equal(list.children.length, 12);
-  local.state = 'stale';
-  await timers.advance(1);
-  assert.ok(link.hidden);
-  assert.equal(list.childElementCount, 0);
-});
-
 test('Expanded Wi-Fi channels follow the frequency through new rankings and expire with their source', async t => {
   const { poll } = controlTimers(t);
   const local = structuredClone(live.wifi_sources[0]);
@@ -7906,16 +7764,21 @@ test('an unconfirmed adapter loses both shortcuts and permissions without hiding
   target.inventory_matched = true;
   await timers.advance(1);
   assert.equal(list.children.length,2);
-  assert.ok(!jump.hidden && get('match-note').hidden);
+  assert.ok(!jump.isConnected);
+  const restored = get('view-phy');
+  assert.ok(!restored.hidden && get('match-note').hidden);
   assert.equal(get('match-note').textContent,'');
-  jump.focus();
+  restored.focus();
+  jump.click();
+  assert.equal(root.activeElement, restored);
   target.inventory_matched = false;
   await timers.advance(1);
   assert.equal(root.activeElement,get('title'));
   const select = get('select');
   select.value = 'Home Assistant:radio-4';
   select.dispatchEvent(new dom.window.Event('change'));
-  assert.ok(!jump.hidden && get('match-note').hidden);
+  assert.ok(!restored.isConnected);
+  assert.ok(!get('view-phy').hidden && get('match-note').hidden);
   assert.match(get('allowed').textContent,/All radios allowed/);
   peer.inventory_matched = false;
   await timers.advance(1);
@@ -8563,172 +8426,6 @@ test('radio details open only matching local interfaces and keep focus tied to t
   await timers.advance(1);
   assert.ok(get('wifi-interfaces').hidden);
   assert.deepEqual(labels(),[]);
-});
-
-test('same-name Wi-Fi replacements release both shortcuts even with no channels', async t => {
-  const timers = controlTimers(t);
-  const iface = {name:'radio-17', local_phy:8, interface_revision:1, state:'waiting', channels:[], survey:[]};
-  const source = {id:'Home Assistant', backend:'nl80211', state:'waiting', interfaces:[iface]};
-  const data = {...empty, wifi_sources:[source],
-    wifi_hardware:{state:'reported', bands:[], antennas:[{phy:8,available_rx:2}]}};
-  const {root} = mount(t, () => data, {}, false, 'sources');
-  await tick();
-  const get = id => root.getElementById(id);
-  const list = get('wifi-interface-list');
-  const first = list.firstElementChild;
-  first.focus();
-  iface.channel_revision = 7;
-  await timers.advance(1);
-  assert.equal(root.activeElement,first);
-  iface.interface_revision = 8;
-  await timers.advance(1);
-  assert.equal(root.activeElement,get('wifi-hardware-title'));
-  assert.ok(!first.isConnected);
-  assert.equal(list.firstElementChild.textContent,'radio-17');
-  const jump = get('wifi-view-phy');
-  jump.focus();
-  await timers.advance(1);
-  assert.equal(root.activeElement,jump);
-  iface.interface_revision = 9;
-  await timers.advance(1);
-  assert.equal(root.activeElement,get('wifi-title'));
-  assert.ok(!jump.hidden);
-  jump.click();
-  assert.equal(root.activeElement, get('wifi-hardware-title'));
-  iface.interface_revision = 10;
-  await timers.advance(1);
-  get('wifi-hardware-title').nextElementSibling.click();
-  assert.equal(root.activeElement, get('wifi-title'));
-  delete iface.interface_revision;
-  await timers.advance(1);
-  list.firstElementChild.focus();
-  source.backend = 'iw';
-  await timers.advance(1);
-  assert.equal(root.activeElement,get('wifi-hardware-title'));
-});
-
-test('channel shortcut follows explicit local radio numbers only and resets old filters', async t => {
-  const timers = controlTimers(t);
-  const a = {band:'2.4 GHz', phy:0, low_khz:2412000, high_khz:2484000, reported:14, disabled:0};
-  const b = {...a, phy:8};
-  const c = {...a, band:'5 GHz', low_khz:5180000, high_khz:5825000};
-  const hardware = {state:'reported', bands:[a,b,c], antennas:[{phy:6, available_rx:2}]};
-  const iface = {name:'radio-8', local_phy:0, state:'waiting', channels:[], survey:[]};
-  const local = {id:'Home Assistant', backend:'nl80211', state:'waiting', interfaces:[iface]};
-  const relay = {...local, id:'relay'};
-  const data = {...empty, wifi_hardware:hardware, wifi_sources:[local]};
-  const {root,dom,requests} = mount(t, () => data, {}, false, 'sources');
-  await tick();
-  const get = id => root.getElementById(id);
-  const jump = get('wifi-view-phy');
-  const select = (id,value) => {
-    get(id).value = value;
-    get(id).dispatchEvent(new dom.window.Event('change'));
-  };
-  select('wifi-band-filter','5 GHz');
-  assert.equal(jump.textContent, 'View Adapter 0');
-  const before = requests.length;
-  jump.click();
-  assert.equal(requests.length, before);
-  assert.equal(get('wifi-phy-filter').value,'0');
-  assert.equal(get('wifi-band-filter').value,'');
-  assert.equal(get('wifi-hardware-rows').children.length,2);
-  assert.equal(root.activeElement, get('wifi-hardware-title'));
-  data.wifi_sources = [local,relay];
-  await timers.advance(1);
-  select('wifi-select','relay:radio-8');
-  assert.ok(jump.hidden);
-  select('wifi-select','Home Assistant:radio-8');
-  assert.ok(!jump.hidden);
-  jump.focus();
-  hardware.state = 'stale';
-  await timers.advance(1);
-  assert.ok(jump.hidden);
-  assert.equal(root.activeElement,get('wifi-title'));
-  hardware.state = 'reported';
-  for (const id of [9, '0', null, undefined, -1, false]) {
-    iface.local_phy = id;
-    await timers.advance(1);
-    assert.ok(jump.hidden);
-    assert.equal(jump.dataset.phy, undefined);
-  }
-  iface.local_phy = 6;
-  local.backend = 'iw';
-  await timers.advance(1);
-  jump.click();
-  assert.equal(get('wifi-phy-filter').value,'6');
-  assert.ok(get('wifi-band-viz').hidden);
-  assert.ok(!get('wifi-antennas').hidden);
-  local.interfaces = [iface, {...iface, local_phy:8}];
-  await timers.advance(1);
-  assert.ok(jump.hidden);
-  local.interfaces = [iface];
-  local.state = 'stale';
-  await timers.advance(1);
-  assert.ok(jump.hidden);
-});
-
-test('a missing band can be found on another adapter without transferring the selection', async t => {
-  const timers = controlTimers(t);
-  const a = {band:'2.4 GHz', phy:0, low_khz:2412000, high_khz:2484000, reported:14, disabled:1};
-  const b = {band:'Band 9', phy:0, low_khz:1300125, high_khz:1300125, reported:1, disabled:0};
-  const other = {...b,phy:8};
-  const adjacent = {...b,low_khz:1300000,high_khz:1300000};
-  const hardware = {state:'reported', bands:[a,b,other]};
-  const {root,dom,requests,setViewer} = mount(t, () => ({...empty,wifi_hardware:hardware}));
-  await tick();
-  const get = id => root.getElementById(id);
-  get('go-sources').click();
-  const radio = get('wifi-phy-filter');
-  const band = get('wifi-band-filter');
-  const note = get('wifi-band-status');
-  const link = get('wifi-band-other');
-  const key = JSON.stringify(['Band 9',1300125]);
-  const choose = (control,value) => {
-    control.value = value;
-    control.dispatchEvent(new dom.window.Event('change'));
-  };
-  choose(radio,'0');
-  choose(band,key);
-  hardware.bands = [a,adjacent,other];
-  await timers.advance(1);
-  assert.equal(radio.value,'0');
-  assert.equal(band.value,'');
-  assert.match(note.textContent,/Adapter 0.*Band 9 · 1,300.125 MHz.*Showing all bands/);
-  assert.ok(!link.hidden);
-  link.focus();
-  setViewer(adminViewer,true,{locale:{number_format:'decimal_comma'}});
-  assert.match(link.textContent,/1\.300,125 MHz/);
-  const before = requests.length;
-  link.click();
-  assert.equal(requests.length,before);
-  assert.equal(radio.value,'');
-  assert.equal(band.value,key);
-  assert.equal(root.activeElement,band);
-  assert.equal(get('wifi-hardware-rows').children.length,1);
-  assert.ok(link.hidden && !note.textContent);
-  choose(radio,'0');
-  assert.ok(!link.hidden);
-  link.focus();
-  hardware.bands = [a,adjacent,{...adjacent,phy:8}];
-  await timers.advance(1);
-  assert.ok(link.hidden);
-  assert.equal(root.activeElement,get('wifi-hardware-title'));
-  assert.match(note.textContent,/Adapter 0.*Band 9/);
-  hardware.bands = [a,b,other];
-  await timers.advance(1);
-  assert.equal(note.textContent,'');
-  assert.equal(band.value,'');
-  choose(radio,'');
-  choose(band,key);
-  hardware.bands = [a];
-  await timers.advance(1);
-  assert.match(note.textContent,/Band 9.*Showing 2\.4 GHz/);
-  assert.ok(link.hidden);
-  hardware.state = 'stale';
-  await timers.advance(1);
-  assert.equal(note.textContent,'');
-  assert.equal(link.textContent,'');
 });
 
 test('adapter and band filters survive an unrelated unplug and reconnect', async t => {
