@@ -13694,6 +13694,48 @@ return root.activeElement === root.getElementById('sweep-bin') &&
         raise AssertionError(f"Oldest waterfall report: {oldest}")
     save_capture(output / "waterfall-phone.png", screenshot(root, session, 320, 1080))
     print("PASS: waterfall keyboard reading at 320 CSS pixels and 125% text")
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[arguments.length - 1];
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById(id);
+const picker = get('heat-report'), bin = get('bin');
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+const selection = () => [picker.value, bin.value, get('heat-reading').textContent,
+  get('heat-change').textContent, bin.getAttribute('aria-valuetext'),
+  get('heat-point').getAttribute('cy')];
+(async () => {
+  const before = selection();
+  const same = () => selection().every((value, i) => value === before[i]);
+  picker.selectedIndex = 0;
+  bin.value = bin.value === '0' ? '1' : '0';
+  get('refresh').click();
+  await frame();
+  if (!same()) return 'redraw changed the pinned reading';
+  const now = Date.now;
+  try {
+    Date.now = () => now() + 8001;
+    get('heat-latest').click();
+  } finally {
+    Date.now = now;
+  }
+  if (!get('readings').hidden || !same()) return 'late Show latest changed the reading';
+  get('refresh').click();
+  await frame();
+  if (get('readings').hidden || !same()) return 'refresh lost the pinned reading';
+  return 'ok';
+})().then(done).catch(error => done(String(error)));
+""",
+            "args": [],
+        },
+    )
+    if result != "ok":
+        raise AssertionError(f"Waterfall report recovery. {result}")
+    print(
+        "PASS: Waterfall kept the selected report and frequency through a delayed reset"
+    )
     post(
         "/execute/sync",
         {

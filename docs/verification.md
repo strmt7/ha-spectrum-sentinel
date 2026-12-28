@@ -427,6 +427,30 @@ with different counts. Check the filter stays on All adapters. The
 describes the radios currently registered. The number alone can’t
 establish that a returning adapter is the same physical device.
 
+## Waterfall selection
+
+The [waterfall tests](../tests/panel/waterfall.mjs) cover the selected
+report, frequency, peak overlay and gap shortcuts. Reproduce a pending
+edit by setting a control value without sending an event. As described
+in the [input event reference](https://developer.mozilla.org/en-US/docs/Web/API/Element/input_event),
+writing a value from a script does not fire that event. A refresh must
+restore the displayed choice. Send input to move the slider and change
+to commit a report. A missing option must never select **Follow latest**.
+
+With the oldest report selected, advance the clock beyond eight seconds.
+Try the time picker, **Show latest**, **Show gap**, a chart click, the
+frequency slider and **Peak hold** separately. The panel must hide old
+readings, wait for a fresh snapshot and recover the same selection if
+the receiver and frequency grid still match. A retained time outside
+the history shows **Report expired** until the user chooses another.
+
+At 320 CSS pixels and 125% text, the hosted browser presses End in
+**Report time**. It compares the time, bin, marker position, reading,
+comparison and [accessible slider value](https://www.w3.org/WAI/ARIA/apg/patterns/slider/)
+through a refresh and a delayed reset. Follow with the peak shortcut,
+a keyboard return to the latest report and a gap inspection. This
+simulates delayed input without putting the runner to sleep.
+
 ## Core compatibility
 
 The [stable Core release](https://github.com/home-assistant/core/releases/tag/2026.12.4)

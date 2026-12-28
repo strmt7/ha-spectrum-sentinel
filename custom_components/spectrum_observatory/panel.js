@@ -8164,9 +8164,9 @@
 
   // Bind one marker to one chart. A sample can never supply the live
   // cursor's frequency, scale or readings, even while a report arrives.
-  function traceMarker(root, fmt, prefix, pick, available = () => true) {
+  function traceMarker(root, fmt, prefix, pick, cursor, available = () => true) {
     const get = id => root.getElementById(prefix + id);
-    const chart = get('trace'), slider = get('bin'), toggle = get('marker-toggle');
+    const chart = get('trace'), toggle = get('marker-toggle');
     const comparison = get('marker-comparison'), button = get('marker-value'), delta = get('marker-delta');
     let marked, frame, scale;
 
@@ -8197,7 +8197,7 @@
     const ready = () => frame && !chart.closest('[hidden]') && available();
     toggle.addEventListener('click', () => {
       if (!ready()) return;
-      const index = Number(slider.value);
+      const index = cursor();
       if (marked === undefined) {
         marked = index;
         toggle.textContent = 'Clear marker';
@@ -8283,7 +8283,7 @@
     const get = id => root.getElementById('example-' + id);
     const toggle = get('toggle'), figure = get('spectrum'), chart = get('trace');
     const slider = get('bin'), output = get('reading');
-    const marker = traceMarker(root, fmt, 'example-', pick);
+    const marker = traceMarker(root, fmt, 'example-', pick, () => Number(slider.value));
     let frame, draw;
 
     function inspect() {
@@ -9535,6 +9535,9 @@
     #sample;
     #traceReference;
     #liveMarker;
+    #cursorBin = 0;
+    #showPeaks = true;
+    #pinnedTime = '';
     #heatClock;
     #heatGaps = [];
     #activity;
@@ -9929,27 +9932,26 @@
       for (const id of ['trace', 'waterfall']) {
         this.$(id).addEventListener('click', event => this.#pickPower(event));
       }
-      this.$('heat-gap-next').addEventListener('click', () => {
+      const pinReport = (time, focus = false) => {
+        this.#pinnedTime = time;
+        this.#cursor();
+        if (focus) this.$('heat-report').focus({ preventScroll: true });
+        this.$('heat-inspector').scrollIntoView?.({ block: 'nearest' });
+      };
+      this.$('heat-gap-next').addEventListener('click', ({ currentTarget }) => {
         const gaps = this.#heatGaps;
-        if (!gaps.length) return;
-        const report = this.$('heat-report');
-        const index = report.value ? gaps.indexOf(Number(report.value)) : -1;
-        report.value = String(gaps[(index + 1) % gaps.length]);
-        this.#cursor();
-        report.focus({ preventScroll: true });
-        this.$('heat-inspector').scrollIntoView?.({ block: 'nearest' });
+        if (!gaps.length || currentTarget.disabled || !this.#currentReading(currentTarget)) return;
+        const index = this.#pinnedTime ? gaps.indexOf(Number(this.#pinnedTime)) : -1;
+        pinReport(String(gaps[(index + 1) % gaps.length]), true);
       });
-      this.$('heat-report').addEventListener('change', () => {
-        this.#cursor();
-        this.$('heat-inspector').scrollIntoView?.({ block: 'nearest' });
+      this.#bindChoice('heat-report', () => this.#pinnedTime, value => pinReport(value));
+      this.$('heat-latest').addEventListener('click', ({ currentTarget }) => {
+        if (!currentTarget.disabled && this.#currentReading(currentTarget)) pinReport('', true);
       });
-      this.$('heat-latest').addEventListener('click', () => {
-        const report = this.$('heat-report');
-        report.value = '';
-        this.#cursor();
-        report.focus({ preventScroll: true });
+      this.$('bin').addEventListener('input', ({ currentTarget }) => {
+        if (this.#currentReading(currentTarget)) this.#cursor(Number(currentTarget.value));
+        else currentTarget.value = String(this.#cursorBin);
       });
-      this.$('bin').addEventListener('input', () => this.#cursor());
       const eventReceiver = this.$('event-receiver');
       const currentEvents = () => {
         if (this.#lastSnapshot && !overdue(this.#lastSnapshot)) return true;
@@ -10001,17 +10003,19 @@
         return false;
       };
       const moveCursorTo = index => {
-        const bin = this.$('bin');
-        bin.value = String(index);
-        this.#cursor();
-        focusChartCursor(bin);
+        this.#cursor(index);
+        focusChartCursor(this.$('bin'));
       };
-      this.#liveMarker = traceMarker(this.shadowRoot, this.#fmt, '', moveCursorTo, currentTrace);
+      this.#liveMarker = traceMarker(this.shadowRoot, this.#fmt, '', moveCursorTo, () => this.#cursorBin, currentTrace);
       this.$('peak-jump').addEventListener('click', () => {
         if (this.#data?.power && currentTrace()) moveCursorTo(peakIndex(this.#data.power));
       });
-      this.$('peak-toggle').addEventListener('change', () => {
-        if (!this.#data?.power || this.$('rf-body').hidden) return;
+      this.$('peak-toggle').addEventListener('change', ({ currentTarget }) => {
+        if (!this.#data?.power || !this.#currentReading(currentTarget)) {
+          currentTarget.checked = this.#showPeaks;
+          return;
+        }
+        this.#showPeaks = currentTarget.checked;
         this.#trace(this.#data.power);
         this.#cursor();
       });
@@ -10573,8 +10577,8 @@
         const key = [frame.id, frame.start_hz, frame.step_hz, frame.values_db.length, frame.unit].join(':');
         if (this.#lastSource !== key) {
           this.#liveMarker.reset();
-          bin.value = String(peakIndex(frame));
-          this.$('heat-report').replaceChildren();
+          this.#cursorBin = peakIndex(frame);
+          this.#pinnedTime = '';
           this.#lastSource = key;
         }
       } else {
@@ -14383,6 +14387,8 @@
       this.$('trace').replaceChildren();
       this.$('waterfall').replaceChildren();
       this.$('heat-scale').replaceChildren();
+      this.#pinnedTime = '';
+      this.#cursorBin = 0;
       this.$('heat-report').replaceChildren();
       this.#text('heat-reading', '');
       this.#text('heat-change', '');
@@ -14435,7 +14441,8 @@
 
     #trace(frame) {
       const chart = this.$('trace');
-      const hold = this.$('peak-toggle').checked ? frame.peak_hold_db : null;
+      this.$('peak-toggle').checked = this.#showPeaks;
+      const hold = this.#showPeaks ? frame.peak_hold_db : null;
       const baseline = traceBaseline(frame);
       this.$('trace-baseline').hidden = !baseline;
       const g = drawPowerTrace(this.#fmt, chart, frame, baseline, hold);
@@ -14450,7 +14457,7 @@
       const rows = frame.waterfall.slice().reverse();
       this.#heatGaps = waterfallGapTimes(frame, rows);
       const report = this.$('heat-report');
-      const pinned = report.value;
+      const pinned = this.#pinnedTime;
       this.#heatClock = this.#fmt.historyClock(rows.at(-1)?.at, rows[0]?.at, this.#data.at).format;
       const options = rows.map((row, i) => [String(row.at), `${i + 1} · ${this.#heatClock(row.at)}`]);
       if (pinned && !options.some(([id]) => id === pinned)) options.unshift([pinned, 'Report expired']);
@@ -14497,8 +14504,9 @@
 
     #pickPower(event) {
       const frame = this.#data?.power;
+      if (!frame || !this.#currentReading(event.currentTarget)) return;
       const point = plotPoint(event);
-      if (!frame || !point) return;
+      if (!point) return;
       const bin = this.$('bin');
       const report = this.$('heat-report');
       const waterfall = event.currentTarget === this.$('waterfall');
@@ -14509,28 +14517,29 @@
         const fromTop = Math.min(rows.length - 1, Math.floor(point.y * rows.length));
         const row = rows[rows.length - 1 - fromTop];
         if (!row) return;
-        report.value = String(row.at);
-        bin.value = String(columnPeak(row.values_db, column, columns));
-      } else {
-        bin.value = String(traceIndex(point, frame));
-      }
-      this.#cursor();
-      if (waterfall) {
+        this.#pinnedTime = String(row.at);
+        this.#cursor(columnPeak(row.values_db, column, columns));
         report.focus({ preventScroll: true });
         this.$('heat-inspector').scrollIntoView?.({ block: 'nearest' });
-      } else focusChartCursor(bin);
+      } else {
+        this.#cursor(traceIndex(point, frame));
+        focusChartCursor(bin);
+      }
     }
 
-    #cursor() {
+    #cursor(i = this.#cursorBin) {
       const f = this.#data?.power;
       if (!f || this.$('rf-body').hidden) return;
       const bin = this.$('bin');
-      const i = Number(bin.value);
-      const peak = this.$('peak-toggle').checked && f.peak_hold_db ? `peak ${this.#fmt.num(f.peak_hold_db[i])} ${f.unit}` : '';
+      this.#cursorBin = i;
+      if (Number(bin.value) !== i) bin.value = String(i);
+      const report = this.$('heat-report');
+      if (report.value !== this.#pinnedTime) report.value = this.#pinnedTime;
+      const peak = this.#showPeaks && f.peak_hold_db ? `peak ${this.#fmt.num(f.peak_hold_db[i])} ${f.unit}` : '';
       const comparison = baselineComparison(this.#fmt, f.values_db[i], this.#traceReference?.[i]);
       const frequency = this.#fmt.mhz(f.start_hz + f.step_hz * i);
       const text = chartReading(this.$('cursor-value'), frequency, [
-        this.$('heat-report').value ? 'Latest' : '', frequency, `mean ${this.#fmt.num(f.values_db[i])} ${f.unit}`, comparison, peak,
+        this.#pinnedTime ? 'Latest' : '', frequency, `mean ${this.#fmt.num(f.values_db[i])} ${f.unit}`, comparison, peak,
       ]);
       bin.setAttribute('aria-valuetext', text + this.#liveMarker.describe(i));
       for (const line of this.$('rf-body').querySelectorAll('line.cursor')) {
@@ -14555,7 +14564,7 @@
     }
 
     #inspectHeat(frame, bin, x, column, columns) {
-      const pinned = this.$('heat-report').value;
+      const pinned = this.#pinnedTime;
       const rows = frame.waterfall;
       const index = pinned ? rows.findIndex(row => String(row.at) === pinned) : rows.length - 1;
       const point = this.$('heat-point');

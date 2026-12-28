@@ -369,6 +369,20 @@ Next, review whether the live spectrum cursor and waterfall can hold
 on to a selection from another report when the tab wakes.
 Keep the observed UX-1 study separate from browser fixtures.
 
+**Waterfall review after [012f735](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52389165192).**
+All 668 panel tests passed locally. In hosted Chrome the event count
+and **Show all** shared a line at 320 pixels with enlarged text. A
+prepared event file survived delayed input and closed on a deliberate
+receiver switch. Eight [waterfall cases](verification.md#waterfall-selection)
+then reproduced unconfirmed or delayed changes. The chart now keeps
+the selected time, frequency bin and **Peak hold** setting across
+refreshes. A different receiver, grid or unit resets the marker, time
+and frequency. Ten existing tests moved to the waterfall suite.
+The gap and marker fixtures now send slider input before setting a
+frequency. All 23 focused checks passed. Check keyboard recovery at
+125% text in Chrome. Next, review survey navigation when a new set of
+segments arrives while a frequency or gap is selected.
+
 **Decision after review.** Keep REL-2 on hold until the review and
 follow-up passes are complete. Record what was tested and what remains
 unverified before considering promotion. Deployment to
