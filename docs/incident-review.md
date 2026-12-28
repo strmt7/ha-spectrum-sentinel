@@ -23,9 +23,16 @@ time appears beside the download as **File prepared**. If a refresh
 times out, that time stays with the earlier file.
 
 If opening a review fails, look under the event’s button for the next step.
-If a refresh times out, the earlier file remains available while that event
-and your access are still current. A missing event, a denial or a mismatch
-between the event and the returned file removes the download link.
+If a refresh times out or the request is interrupted, the earlier file
+remains available while the panel stays connected and the event and your
+access are still current. Home Assistant can still report that access was
+denied, the integration unloaded or the event disappeared after a timeout.
+That removes the affected link. A late reply cannot replace a newer file.
+
+The panel checks the recorded power, baseline, frequency range, timestamps,
+capture details and receiver status against the selected event. A mismatch
+removes the link. Related radio reports can change between checks.
+
 You can close a review beside **Save JSON** or at the end of the report.
 With the keyboard, press Escape from the review to return to the same event.
 The browser makes one existing admin export request. It clears the review

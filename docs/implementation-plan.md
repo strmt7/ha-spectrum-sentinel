@@ -90,6 +90,19 @@ holds the reply, checks repeated clicks and retries after a timeout.
 The [browser check](../tests/sidebar_browser.py) covers focus on both
 the button and a sensor elsewhere in the report.
 
+**Review after 8f521a3.** [The previous checks](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52329316939)
+passed 551 panel tests and 364 embedded layouts. The browser fixture
+simulated a lost connection with a string. Both supported Core versions
+use a client that rejects an interrupted request with a numeric error
+inside a result. Five [regression cases](../tests/panel/review-lifetime.mjs)
+exposed lost downloads on interruption, a retained link after a late
+denial and incomplete comparisons of recorded events. Seven focused
+tests now pass with both [client versions](verification.md#panel-test-memory).
+The [Core exercise](../tests/ha_smoke.py) compares the exported event
+with its snapshot independently of newer radio reports. Next, check
+how reloading an entry or rotating a receiver key affects the last
+visible readings and outstanding requests.
+
 **Decision after review.** Keep REL-2 on hold until the review and
 follow-up passes are complete. Record what was tested and what remains
 unverified before considering promotion. Deployment to

@@ -1756,6 +1756,10 @@ async def check_rise_retention(hass, entry, admin, ids):
         admin, next(ids), EVIDENCE_COMMAND, error="not_found", evidence_id=oldest
     )
     export = await ws_call(admin, next(ids), EVIDENCE_COMMAND, evidence_id=retained[0])
+    recorded = history["recent_rises"][0].copy()
+    assert recorded.pop("evidence_id") == export["evidence_id"]
+    recorded.pop("radio_context")
+    assert recorded == export["rise"]
     assert export["spectrum"] == {
         "start_hz": 2_400_000_000,
         "step_hz": 10_000,

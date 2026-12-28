@@ -1070,8 +1070,31 @@
   const utcStamp = (at, fallback = 'Time unknown') => Number.isFinite(at) && Math.abs(at) <= 8640000000000
     ? new Date(at * 1000).toISOString().replace('T', ' ').replace('Z', ' UTC') : fallback;
   const hasEvidence = row => typeof row.evidence_id === 'string' && row.evidence_id.length === 32 && /^[a-f0-9]+$/.test(row.evidence_id);
-  const sameRise = (a, b) => b != null && a.source === b.source && a.measured_at === b.measured_at &&
-    a.frequency_hz === b.frequency_hz && a.rise_db === b.rise_db;
+  // _RecordedRise.event_data() is fixed at detection. Compare everything
+  // the snapshot supplied, including explicit nulls. Older snapshots can
+  // omit capture fields, and radio_context is recomputed at export time.
+  const recordedFields = [
+    'received_at', 'receiver_coverage', 'power_db', 'baseline_db', 'unit',
+    'hot_start_hz', 'hot_end_hz', 'step_hz', 'held_frames', 'capture_mode',
+    'capture_seconds', 'report_interval_s', 'missing_windows',
+  ];
+  const sameRise = (row, rise) => rise != null && row.source === rise.source &&
+    row.measured_at === rise.measured_at && row.frequency_hz === rise.frequency_hz &&
+    row.rise_db === rise.rise_db &&
+    recordedFields.every(key => !Object.hasOwn(row, key) || row[key] === rise[key]);
+  const reviewUnavailable = new Map([
+    ['not_found', 'This event is no longer available. Select Refresh to update the list.'],
+    ['unauthorized', 'Only Home Assistant administrators can review events.'],
+    ['not_loaded', 'Spectrum Observatory is unavailable. Reopen Events after the integration loads.'],
+  ]);
+  // hass.callWS forwards home-assistant-js-websocket rejections. An
+  // interrupted call can arrive before the panel receives hass.connected.
+  // A direct server response (especially a denial) takes precedence.
+  const ERR_CONNECTION_LOST = 3;
+  function interruptedReview(error) {
+    if (error?.code != null) return error.code === 'connection_lost';
+    return error === ERR_CONNECTION_LOST || error?.error?.code === ERR_CONNECTION_LOST;
+  }
   const palette = ['#132544', '#1b355d', '#205078', '#216c8e', '#218895', '#35a294', '#63b78a', '#92c983', '#c7d782', '#f1da93', '#ffe9b9'];
   const tpl = document.createElement('template');
   // The template below is a fixed literal. Measurements are rendered as text nodes/attributes.
@@ -7539,6 +7562,7 @@
     if (!Array.isArray(values) || !Array.isArray(reference) || values.length !== reference.length ||
         values.length < 2 || values.length > 512 || !values.every(valid) || !reference.every(valid) ||
         !Number.isFinite(start) || start < 1000 || !Number.isFinite(step) || step < 1 || step > 1e8 ||
+        (Object.hasOwn(rise, 'step_hz') && step !== rise.step_hz) ||
         start + step * (values.length - 1) > 1e11) return null;
     const index = Math.round((rise.frequency_hz - start) / step);
     if (!boundedInt(index, 0, values.length - 1) || start + step * index !== rise.frequency_hz ||
@@ -12742,11 +12766,15 @@
         }
         this.#replaceDownload(state, file);
       } catch (error) {
-        if (!current()) return;
-        const message = error?.code === 'not_found' ? 'This event is no longer available. Select Refresh to update the list.'
-          : error?.code === 'unauthorized' ? 'Only Home Assistant administrators can review events.'
-          : 'Could not open this review. Check your connection and try again.';
-        this.#reviewIssue(state, message, error?.code === 'connection_lost');
+        if (this.#exportState !== state) return;
+        // A timeout may leave the earlier file available. An explicit
+        // refusal still retires it, but never a subsequent request's file.
+        const reason = reviewUnavailable.get(error?.code);
+        if (reason && state.url) this.#reviewIssue(state, reason);
+        else if (current()) {
+          this.#reviewIssue(state, reason ?? 'Could not open this review. Check your connection and try again.',
+            interruptedReview(error));
+        }
       } finally {
         if (this.#exportState === state && state.pending) {
           clearTimeout(state.timer);

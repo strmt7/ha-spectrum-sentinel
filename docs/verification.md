@@ -28,6 +28,21 @@ Use `npm test` for the full suite. Its [entry point](../tests/panel.test.mjs)
 imports these modules once and shares [one DOM](../tests/panel/harness.mjs)
 across them.
 
+Run `node --test tests/panel/review-lifetime.mjs` to check event files.
+The [test](../tests/panel/review-lifetime.mjs) connects the JavaScript
+client to an in-memory socket. It exercises both orders of the interrupted
+request and the panel disconnect. Core [2026.12.2](https://github.com/home-assistant/core/blob/2026.12.2/homeassistant/components/frontend/manifest.json)
+and [2026.12.3](https://github.com/home-assistant/core/blob/2026.12.3/homeassistant/components/frontend/manifest.json)
+pin frontends [20261125.5](https://github.com/home-assistant/frontend/blob/20261125.5/package.json)
+and [20261125.7](https://github.com/home-assistant/frontend/blob/20261125.7/package.json).
+Both use [client 9.9.0](https://github.com/home-assistant/home-assistant-js-websocket/blob/9.9.0/lib/errors.ts).
+To compare the two client versions in a disposable clone, run the focused
+suite after `npm ci`. Then run
+`npm install --no-save --ignore-scripts --no-audit --no-fund home-assistant-js-websocket@9.9.0`
+and repeat the suite. No client package ships with
+the integration. The [browser checks](../tests/sidebar_browser.py) read
+the local JSON after an interrupted refresh.
+
 The serial DOM suite mounts a fresh panel for each fixture. Its shared
 [cleanup hook](https://nodejs.org/docs/latest-v26.x/api/test.html#contextafterfn-options)
 removes mounted elements and clears visibility and download overrides.

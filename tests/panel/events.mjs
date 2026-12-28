@@ -613,7 +613,7 @@ test('event chart follows the archived measurements through live updates and cle
 });
 
 test('a missing or inconsistent saved spectrum never borrows the live trace', async t => {
-  const rise = { ...exportRise, unit: 'dBFS', power_db: -43, baseline_db: -67 };
+  const rise = { ...exportRise, unit: 'dBFS', power_db: -43, baseline_db: -67, step_hz: 10000 };
   const file = { ...exportFile, rise, context_review: { at_detection: [], at_export: [] } };
   const { dom, root } = mount(t, request => request.type.endsWith('/snapshot')
     ? { ...live, recent_rises: [rise] } : file, {}, false, 'events');
@@ -621,7 +621,7 @@ test('a missing or inconsistent saved spectrum never borrows the live trace', as
   dom.window.URL.revokeObjectURL = () => {};
   await tick();
   const saved = exportFile.spectrum;
-  for (const patch of [null, { unit: 'dBm' }, { step_hz: 0 }, { start_hz: saved.start_hz + 1 },
+  for (const patch of [null, { unit: 'dBm' }, { step_hz: 0 }, { step_hz: 5000 }, { start_hz: saved.start_hz + 1 },
     { values_db: [-43, NaN] }, { reference_db: [-67] }, { reference_db: [-66, -67] },
     { values_db: Array(513).fill(-43), reference_db: Array(513).fill(-67) }]) {
     file.spectrum = patch && { ...saved, ...patch };

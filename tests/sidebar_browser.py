@@ -5081,20 +5081,33 @@ def check_review_actions(root, session, post, output):
       const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
       const get = id => root.getElementById(id);
       const refresh = get('review-refresh'), save = get('evidence-save'), url = save.href;
+      if (!url.startsWith('blob:')) return done(false);
       refresh.click();
       requestAnimationFrame(() => {
         const status = get('evidence-status'), box = status.getBoundingClientRect();
-        done(root.activeElement === refresh && !refresh.hasAttribute('aria-disabled') &&
+        const available = root.activeElement === refresh && !refresh.hasAttribute('aria-disabled') &&
           status.textContent.includes('earlier file') && box.top >= 0 && box.bottom <= innerHeight &&
           get('evidence-event').textContent === 'Receiver 1 · 2027-01-15, 13:44:48 GMT+5:45' &&
           get('evidence-prepared').textContent.includes('File prepared 2027-01-15, 13:45:00') &&
-          box.left >= 0 && box.right <= innerWidth && save.isConnected && !save.hidden && save.href === url);
+          box.left >= 0 && box.right <= innerWidth && save.isConnected && !save.hidden && save.href === url;
+        if (!available) return done(false);
+        // Read only the original local Blob. A link can retain its href after revocation.
+        fetch(url).then(response => response.json()).then(file => {
+          done(file.kind === 'rf_rise_evidence' && file.version === 1 &&
+            file.evidence_id === root.querySelector('.prepare-evidence').dataset.evidenceId &&
+            file.exported_at === 1800000000 && file.rise.frequency_hz === 2437000000);
+        }).catch(() => done(false));
       });
     """,
             "args": [],
         },
     ):
-        raise AssertionError("A failed refresh lost the earlier file or its status")
+        raise AssertionError(
+            "A failed refresh lost the earlier file, its contents or its status"
+        )
+    print(
+        "PASS: the original event JSON remained readable after an interrupted refresh"
+    )
     save_capture(
         output / "review-refresh-phone.png", screenshot(root, session, 320, 1080)
     )

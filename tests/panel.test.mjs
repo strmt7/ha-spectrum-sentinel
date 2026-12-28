@@ -9,6 +9,7 @@ import './panel/lifecycle.mjs';
 import './panel/navigation.mjs';
 import './panel/spectrum.mjs';
 import './panel/events.mjs';
+import './panel/review-lifetime.mjs';
 
 test('empty data never implies protection or draws a fake spectrum', async t => {
   const { root } = mount(t, () => empty);

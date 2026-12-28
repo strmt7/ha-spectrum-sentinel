@@ -536,8 +536,10 @@ with the baseline at other frequencies. **Back to event frequency** takes you ba
 The chart uses the report from detection and stays fixed as new reports
 arrive. **Back to review** returns to the same file. **Refresh review**
 checks for related reports that arrived later. If the check times out,
-you can still use **Save JSON** to download the earlier file. Check
-**File prepared** beside the button to see when Home Assistant created it.
+**Save JSON** still downloads the earlier file. **File prepared** shows
+when Home Assistant created it. The link disappears if Home Assistant
+disconnects, denies access or can no longer confirm the same event.
+
 Home Assistant admins can export one of the latest 24 rises kept in memory.
 You can open the settings and save them unchanged without losing events.
 Before changing a setting, save any events you need. The integration reloads
