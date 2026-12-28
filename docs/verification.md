@@ -312,6 +312,23 @@ two disconnects separated by a successful update. Verify
 [visible focus](https://www.w3.org/WAI/WCAG22/Understanding/focus-visible.html)
 on both notices regardless of the previous test's input method.
 
+## Comparing Wi-Fi links
+
+Run `node --test tests/panel/link-comparison.mjs` to exercise the
+[comparison controls](../tests/panel/link-comparison.mjs) from Sources.
+Open a comparison, hold Link A, then choose Link B from a different
+group. A held reading keeps its original check time. Changing the
+viewer, replacing that connection or losing the source must clear it.
+Try both pickers, radio details and Back while the next update is late.
+The first action on an expired reading should hide it and move focus to
+Sources. A rejected action must never carry over to the next update.
+
+The [phone check](../tests/sidebar_browser.py) uses the keyboard to hold
+a reading and compare it with another group. Advance the fixture clock
+by 8,001 ms while handling a new selection for Link B. Check the focus,
+held time and comparison tables before refreshing. After recovery,
+only radios from the latest group should appear.
+
 ## Core compatibility
 
 The [stable Core release](https://github.com/home-assistant/core/releases/tag/2026.12.3)

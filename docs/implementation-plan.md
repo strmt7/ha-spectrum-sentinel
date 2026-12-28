@@ -273,9 +273,22 @@ one selection history. An overdue reading cannot change that history.
 An unchanged update replaced all 40 rows in the full link fixture.
 The new renderer keeps all 40 and leaves the open guide alone. Changing
 one signal replaces one row. All 62 focused tests passed locally.
-Verify the [keyboard paths](verification.md#wi-fi-link-navigation) in
-Chrome, then check whether the comparison controls can hold, replace or
-clear a reading after it expires or the viewer changes.
+Chrome passed the [keyboard paths](verification.md#wi-fi-link-navigation)
+at both widths. The 320px capture showed the full relay name, but the
+test banner covered part of the Overview heading. Frame both together.
+
+**Comparison review after [e0bb3f1](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52373550807).**
+The [development tree](https://github.com/strmt7/ha-spectrum-sentinel/compare/v0.16.0...e0bb3f1)
+now differs from v0.16.0 by 560 commits, 287 paths and 25 integration
+files. Seven new comparison cases failed on e0bb3f1. Compare, Back,
+both pickers and radio details accepted late actions. Hidden controls
+could change the view. A comparison now owns the two selections,
+the held sample and the choice to show radio details. Opening a new
+comparison starts with fresh state. All 55 focused tests passed locally.
+Verify [recovery after sleep](verification.md#comparing-wi-fi-links) in
+Chrome and review the phone captures. Next, check on-demand traffic
+groups for stale selection, missing or replaced radios and unnecessary
+work when their table is closed.
 Keep the observed UX-1 study separate from browser fixtures.
 
 **Decision after review.** Keep REL-2 on hold until the review and

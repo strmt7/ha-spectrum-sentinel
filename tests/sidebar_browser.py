@@ -3283,6 +3283,7 @@ return current.matches(':focus-visible') && visible(current);
     ):
         raise AssertionError(f"Relay reconnect lost keyboard position at {width}px")
     if capture:
+        frame_phone_header(post, "#wifi-detail-link")
         capture()
     press_key(post, "\ue00d")
     if not post(
@@ -8923,6 +8924,38 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         output / "wifi-link-hold-phone.png", screenshot(root, session, 320, 1080)
     )
     print("PASS: Held Wi-Fi link compared across rotating groups by keyboard")
+    if not check_link("""
+      const second = get('wifi-pair-b');
+      if (root.activeElement !== second || !get('wifi-pair-hold').checked) return false;
+      // Simulate waking from sleep between choosing B and handling the change.
+      const now = Date.now;
+      try {
+        Date.now = () => now() + 8001;
+        second.value = '/radio-6/106';
+        if (second.selectedIndex < 0) return false;
+        second.dispatchEvent(new Event('change', {bubbles:true}));
+      } finally {
+        Date.now = now;
+      }
+      return root.activeElement === get('tab-sources') && get('readings').hidden &&
+        get('wifi-pair').hidden && !get('wifi-pair-hold').checked &&
+        !get('wifi-pair-result').childElementCount && !get('wifi-pair-a-time').textContent;
+    """):
+        raise AssertionError("A late selection kept the held Wi-Fi comparison open")
+    if not check_link(
+        """
+      const done = arguments[arguments.length - 1];
+      get('refresh').click();
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        done(!get('readings').hidden && get('wifi-pair').hidden &&
+          !get('wifi-pair-hold').checked && !get('wifi-pair-result').childElementCount &&
+          rows.textContent.includes('radio-5') && !rows.textContent.includes('radio-1'));
+      }));
+        """,
+        asynchronous=True,
+    ):
+        raise AssertionError("Wi-Fi recovery restored an expired comparison")
+    print("PASS: Late Link B selection cleared the held comparison through recovery")
     if not post(
         "/execute/async",
         {
