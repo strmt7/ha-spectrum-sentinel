@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { JSDOM } from 'jsdom';
 import { adminViewer, empty, exportFile, exportRise, frame, live, pathView } from './fixtures.mjs';
 import { controlTimers, dom, mount, stalledPanel, tick } from './harness.mjs';
 
@@ -551,6 +553,76 @@ test('selecting the active tab keeps scanner comparisons and the section list in
   get('tab-overview').click();
   assert.ok(get('scanner-review').hidden && !table.isConnected);
   assert.equal(requests.length,before);
+});
+
+test('no visible interfaces gives setup help and a round trip to receiver reports', async t => {
+  const { advance } = controlTimers(t);
+  // Use the same synthetic snapshot as the hosted keyboard exercise.
+  const preview = await JSDOM.fromFile(fileURLToPath(import.meta.resolve('../sidebar_preview.html')), {
+    runScripts: 'dangerously',
+  });
+  t.after(() => preview.window.close());
+  const fixture = preview.window.loadFixture('no-interfaces', true);
+  const initial = await fixture.hass.callWS({ type: 'spectrum_observatory/snapshot', view: 'summary' });
+  let data = initial;
+  const { root, requests } = mount(t, () => data);
+  const get = id => root.getElementById(id);
+  const action = get('go-sources');
+  await tick();
+  assert.ok(get('trend-empty').closest('[hidden]'), 'an empty chart precedes the setup steps');
+  assert.ok(get('measurement-sheet').hidden);
+  assert.match(get('wifi-summary').textContent, /Wi-Fi.*adapter/);
+  assert.match(get('ble-summary').textContent, /proxy/);
+  const bluetooth = get('overview-ble-setup').querySelector('a:not([hidden])');
+  assert.equal(bluetooth.getAttribute('href'), '/config/bluetooth/adapter-info');
+  assert.equal(get('source-settings').getAttribute('href'), get('settings-link').getAttribute('href'));
+  assert.equal(get('source-settings').closest('[hidden]'), null);
+  assert.equal(action.textContent, get('coverage-title').textContent);
+  action.click();
+  assert.equal(root.activeElement, get('coverage-title'));
+  const back = root.activeElement.nextElementSibling;
+  assert.equal(back.getAttribute('aria-label'), 'Back to Overview');
+  back.click();
+  assert.equal(root.activeElement, action);
+  assert.equal(requests.length, 1);
+  bluetooth.focus();
+  data = { ...initial, ble: { ...live.ble, count: 0 } };
+  await advance(1);
+  assert.equal(root.activeElement, action);
+  assert.match(get('overview-ble').textContent, /0 addresses/);
+  assert.equal(get('measurement-sheet').hidden, false);
+
+  data = { ...initial, ble: { state: 'not_setup', scanners: null, count: null },
+    receiver_paths: pathView(...initial.receiver_paths.rows.map(row => row.kind === 'ble_cache'
+      ? { ...row, state: 'not_setup', at: null } : row)) };
+  await advance(1);
+  assert.ok(get('measurement-sheet').hidden);
+  assert.match(get('ble-summary').textContent, /Bluetooth integration/);
+  assert.ok(bluetooth.hidden);
+  assert.equal(get('overview-ble-setup').querySelector('a:not([hidden])').getAttribute('href'), '/config/integrations');
+
+  for (const extra of [
+    { wifi_hardware: { ...initial.wifi_hardware, interfaces: { state: 'partial' } } },
+    { wifi_link: { state: 'unavailable', links: [] } },
+    { wifi_hardware: { state: 'reported', bands: [], antennas: [{ phy: 7, available_rx: 3 }] } },
+    { wifi_link: { state: 'checked', links: [{ id: 'radio-1', state: 'no_association' }] } },
+    { wifi_sources: [...initial.wifi_sources, { id: 'relay', state: 'waiting', interfaces: [] }] },
+    { trends: [{ at: empty.at, wifi: null, ble: 0 }] },
+    { receiver_health: { state: 'disabled', receivers: [] } },
+    { recent_rises: [exportRise] },
+    { feed_enabled: true },
+    { ble: { state: 'unavailable', count: null } },
+    { receiver_paths: pathView(...initial.receiver_paths.rows, { kind: 'ble_scanner', scope: 'ha',
+      source: 'BLE scanner 1', state: 'reported', selected_dbm: -70, selected_age_s: 2 }) },
+  ]) {
+    data = { ...initial, ...extra };
+    await advance(1);
+    assert.equal(get('measurement-sheet').hidden, false, Object.keys(extra)[0]);
+    assert.equal(get('trend-title').closest('[hidden]'), null);
+  }
+  data = initial;
+  await advance(1);
+  assert.ok(get('measurement-sheet').hidden);
 });
 
 test('first-use navigation names the destination and offers receiver setup only where needed', async t => {

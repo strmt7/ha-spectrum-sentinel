@@ -43,6 +43,15 @@ and repeat the suite. No client package ships with
 the integration. The [browser checks](../tests/sidebar_browser.py) read
 the local JSON after an interrupted refresh.
 
+The first-use exercise with no visible interfaces checks the links to
+[Bluetooth adapters and proxies](https://www.home-assistant.io/integrations/bluetooth/)
+and integration settings without opening either page. The hosted browser
+checks the focus outline on the trip from Overview to Receiver reports
+and back at 1280 × 800 and at 320 × 568 with 125% text. See the
+[reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) and
+[focus visibility](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html)
+criteria. These synthetic checks do not establish accessibility conformance.
+
 The serial DOM suite mounts a fresh panel for each fixture. Its shared
 [cleanup hook](https://nodejs.org/docs/latest-v26.x/api/test.html#contextafterfn-options)
 removes mounted elements and clears visibility and download overrides.

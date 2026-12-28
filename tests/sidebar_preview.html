@@ -789,6 +789,27 @@
         matter: [[0, 'not_loaded'], [8, 'reported']], thread_router: [[0, 'loaded']],
       };
     }
+    if (mode === 'no-interfaces') {
+      const checked = { scope: 'core', source: null, at: now - 2, basis: 'check' };
+      Object.assign(data, {
+        wifi_sources: [{ id: 'Home Assistant', state: 'no_interface', backend: 'nl80211',
+          interfaces: [], count: null, measured_at: checked.at }],
+        wifi_hardware: { state: 'not_reported', checked_at: checked.at, bands: [],
+          interfaces: { state: 'no_interface', counts: null } },
+        wifi_link: { state: 'no_interface', checked_at: checked.at, links: [] },
+        ble: { state: 'no_scanner', scanners: 0, count: null, measured_at: checked.at },
+        trends: [], ble_signal_history: [], receiver_paths: { version: 1, rows: [
+          { ...checked, kind: 'wifi_inventory', state: 'no_data' },
+          { ...checked, kind: 'wifi_interface', state: 'no_interface' },
+          { ...checked, kind: 'wifi_cache', state: 'no_interface', method: 'nl80211' },
+          { ...checked, kind: 'wifi_link', state: 'no_interface' },
+          { ...checked, kind: 'ble_cache', scope: 'ha', state: 'no_scanner' },
+          { kind: 'mesh_cache', scope: 'ha_mesh', family: 'mesh', state: 'disabled' },
+          { kind: 'ha_signal', scope: 'ha_entity', state: 'disabled' },
+          { kind: 'rf_power', scope: 'relay', state: 'disabled' },
+        ] },
+      });
+    }
     if (mode === 'monitoring-off') {
       const off = { state: 'disabled', source: null, at: null, basis: null };
       Object.assign(data, {

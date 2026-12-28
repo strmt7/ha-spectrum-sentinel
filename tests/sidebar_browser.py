@@ -7189,6 +7189,116 @@ def check_source_navigation(root, session, post, output):
     print("PASS: Radio sources shortcuts, Escape and focus at 320px with enlarged text")
 
 
+def check_adapter_help(root, session, post, output):
+    """Follow a local check to Sources and back with a keyboard."""
+    for width, height, name in ((1280, 800, "desktop"), (320, 568, "phone")):
+        post(
+            "/goog/cdp/execute",
+            {
+                "cmd": "Emulation.setDeviceMetricsOverride",
+                "params": {
+                    "width": width,
+                    "height": height,
+                    "deviceScaleFactor": 1,
+                    "mobile": width == 320,
+                },
+            },
+        )
+        result = post(
+            "/execute/async",
+            {
+                "script": """
+              const done = arguments[0], html = document.documentElement;
+              html.style.fontSize = innerWidth === 320 ? '125%' : '100%';
+              const root = loadFixture('no-interfaces', innerWidth === 320).shadowRoot;
+              const get = id => root.getElementById(id);
+              window.scrollTo(0, 0);
+              document.fonts.ready.then(() => requestAnimationFrame(() => requestAnimationFrame(() => {
+                const rows = [...root.querySelectorAll('.roster > div')].filter(row => row.offsetHeight);
+                const boxes = rows.map(row => row.getBoundingClientRect());
+                const aligned = innerWidth === 320
+                  ? boxes.every((box, i) => box.left === boxes[0].left && (!i || box.top >= boxes[i-1].bottom))
+                  : boxes.every((box, i) => box.top === boxes[0].top && (!i || box.left >= boxes[i-1].right));
+                const link = get('overview-ble-setup').querySelector('a:not([hidden])');
+                done(rows.length === 4 && aligned && html.scrollWidth <= innerWidth &&
+                  !get('measurement-sheet').offsetHeight && !get('activity-sheet').offsetHeight &&
+                  link?.getAttribute('href') === '/config/bluetooth/adapter-info' &&
+                  link.offsetHeight >= 44 && get('source-settings').offsetHeight >= 44 &&
+                  get('go-sources').textContent === get('coverage-title').textContent &&
+                  (innerWidth !== 320 || parseFloat(getComputedStyle(html).fontSize) >= 20));
+              })));
+            """,
+                "args": [],
+            },
+        )
+        if result is not True:
+            raise AssertionError(("Missing or clipped adapter guidance", width))
+        save_capture(
+            output / f"adapter-help-{name}.png",
+            screenshot(root, session, width, height),
+        )
+        post(
+            "/execute/sync",
+            {
+                "script": """
+              document.querySelector('spectrum-observatory-panel').shadowRoot
+                .getElementById('page-overview').focus({preventScroll: true});
+            """,
+                "args": [],
+            },
+        )
+        for key, target in (
+            ("\ue004", "go-sources"),
+            ("\ue007", "coverage-title"),
+            ("\ue004", "back"),
+            ("\ue007", "go-sources"),
+        ):
+            press_key(post, key)
+            result = post(
+                "/execute/sync",
+                {
+                    "script": """
+                  const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+                  const id = arguments[0], heading = root.getElementById('coverage-title');
+                  const target = id === 'back' ? heading.nextElementSibling : root.getElementById(id);
+                  const box = target.getBoundingClientRect();
+                  const banner = document.querySelector('.fixture').getBoundingClientRect();
+                  const style = getComputedStyle(target);
+                  const outline = parseFloat(style.outlineWidth);
+                  const ring = outline + parseFloat(style.outlineOffset);
+                  if (target !== root.activeElement || box.top - ring < banner.bottom ||
+                      box.bottom + ring > innerHeight || box.left - ring < 0 || box.right + ring > innerWidth ||
+                      box.height === 0 || (id !== 'coverage-title' && (box.height < 44 || !outline)) ||
+                      (id === 'back' && target.getAttribute('aria-label') !== 'Back to Overview'))
+                    return {active: root.activeElement?.id, box, ring};
+                  return true;
+                """,
+                    "args": [target],
+                },
+            )
+            if result is not True:
+                raise AssertionError(("Lost adapter help focus", width, target, result))
+            if target == "back" and width == 320:
+                save_capture(
+                    output / "adapter-reports-phone.png",
+                    screenshot(root, session, width, height),
+                )
+    post(
+        "/execute/sync",
+        {
+            "script": """
+          document.documentElement.style.removeProperty('font-size');
+          document.querySelector('spectrum-observatory-panel').remove();
+          window.scrollTo(0, 0);
+        """,
+            "args": [],
+        },
+    )
+    print(
+        "PASS: missing interfaces, receiver reports and keyboard return at 320 and 1280px"
+    )
+
+
 def check_capture_motion(post):
     """Wait through a replacement transition but reject a paused one."""
     result = post(
@@ -7245,6 +7355,7 @@ def exercise(root, session, output):
     check_view_list(root, session, post, output)
     check_tab_resize(root, session, post, output)
     check_source_navigation(root, session, post, output)
+    check_adapter_help(root, session, post, output)
     cases = (
         ("overview-desktop", "activity", False, "overview", 1360, 1150),
         ("overview-tablet", "activity", True, "overview", 960, 1200),

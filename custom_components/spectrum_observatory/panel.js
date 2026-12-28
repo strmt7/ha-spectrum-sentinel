@@ -1435,6 +1435,14 @@
         border-radius: var(--radius); padding: var(--inset);
       }
       .source-roster { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; min-width: 0; }
+      [data-adapter-help] .source-roster { grid-column: 1 / -1; }
+      @container observatory (width > 36rem) {
+        [data-adapter-help] .roster {
+          display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 16px;
+          padding-top: 16px;
+        }
+        [data-adapter-help] .roster > div { border: 0; padding-block: 0; }
+      }
       @container observatory (width > 52rem) {
         .overview-layout:has(#trend-body:not([hidden])) .source-roster {
           align-self: stretch; grid-template-rows: max-content auto;
@@ -2995,7 +3003,7 @@
           <button id="go-sources" class="secondary" type="button" data-target="coverage-title">View data sources</button>
         </div>
         <div class="overview-layout">
-          <section class="sheet activity-sheet" aria-labelledby="trend-title">
+          <section class="sheet activity-sheet" id="activity-sheet" aria-labelledby="trend-title">
             <h2 id="trend-title">Nearby activity</h2><p id="trend-note" class="muted section-note"></p>
             <div id="overview-setup-pages" class="overview-pages" role="group" aria-label="Integration status" hidden></div>
             <ul id="setup-preview" aria-labelledby="trend-title" hidden></ul>
@@ -6725,6 +6733,23 @@
     scanners.unmatched = unmatchedScannerReports(fmt, data.ble, scanners, paths);
     const options = sourceOptions(paths, data.ble.state);
     return { wifi, paths, options, localWifi: options.localWifi, reports, radio, mesh, setup, wifiCount, contributions, bleCount, scanners, hasPower, receivers, sensors, signalGaps, selectedGaps, comparisons, measurements, observers, surveySource, linkSignal, station, inventory };
+  }
+
+  function overviewGuide(data, model, hasChart, target) {
+    // Keep history, partial observations and receiver recovery in the regular view.
+    if (target !== 'coverage-title' || hasChart || Object.values(model.measurements).some(Boolean) ||
+        model.reports.length || model.receivers.length || data.feed_enabled ||
+        data.sweep_sources?.length || data.recent_rises?.length || data.receiver_health?.state === 'disabled') return;
+    if (model.options.labels.size === 4 && !data.wifi_sources.length) return 'disabled';
+
+    // A channel check alone cannot tell whether another driver path saw an adapter.
+    const [local] = data.wifi_sources;
+    if (model.localWifi === 'no_interface' && data.wifi_sources.length === 1 &&
+        local.state === 'no_interface' && !local.interfaces?.length &&
+        data.wifi_hardware?.state === 'not_reported' && data.wifi_hardware.interfaces?.state === 'no_interface' &&
+        data.wifi_link?.state === 'no_interface' && !data.wifi_link.links?.length &&
+        (data.ble.state === 'no_scanner' || data.ble.state === 'not_setup') &&
+        !data.ble.scanners && !model.paths.some(row => row.kind === 'ble_scanner')) return 'adapters';
   }
 
   function activityMessage(online, model, ble, cache) {
@@ -10495,7 +10520,8 @@
         if (clipped > 0) target.scrollTop -= Math.ceil(clipped);
       }
       if (id === 'mesh-cursor') this.$('mesh-history').scrollIntoView?.({ block: 'center' });
-      if (id === 'ble-title' || id === 'wifi-hardware-title' || origin?.id === 'wifi-count-link') {
+      if (id === 'ble-title' || id === 'wifi-hardware-title' || origin?.id === 'wifi-count-link' ||
+          (id === 'coverage-title' && origin?.id === 'go-sources')) {
         target.scrollIntoView?.({ block: 'start', behavior: 'instant' });
       }
     }
@@ -10744,25 +10770,24 @@
       const previewLink = target === 'wifi-link-detail' ? model.station.detail
         : target === 'wifi-link-table' ? model.linkSignal : null;
       this.#linkPreview(online && !hasChart && !model.radio.length && !shown.length && !setup.length ? previewLink : null);
-      this.#text('go-sources', label);
+      const help = online && overviewGuide(data, model, hasChart, target);
+      const guide = help === 'disabled';
+      const adapterHelp = help === 'adapters';
+      this.#text('go-sources', adapterHelp ? 'Receiver reports' : label);
       this.$('go-sources').dataset.target = target;
       this.$('go-sources').dataset.observer = target === 'wifi-title' ? model.observers.primary?.key ?? '' : '';
       const cache = model.localWifi;
-      // Offer a starting point only for a confirmed opt-out. Preserve the
-      // normal overview for history, remote sources and receiver recovery.
-      const guide = online && model.options.labels.size === 4 && target === 'coverage-title' &&
-        !hasChart && !Object.values(model.measurements).some(Boolean) &&
-        !model.reports.length && !model.receivers.length && !data.feed_enabled &&
-        !data.wifi_sources.length && !data.sweep_sources?.length && !data.recent_rises?.length &&
-        data.receiver_health?.state !== 'disabled';
       this.$('page-overview').toggleAttribute('data-local-setup', guide);
-      this.$('measurement-sheet').hidden = guide;
-      this.#text('roster-title', guide ? 'What you can monitor' : 'Sources');
+      this.$('page-overview').toggleAttribute('data-adapter-help', adapterHelp);
+      this.$('activity-sheet').hidden = adapterHelp;
+      this.$('measurement-sheet').hidden = Boolean(help);
+      this.#text('roster-title', guide ? 'What you can monitor' : adapterHelp ? 'Check your sources' : 'Sources');
       this.#text('roster-wifi', guide ? localSourceNames.wifi : 'Wi-Fi');
       this.#text('roster-ble', guide ? localSourceNames.ble : 'Bluetooth');
       this.#text('roster-sensor', guide ? localSourceNames.sensor : 'Signal sensors');
       this.#text('roster-mesh', guide ? localSourceNames.mesh : 'Mesh networks');
-      const wifiMessage = wifi.length ? wifiResultCount(this.#fmt, wifiCount)
+      const wifiMessage = adapterHelp ? 'No interface found. Check that your Wi-Fi adapter is connected and turned on.'
+        : wifi.length ? wifiResultCount(this.#fmt, wifiCount)
         : model.observers.radioSource ? 'Whole-radio timing available'
         : model.surveySource?.channelBusy?.length ? 'Busy time by channel'
         : model.surveySource?.airtimeChannels ? 'Airtime by channel'
@@ -10779,7 +10804,9 @@
         : Object.hasOwn(stateNames, cache) ? stateName(cache)
         : !cache && mesh.some(row => row.family === 'matter_wifi') ? 'No saved Wi-Fi results' : 'Not reporting';
       const rebuilding = rebuildingBluetooth(data.ble);
-      const bleMessage = Number.isFinite(bleCount)
+      const bleMessage = adapterHelp && data.ble.state === 'not_setup' ? 'In Devices & services, add the Bluetooth integration.'
+        : adapterHelp ? 'No scanner found. Check your Bluetooth adapter or proxy.'
+        : Number.isFinite(bleCount)
         ? addressCount(this.#fmt, bleCount) + (rebuilding ? ' seen since reset' : ' seen in the last minute')
         : rebuilding ? 'Waiting for new reports after reset' : data.ble.state === 'disabled' ? 'Monitoring is off' : stateName(data.ble.state);
       const omitted = online ? model.observers.omitted : 0;

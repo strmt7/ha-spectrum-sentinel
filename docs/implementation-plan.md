@@ -129,11 +129,18 @@ now check the [eight-second limit](scoped-snapshots.md) on activation.
 The tests also cover delayed replies, focus, access loss and reconnect
 through **All views**. Actual device sleep remains untested.
 
-Next, review the first-use path from Overview to Sources and back with
-no adapters. The [empty preview](../tests/sidebar_preview.html) still
-has two Wi-Fi adapters. Keep that case for systems with no recent
-reports. Check that the instructions match the available settings and that
-the selected control stays visible with enlarged text in a short panel.
+**First-use review after [7704398](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52338581233).**
+The [empty preview](../tests/sidebar_preview.html) has two Wi-Fi adapters
+with no recent readings. A second case, `no-interfaces`, exposed an empty
+chart and a blank Measurements section above and below the source list.
+Overview now shows setup help when independent local checks agree.
+The [navigation tests](../tests/panel/navigation.mjs) cover partial checks,
+a missing Bluetooth integration, returning readings and a count of zero.
+The [browser exercise](../tests/sidebar_browser.py) follows **Receiver reports**
+and the return to **Overview** with a keyboard at 320 and 1280 pixels.
+
+Next, review how source choices and the active control change when an
+adapter starts reporting while someone is reading setup instructions.
 Keep the observed UX-1 study separate from browser fixtures.
 
 **Decision after review.** Keep REL-2 on hold until the review and

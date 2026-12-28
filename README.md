@@ -12,6 +12,12 @@ without a spectrum receiver. On a narrow screen, the list icon opens
 **All views**. You can check for live power, recent surveys and past events
 before choosing a page.
 
+If **Check your sources** appears, Home Assistant couldn’t see a Wi-Fi
+interface or a Bluetooth scanner. Select **Receiver reports** to see
+what each check found. **View Bluetooth adapters** lists adapters and
+proxies. If Bluetooth hasn’t been set up, select **Open Devices & services**
+and add the Bluetooth integration.
+
 With the keyboard, use Left and Right to browse the tabs. Press Enter or
 Space to open a view, or Escape to return to the current tab.
 On **Events**, choose **Receiver settings** to open the integration page
