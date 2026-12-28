@@ -1252,6 +1252,13 @@
       if (view !== 'power') delete scoped.power;
       else if (source && source !== scoped.power?.id) scoped.power = null;
       else scoped.power ??= null;
+      if (mode === 'survey' && scenario.extraRange) {
+        const extra = { low_hz: 80e6, span_hz: 32e6, covered_hz: 16e6, band_count: 3, bin_count: 16 };
+        scoped.sweep_sources = data.sweep_sources.map(row => row.id === 'studio' ? { ...row, ...extra } : row);
+        scoped.sweep = { ...data.sweep, ...extra, peak_db: -30, peak_hz: 80.5e6,
+          bands_hz: [[80e6, 82e6], ...data.sweep.bands_hz],
+          segments: [[80e6, 82e6, now - 11, [-30, -73]], ...data.sweep.segments] };
+      }
       if (view !== 'survey') delete scoped.sweep;
       else if (sweep_source && sweep_source !== scoped.sweep?.id) scoped.sweep = null;
       else scoped.sweep ??= null;

@@ -383,6 +383,17 @@ frequency. All 23 focused checks passed. Check keyboard recovery at
 125% text in Chrome. Next, review survey navigation when a new set of
 segments arrives while a frequency or gap is selected.
 
+**Survey review after [3ae6732](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52390680271).**
+All eight hosted jobs passed. Chrome kept the selected report at 125%
+text. All 326 files matched the GitHub archive. Ten [survey cases](verification.md#survey-refresh)
+reproduced lost selections and late actions. A separate empty reply
+caused a panel-wide error. Surveys now keeps the selected bin on the
+same receiver, backend, unit and segment grid. Ranges and gaps match
+both edges. A partial survey leaves the receiver list available.
+All 23 survey tests passed locally, including overlapping readings at
+the same time and center frequency. Review the shorter gap label in
+Chrome and check a peak that moves during a key or pointer press.
+
 **Decision after review.** Keep REL-2 on hold until the review and
 follow-up passes are complete. Record what was tested and what remains
 unverified before considering promotion. Deployment to
@@ -3562,7 +3573,7 @@ checks which bins cover the frequency, then chooses the closest power
 level where segments overlap. Equal distances favor the current bin.
 Selecting a striped gap names the unmeasured range and leaves the cursor
 in place. **Show gap** outlines the first gap. **Next gap** moves through
-additional gaps. **Clear** removes the outline. Returning to the frequency
+additional gaps. **Clear gap** removes the outline. Returning to the frequency
 slider and moving it also clears the highlight.
 
 **Peak in view** selects the strongest visible bin and offers a return

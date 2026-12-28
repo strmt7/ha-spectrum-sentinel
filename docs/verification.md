@@ -451,6 +451,26 @@ through a refresh and a delayed reset. Follow with the peak shortcut,
 a keyboard return to the latest report and a gap inspection. This
 simulates delayed input without putting the runner to sleep.
 
+## Survey refresh
+
+The [survey tests](../tests/panel/surveys.mjs) start with two 91.5 MHz
+readings at the same time. [HackRF Tools](https://hackrf.readthedocs.io/en/latest/hackrf_tools.html)
+documents a shared timestamp across a sweep. Match the receiver, backend,
+unit, segment edges, bin count and position. Insert a stronger range
+below the current one. Check the original reading in both the full and
+isolated chart, then change its grid and check the visible peak. A
+change anywhere in the grid invalidates the return trip from the peak.
+Check the receiver list when a segment is missing, empty or out of order.
+
+At 320 and 1360 CSS pixels the [browser exercise](../tests/sidebar_browser.py)
+selects 106.25 MHz and outlines the 98–106 MHz gap. Adding an 80–82 MHz
+range changes the bin and gap numbers. Check the frequency, power,
+[slider description](https://www.w3.org/WAI/ARIA/apg/patterns/slider/),
+gap endpoints, focus and new peak. Simulate a delayed peak jump and
+remove the extra range. The original reading and outline must return
+after a fresh reply. Check the one-gap layout in `survey-gap-phone.png`
+with 125% text. These tests use synthetic data.
+
 ## Core compatibility
 
 The [stable Core release](https://github.com/home-assistant/core/releases/tag/2026.12.4)

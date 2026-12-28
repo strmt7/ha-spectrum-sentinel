@@ -1938,9 +1938,11 @@
       #sweep-segment span:first-child { font-size: var(--note); color: var(--muted); }
       #sweep-back span { display: inline-block; max-width: 100%; }
       #sweep-unit, #rf-unit { text-wrap: pretty; overflow-wrap: anywhere; }
-      #sweep-gaps { display: flex; align-items: center; gap: .5rem; font-size: var(--body); }
-      #sweep-gap-key { flex: 1; overflow-wrap: anywhere; }
-      #sweep-gap-next { padding-inline: .35rem; color: var(--wave); }
+      #sweep-gaps { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .5rem; font-size: var(--note); }
+      #sweep-gap-key { flex: 1 1 14ch; min-width: 0; overflow-wrap: anywhere; padding-block: 4px; }
+      #sweep-gap-key span { display: inline-block; max-width: 100%; }
+      #sweep-gap-key span:nth-child(2) { color: var(--ink); font-weight: 600; }
+      #sweep-gap-next { margin-inline-start: auto; padding-inline: .35rem; color: var(--wave); }
       .gap-marker { fill: none; stroke: var(--ink); stroke-width: 2; pointer-events: none; }
       .sweep-gap { fill: url(#survey-hatch); }
       .sweep-trace { stroke: var(--wave); stroke-width: 2.1; fill: none; }
@@ -7976,6 +7978,27 @@
     return options;
   }
 
+  // Match Sweep.from_json's merged bands in one pass. A partial reply
+  // must not offer an empty frequency range or hide the receiver list.
+  function hasSurveyBins({ bands_hz: bands, segments }) {
+    if (!Array.isArray(bands) || !Array.isArray(segments) || !segments.length) return false;
+    let band = -1, edge = -Infinity, previousStart = -Infinity;
+    for (const part of segments) {
+      if (!Array.isArray(part)) return false;
+      const [start, end, , values] = part;
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start < previousStart || start >= end ||
+          !Array.isArray(values) || !values.length) return false;
+      previousStart = start;
+      if (start > edge) {
+        if (band >= 0 && bands[band][1] !== edge) return false;
+        band++;
+        if (!Array.isArray(bands[band]) || bands[band][0] !== start) return false;
+      }
+      edge = Math.max(edge, end);
+    }
+    return band === bands.length - 1 && bands[band][1] === edge;
+  }
+
   // Older servers send both charts. Expose only the requested workspace and
   // never display a different receiver under an explicit selection.
   function selectedSnapshot(data, view, powerId, surveyId) {
@@ -7987,7 +8010,7 @@
       const row = summary.receivers.find(source => source.id === power?.id);
       summary.power = !pendingReceivers.has(row?.state) && valid(power, summary.receivers, powerId) ? power : null;
     }
-    if (view === 'survey') summary.sweep = valid(sweep, data.sweep_sources, surveyId) ? sweep : null;
+    if (view === 'survey') summary.sweep = valid(sweep, data.sweep_sources, surveyId) && hasSurveyBins(sweep) ? sweep : null;
     return summary;
   }
 
@@ -8078,13 +8101,109 @@
       saved.at === current.at && saved.db === current.db;
   }
 
-  function surveyWindow(fmt, view, band, isolated) {
+  // Keep the receiver and the geometry of the chosen bin, never a previous
+  // survey. Segment ordinals can change even when this frequency did not.
+  class SurveySelection {
+    #source;
+    #range;
+    #cursor;
+    #gap;
+    band = '';
+    isolated = false;
+    index = 0;
+    gap = 0;
+    previous;
+
+    clear() {
+      this.#cursor = this.#gap = this.previous = undefined;
+      this.index = this.gap = 0;
+      this.isolated = false;
+    }
+
+    chooseBand(view, band) {
+      this.clear();
+      this.band = band;
+      this.#range = band === '' ? undefined : [...view.bands_hz[Number(band)]];
+    }
+
+    update(view) {
+      const { id, backend, unit, bands_hz: bands } = view;
+      const source = this.#source;
+      if (!source || id !== source.id || backend !== source.backend || unit !== source.unit) {
+        this.#source = { id, backend, unit };
+        this.chooseBand(view, '');
+      } else if (this.#range) {
+        const [start, end] = this.#range;
+        const index = bands.findIndex(([a, b]) => a === start && b === end);
+        if (index < 0 || bands.length === 1) this.chooseBand(view, '');
+        else this.band = String(index);
+      }
+    }
+
+    window(fmt, view) {
+      const cursor = this.#cursor;
+      const scope = surveyWindow(fmt, view, this.band, this.isolated, cursor);
+      this.isolated = scope.isolated;
+      const index = cursor && scope.segment >= 0
+        ? scope.bins.findIndex(bin => bin.segment === scope.segment && bin.position === cursor.position) : -1;
+      if (index < 0) this.clear();
+      this.move(scope, index < 0 ? scope.peakIndex : index);
+      const saved = this.previous;
+      if (saved && (!sameSurveyBin(saved.from, scope.bins[saved.index]) ||
+          !sameSurveyBin(saved.to, scope.peak) || !this.#sameGrid(view, saved.grid))) {
+        this.previous = undefined;
+      }
+      if (this.#gap) {
+        const [from, to] = this.#gap;
+        const bands = view.bands_hz;
+        const gap = scope.gaps && bands.findIndex(([start], i) => i && start === to && bands[i - 1][1] === from);
+        this.markGap(bands, gap > 0 ? gap : 0);
+      }
+      return scope;
+    }
+
+    move(scope, index) {
+      const { segment, position } = scope.bins[index];
+      const [start, end, , values] = scope.available[segment];
+      this.#cursor = { start, end, count: values.length, position };
+      this.index = index;
+    }
+
+    markGap(bands, index) {
+      this.gap = index;
+      this.#gap = index ? [bands[index - 1][1], bands[index][0]] : undefined;
+    }
+
+    toggleSegment() {
+      this.isolated = !this.isolated;
+      this.previous = this.#gap = undefined;
+      this.gap = 0;
+    }
+
+    #sameGrid(view, grid) {
+      return view.segments.length === grid.length && view.segments.every(([start, end, , values], i) =>
+        start === grid[i][0] && end === grid[i][1] && values.length === grid[i][2]);
+    }
+
+    remember(view, scope) {
+      const index = this.index;
+      if (index !== scope.peakIndex) {
+        const grid = view.segments.map(([start, end, , values]) => [start, end, values.length]);
+        this.previous = { index, from: scope.bins[index], to: scope.peak, grid };
+      }
+    }
+  }
+
+  function surveyWindow(fmt, view, band, isolate, cursor) {
     const rangeBand = band === '' ? null : view.bands_hz[Number(band)];
     const available = rangeBand ? view.segments.filter(([start, end]) => start >= rangeBand[0] && end <= rangeBand[1]) : view.segments;
     // The survey feed sorts by lower edge. Touching edges share no bandwidth.
     const overlap = available.some(([start], i) => i > 0 && start < available[i - 1][1]);
-    const segments = isolated === undefined ? available : [available[isolated]];
-    const selected = isolated === undefined ? rangeBand : segments[0].slice(0, 2);
+    const segment = cursor ? available.findIndex(([start, end, , values]) =>
+      start === cursor.start && end === cursor.end && values.length === cursor.count) : -1;
+    const isolated = isolate && overlap && segment >= 0;
+    const segments = isolated ? [available[segment]] : available;
+    const selected = isolated ? segments[0].slice(0, 2) : rangeBand;
     const [lo, hi] = selected ?? [view.low_hz, view.high_hz];
     const bins = [];
     let first = Infinity, last = -Infinity, lowest = Infinity, peak;
@@ -8097,23 +8216,24 @@
       widest = Math.max(widest, width);
       const widthLabel = fmt.frequencyWidth(width);
       values.forEach((db, i) => {
-        const bin = { db, at, widthLabel, segment: isolated ?? part, position: i, hz: start + (i + .5) * (end - start) / values.length };
+        const bin = { db, at, widthLabel, segment: isolated ? segment : part, position: i, hz: start + (i + .5) * (end - start) / values.length };
         bins.push(bin);
         lowest = Math.min(lowest, db);
         if (!peak || db > peak.db) peak = bin;
       });
     }
-    if (overlap && isolated === undefined) bins.sort((a, b) => a.hz - b.hz);
+    if (overlap && !isolated) bins.sort((a, b) => a.hz - b.hz);
     const covered = selected ? hi - lo : view.covered_hz;
     const gaps = selected ? 0 : view.bands_hz.length - 1;
     const range = [fmt.mhz(lo), fmt.mhz(hi)];
-    const coverage = isolated !== undefined ? `Segment ${isolated + 1} of ${available.length}` :
+    const coverage = isolated ? `Segment ${segment + 1} of ${available.length}` :
       gaps ? `${gaps} gap${gaps === 1 ? '' : 's'} · ${fmt.mhz(hi - lo - covered)} unmeasured` :
       selected ? `Range ${Number(band) + 1} of ${view.bands_hz.length}` : 'Single measured range';
     const minWidth = fmt.frequencyWidth(narrowest), maxWidth = fmt.frequencyWidth(widest);
     const resolution = minWidth === maxWidth ? '' :
       `Bin widths range from ${minWidth} to ${maxWidth}. Compare noise only in bins of the same width.`;
-    return { selected, lo, hi, segments, bins, first, last, lowest, peak, covered, gaps, range, coverage, resolution, available, overlap };
+    return { selected, lo, hi, segments, bins, first, last, lowest, peak, peakIndex: bins.indexOf(peak),
+      covered, gaps, range, coverage, resolution, available, overlap, segment, isolated };
   }
 
   function pathFor(points, x, y, breakBefore) {
@@ -9491,12 +9611,8 @@
     #selectionRevision = 0;
     #selected = '';
     #sweepSource = '';
-    #sweepBand = '';
-    #sweepKey;
-    #sweepBinKey;
-    #sweepSegment;
-    #sweepReturn;
-    #sweepGap = 0;
+    #survey = new SurveySelection();
+    #surveyCleared = false;
     #wifiSelection = '';
     #wifiObserved;
     #wifiFilter = '';
@@ -10023,10 +10139,11 @@
       this.$('sweep-newest').addEventListener('click', ({ currentTarget }) => {
         if (this.#currentReading(currentTarget)) this.#chooseSurvey('');
       });
-      this.#bindChoice('sweep-band', () => this.#sweepBand, (value, select) => {
-        this.#sweepBand = value;
+      this.#bindChoice('sweep-band', () => this.#survey.band, (value, select) => {
+        if (!this.#data?.sweep || this.$('sweep-body').hidden) return;
+        this.#survey.chooseBand(this.#data.sweep, value);
         this.#syncSelectLabel(select);
-        if (this.#data?.sweep && !this.$('sweep-body').hidden) this.#wideband(this.#data.sweep);
+        this.#wideband(this.#data.sweep);
       });
     }
 
@@ -10174,8 +10291,7 @@
       if (scopeChanged && !first) {
         this.#selected = '';
         this.#sweepSource = '';
-        this.#sweepBand = '';
-        this.#sweepKey = undefined;
+        this.#survey = new SurveySelection();
         this.#wifiSelection = '';
         this.#wifiFilter = '';
         this.#links.choose('');
@@ -14144,8 +14260,7 @@
       this.#selectionRevision++;
       this.#sweepSource = source;
       this.#showStatus();
-      this.#sweepBand = '';
-      this.#sweepKey = undefined;
+      this.#survey = new SurveySelection();
       this.#offerReceiver('survey');
       this.#clearSurvey();
       this.#text('sweep-empty', 'Requesting survey data…');
@@ -14173,13 +14288,9 @@
         return;
       }
       this.#offerReceiver('survey');
-      const key = `${view.id}:${view.bands_hz.flat().join(',')}`;
-      if (key !== this.#sweepKey) {
-        this.#sweepKey = key;
-        this.#sweepBand = '';
-      }
+      this.#survey.update(view);
       const bands = view.bands_hz.map(([lo, hi], index) => [String(index), `${this.#fmt.mhz(lo)} – ${this.#fmt.mhz(hi)}`]);
-      this.#select(this.$('sweep-band'), [['', 'All measured ranges'], ...bands], this.#sweepBand);
+      this.#select(this.$('sweep-band'), [['', 'All measured ranges'], ...bands], this.#survey.band);
       if (view.backend === 'ath9k_ht40_lower' || view.backend === 'ath9k_ht40_upper') {
         this.#text('sweep-unit', 'dB relative to the strongest bin in this half only. Frequency in MHz. Center and two adjacent bins omitted. Zero codes shown at −120 dB.');
         return;
@@ -14188,22 +14299,13 @@
       this.#text('sweep-unit', chipset ? 'dB relative to the strongest bin in this sample. Frequency in MHz.' : powerCaption(view.unit));
     }
 
-    #wideband(view, anchor) {
-      const key = JSON.stringify([view.id, view.backend, view.unit, this.#sweepBand, view.segments.map(([a, b, , v]) => [a, b, v.length])]);
-      if (key !== this.#sweepBinKey) this.#sweepSegment = undefined;
-      const scope = surveyWindow(this.#fmt, view, this.#sweepBand, this.#sweepSegment);
-      const { selected, lo, hi, segments, bins, first, last, peak, covered, gaps, range, coverage } = scope;
-      if (!bins.length) return;
+    #wideband(view) {
+      const selection = this.#survey;
+      const scope = selection.window(this.#fmt, view);
+      const { selected, lo, hi, segments, bins, first, last, peak, peakIndex, covered, gaps, range, coverage, isolated } = scope;
+      this.#surveyCleared = false;
       this.#text('sweep-resolution', scope.resolution);
-      const peakIndex = bins.indexOf(peak);
       const back = this.$('sweep-back');
-      const saved = this.#sweepReturn;
-      // A repeated center frequency can belong to multiple measurements.
-      // Keep at most two individual bins and an index, never a copy of the survey.
-      if (saved && (anchor || key !== this.#sweepBinKey ||
-          !sameSurveyBin(saved.from, bins[saved.index]) || !sameSurveyBin(saved.to, peak))) {
-        this.#sweepReturn = undefined;
-      }
       const power = this.#fmt.num(peak.db) + ' ' + view.unit;
       const frequency = 'at ' + this.#fmt.mhz(peak.hz);
       const peakText = power + ' ' + frequency;
@@ -14224,24 +14326,17 @@
       ], '\n');
       const slider = this.$('sweep-bin');
       slider.max = String(bins.length - 1);
-      if (anchor) {
-        const match = bins.findIndex(bin => bin.segment === anchor.segment && bin.position === anchor.position);
-        slider.value = String(match < 0 ? bins.indexOf(peak) : match);
-      } else if (key !== this.#sweepBinKey) slider.value = String(peakIndex);
-      const isolated = this.#sweepSegment !== undefined;
       this.$('sweep-guide').hidden = false;
       this.#text('sweep-guide', scope.overlap && !isolated
         ? 'Select a line where readings overlap, or use the slider. '
         : 'Select a frequency on the chart or slider. ');
       this.$('sweep-overlap').hidden = !scope.overlap;
       this.#text('sweep-isolate', isolated ? 'Show all segments' : 'Isolate segment');
-      this.$('sweep-isolate').onclick = !scope.overlap ? null : () => {
-        const reading = bins[Number(slider.value)];
-        this.#sweepSegment = isolated ? undefined : reading.segment;
-        this.#wideband(view, reading);
+      this.$('sweep-isolate').onclick = !scope.overlap ? null : event => {
+        if (!this.#currentReading(event.currentTarget)) return;
+        selection.toggleSegment();
+        this.#wideband(view);
       };
-      if (key !== this.#sweepBinKey || anchor || !gaps) this.#sweepGap = 0;
-      this.#sweepBinKey = key;
       const chart = this.$('sweep-chart');
       chart.setAttribute('aria-label', `${surveyName(view.backend)}. ${range.join(' – ')}. ${coverage}. Peak ${peakText}. Inspect each reading with the frequency slider.`);
       const g = geometry(chart, 184);
@@ -14274,9 +14369,9 @@
       const dot = svg('circle', { class: 'trend-point', r: 4.5 });
       chart.append(guide, dot);
       const showGap = index => {
-        this.#sweepGap = index;
+        selection.markGap(view.bands_hz, index);
         chart.querySelector('.gap-marker')?.remove();
-        this.#text('sweep-gap-next', !index ? 'Show gap' : index < gaps ? 'Next gap' : 'Clear');
+        this.#text('sweep-gap-next', !index ? 'Show gap' : index < gaps ? 'Next gap' : 'Clear gap');
         if (!index) {
           this.#text('sweep-gap-key', gaps ? 'Stripes mark gaps.' : '');
           return;
@@ -14285,36 +14380,42 @@
         chart.append(svg('rect', {
           class: 'gap-marker', x: x(from), y: g.t, width: x(to) - x(from), height: g.b - g.t,
         }));
-        this.#text('sweep-gap-key', `No readings between ${this.#fmt.mhz(from)} and ${this.#fmt.mhz(to)}. The cursor hasn’t moved.`);
+        measurementText(this.$('sweep-gap-key'), [
+          gaps > 1 ? `Gap ${index} of ${gaps}` : 'No readings',
+          `${this.#fmt.mhz(from)} – ${this.#fmt.mhz(to)}`, 'Cursor unchanged',
+        ], ' ');
       };
-      this.$('sweep-gap-next').onclick = gaps ? () => showGap((this.#sweepGap + 1) % (gaps + 1)) : null;
-      showGap(this.#sweepGap);
+      this.$('sweep-gap-next').onclick = gaps ? event => {
+        if (this.#currentReading(event.currentTarget)) showGap((selection.gap + 1) % (gaps + 1));
+      } : null;
+      showGap(selection.gap);
       plotTarget(chart, g);
       chart.onclick = event => {
+        if (!this.#currentReading(chart)) return;
         const point = plotPoint(event);
         if (!point) return;
         const hz = lo + point.x * (hi - lo);
         const db = ceiling - point.y * (ceiling - floor);
-        const index = surveyIndex(scope, hz, db, Number(slider.value));
+        const index = surveyIndex(scope, hz, db, selection.index);
         if (index < 0) {
           const next = view.bands_hz.findIndex(([start]) => start > hz);
           if (gaps && next > 0) showGap(next);
           return;
         }
-        slider.value = String(index);
-        slider.oninput();
-        focusChartCursor(slider);
+        selection.previous = undefined;
+        selectReading(index);
       };
       slider.oninput = () => {
-        if (this.#sweepGap) showGap(0);
-        if (this.#sweepReturn) {
-          this.#sweepReturn = undefined;
-          showReturn();
+        if (!this.#currentReading(slider)) {
+          slider.value = String(selection.index);
+          return;
         }
-        showReading();
+        selection.previous = undefined;
+        selectReading(Number(slider.value), false);
       };
       const showReading = () => {
-        const index = Number(slider.value);
+        const index = selection.index;
+        if (Number(slider.value) !== index) slider.value = String(index);
         const { hz, db, at, widthLabel, segment } = bins[index];
         const [start, end] = scope.available[segment];
         const part = scope.overlap ? `Segment ${segment + 1} of ${scope.available.length}` : '';
@@ -14334,29 +14435,29 @@
         dot.setAttribute('cy', y(db));
       };
       const showReturn = () => {
-        const previous = this.#sweepReturn?.from;
+        const previous = selection.previous?.from;
         back.hidden = !previous;
         if (!previous) return this.#text('sweep-back', '');
         const label = ['Back to ' + this.#fmt.mhz(previous.hz)];
         if (scope.overlap && !isolated) label.push('in segment ' + this.#fmt.num(previous.segment + 1));
         measurementText(back, label, ' ');
       };
-      const selectReading = index => {
-        if (this.#sweepGap) showGap(0);
-        slider.value = String(index);
+      const selectReading = (index, focus = true) => {
+        if (selection.gap) showGap(0);
+        selection.move(scope, index);
         showReading();
         showReturn();
-        focusChartCursor(slider);
+        if (focus) focusChartCursor(slider);
       };
       peakValue.onclick = () => {
-        const index = Number(slider.value);
-        if (index !== peakIndex) this.#sweepReturn = { index, from: bins[index], to: peak };
+        if (!this.#currentReading(peakValue)) return;
+        selection.remember(view, scope);
         selectReading(peakIndex);
       };
       back.onclick = () => {
-        if (!this.#sweepReturn) return;
-        const { index } = this.#sweepReturn;
-        this.#sweepReturn = undefined;
+        if (!selection.previous || !this.#currentReading(back)) return;
+        const { index } = selection.previous;
+        selection.previous = undefined;
         selectReading(index);
       };
       showReturn();
@@ -14410,12 +14511,13 @@
     }
 
     #clearSurvey() {
-      if (this.#sweepBinKey === null) return;
+      if (this.#surveyCleared) return;
+      this.#surveyCleared = true;
+      this.#survey.clear();
       this.$('sweep-chart').replaceChildren();
       this.$('sweep-chart').removeAttribute('aria-label');
       this.$('sweep-chart').onclick = null;
       this.$('sweep-gap-next').onclick = null;
-      this.#sweepGap = 0;
       this.$('sweep-guide').hidden = true;
       this.#text('sweep-guide', '');
       this.#text('sweep-gap-key', '');
@@ -14425,9 +14527,6 @@
       this.$('sweep-band').replaceChildren();
       this.#syncSelectLabel(this.$('sweep-band'));
       this.$('sweep-bin').removeAttribute('aria-valuetext');
-      this.#sweepBinKey = null;
-      this.#sweepSegment = undefined;
-      this.#sweepReturn = undefined;
       this.$('sweep-peak').onclick = null;
       this.$('sweep-peak').removeAttribute('aria-label');
       this.$('sweep-back').onclick = null;

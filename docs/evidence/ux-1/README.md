@@ -314,8 +314,10 @@ See [source receipts](noise-receipts.json).
 A multi-range survey used to retain the global peak and timing after zooming.
 The DOM regression uses overlapping segments of different resolutions and
 checks the selected range's coverage, strongest bin, time and slider after
-polling. The cursor stays on a reading when only values change and resets
-to the visible peak when the frequency grid changes.
+polling. The cursor follows a bin when its power changes or an unrelated
+segment arrives. It resets to the visible peak when its own segment
+changes grid. A selected gap survives only while both edges and the
+cursor still match. **Clear gap** removes the outline.
 
 The hosted `survey-phone.png` fixture uses 320 CSS pixels and 125% text.
 It checks the gap pattern, gap width, initial peak and focus. A WebDriver
@@ -354,8 +356,9 @@ Two segments can cover the same frequency. Even timestamps can coincide,
 as illustrated by the timestamp option in [hackrf_sweep](https://github.com/greatscottgadgets/hackrf/blob/main/host/hackrf-tools/src/hackrf_sweep.c).
 Use the segment and its original bin position to preserve selection while
 isolating a trace and returning. The cursor follows a position on a stable
-grid as fresh data arrives. A source, unit, backend, range or grid change
-resets isolation. Adjacent ranges sharing only an edge need no isolation.
+grid as fresh data arrives. A change to the source, unit, backend, selected
+range or isolated segment grid resets isolation. Adjacent ranges sharing
+only an edge need no isolation.
 
 The phone fixture has two 91.5 MHz readings. Left moves from −40 dBFS to
 −51 dBFS. Tab and Enter isolate the four-bin segment and another Enter

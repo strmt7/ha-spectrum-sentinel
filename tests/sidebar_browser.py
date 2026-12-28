@@ -1261,7 +1261,7 @@ return [get('chart').dataset.hit, get('bin').value, get('reading').textContent,
         if not hit or index != "10" or "108 MHz · -68 dB relative" not in reading:
             raise AssertionError(f"{pointer} missed the 2 MHz survey bin: {result}")
         if gap:
-            if "98 MHz and 106 MHz" not in note or not fits:
+            if "98 MHz – 106 MHz Cursor unchanged" not in note or not fits:
                 raise AssertionError(f"Unmeasured range missing or clipped: {result}")
         elif not focused or "Stripes" not in note:
             raise AssertionError(f"Lost survey controls: {result}")
@@ -1306,7 +1306,13 @@ if (!arguments[0]) return !marker && get('gap-next').textContent === 'Show gap';
 const gap = get('chart').querySelector('.sweep-gap').getBBox();
 return marker && Math.abs(marker.getBBox().x - gap.x) < 1 &&
   Math.abs(marker.getBBox().width - gap.width) < 1 &&
-  getComputedStyle(marker).stroke !== 'none' && get('gap-key').textContent.includes('98 MHz and 106 MHz');
+  getComputedStyle(marker).stroke !== 'none' && get('gap-next').textContent === 'Clear gap' &&
+  get('gap-key').textContent === 'No readings 98 MHz – 106 MHz Cursor unchanged' &&
+  [...get('gap-key').children].every(unit => {
+    const line = document.createRange();
+    line.selectNodeContents(unit);
+    return line.getClientRects().length === 1;
+  });
 """,
                 "args": [selected],
             },
@@ -1320,6 +1326,62 @@ return marker && Math.abs(marker.getBBox().x - gap.x) < 1 &&
     check_survey_peak(post, width)
     print(
         f"PASS: {pointer} selected unequal survey bins and preserved a gap at {width}px"
+    )
+
+
+def check_survey_refresh(post, width):
+    """Keep the original bin and gap as earlier segments arrive and leave."""
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[arguments.length - 1];
+const scenario = {};
+const root = loadFixture('survey', true, scenario).shadowRoot;
+const get = id => root.getElementById('sweep-' + id);
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+const refresh = async () => { root.getElementById('refresh').click(); await frame(); };
+(async () => {
+  await frame();
+  root.getElementById('tab-surveys').click();
+  await frame();
+  const slider = get('bin'), gap = get('gap-next');
+  slider.value = '8';
+  slider.dispatchEvent(new Event('input'));
+  gap.focus();
+  gap.click();
+  const matches = index => slider.value === String(index) &&
+    get('reading').textContent.includes('106.25 MHz · -74 dB relative') &&
+    get('reading').textContent === slider.getAttribute('aria-valuetext') &&
+    get('gap-key').textContent.includes('98 MHz – 106 MHz') &&
+    gap.textContent === 'Clear gap' && !!get('chart').querySelector('.gap-marker');
+  if (!matches(8)) return 'missing original bin or gap';
+  scenario.extraRange = true;
+  slider.value = '0';
+  await refresh();
+  if (!matches(10) || !get('gap-key').textContent.startsWith('Gap 2 of 2') ||
+      root.activeElement !== gap || !get('peak').textContent.includes('80.5 MHz')) return 'new range moved selection';
+  const now = Date.now;
+  try {
+    Date.now = () => now() + 8001;
+    get('peak').click();
+  } finally {
+    Date.now = now;
+  }
+  if (!root.getElementById('readings').hidden || !matches(10)) return 'accepted a delayed jump';
+  scenario.extraRange = false;
+  await refresh();
+  if (root.getElementById('readings').hidden || !matches(8)) return 'recovery lost selection';
+  return 'ok';
+})().then(done).catch(error => done(String(error)));
+""",
+            "args": [],
+        },
+    )
+    if result != "ok":
+        raise AssertionError(f"Survey refresh at {width}px. {result}")
+    print(
+        f"PASS: Survey kept its frequency and gap after a new range and a delayed peak jump at {width}px"
     )
 
 
@@ -8655,6 +8717,7 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
             if result != "ok":
                 raise AssertionError(result)
             check_survey_picks(post, width)
+            check_survey_refresh(post, width)
             if not post(
                 "/execute/async",
                 {
@@ -13516,6 +13579,7 @@ requestAnimationFrame(() => done(root.activeElement === get('source') &&
         raise AssertionError("Named survey shortcut did not preserve the receiver ID")
     print("PASS: keyboard shortcut pins the named survey receiver")
     print("PASS: survey gaps and keyboard readings at 320 CSS pixels and 125% text")
+    check_survey_refresh(post, 320)
     if not post(
         "/execute/async",
         {
