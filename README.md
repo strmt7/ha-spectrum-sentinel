@@ -155,7 +155,7 @@ ID remains `spectrum_observatory`.
 **Spectrum** automatically prioritizes a sustained rise, then a possible
 rise, monitoring and baseline learning. Choose a receiver to follow its source
 ID. If it stops reporting, the trace and waterfall clear until it returns.
-**Use automatic selection** switches back when another receiver is reporting.
+**Select automatically** switches back when another receiver is reporting.
 The status above the chart covers all receivers, including those outside the
 selected trace. Changing the selection never starts a radio or changes alerts.
 
@@ -834,8 +834,16 @@ Choose **Check receiver** in the warning above the current view. If you
 watch several receivers, choose **Check** next to the ID you want to inspect.
 **Spectrum** opens that receiver, even when another device is still
 reporting. Check the last measurement time or compare the sender’s ID
-with the one Home Assistant expects. **Use automatic selection** returns
+with the one Home Assistant expects. **Select automatically** returns
 to a reporting receiver when one is available.
+
+If only the capitalization differs, **Spectrum** underlines the letters
+to check. **View** followed by the sender ID opens its readings without
+changing the watch. If you meant to watch that sender, choose **Review
+receiver IDs**, then **Configure → External receivers → Receiver IDs to
+watch**. Keep the IDs separate if they belong to different receivers.
+If reports are paused, choose **Receiver settings** to review the input
+switch and key.
 
 ### Expected receiver watch
 

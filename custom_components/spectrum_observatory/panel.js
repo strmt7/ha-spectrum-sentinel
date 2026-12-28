@@ -1655,6 +1655,17 @@
       .inline-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
       #rf-welcome { padding: clamp(10px, 2cqw, 18px); }
       #rf-empty, #rf-setup p { max-width: 68ch; font-size: var(--note); }
+      #rf-empty { margin-top: 6px; line-height: 1.5; text-wrap: pretty; }
+      #rf-empty dl {
+        display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline;
+        gap: 4px 12px; margin: 10px 0; padding-block: 10px; border-block: 1px solid var(--line);
+      }
+      #rf-empty dd {
+        min-width: 0; margin: 0; color: var(--ink); font-family: ui-monospace, monospace;
+        font-variant-ligatures: none; text-wrap: wrap;
+      }
+      #rf-empty mark { background: transparent; color: var(--alert); text-decoration: underline; text-underline-offset: .2em; }
+      #watch-settings:not([hidden]) + .inline-actions { margin-top: 4px; }
       @container observatory (min-width: 62rem) {
         #rf-welcome:has(#rf-sources:not([hidden])) {
           display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 24px;
@@ -2348,7 +2359,7 @@
       }
       /* Keep the lower edge of the focus outline above the following row. */
       :is(#wifi-count-rows, #wifi-survey-rows, #wifi-limit-rows) button:focus-visible { position: relative; z-index: 1; }
-      .ble-setup a, .wifi-settings, #rf-setup a, .mesh-action {
+      .ble-setup a, .wifi-settings, #rf-setup a, #watch-settings, .mesh-action {
         display: flex; align-items: center; min-height: 44px; width: fit-content; max-width: 100%;
         color: var(--wave); font-size: var(--body); font-weight: 620; text-underline-offset: 3px; overflow-wrap: anywhere;
       }
@@ -2999,7 +3010,8 @@
         </div>
         <div id="rf-welcome" class="empty receiver-empty">
           <h2 id="rf-empty-title">Live spectrum needs a receiver</h2>
-          <p id="rf-empty" role="status" class="muted">Waiting for a receiver report.</p>
+          <div id="rf-empty" role="status" aria-atomic="true" class="muted">Waiting for a receiver report.</div>
+          <a id="watch-settings" href="/config/integrations/integration/spectrum_observatory" hidden>Receiver settings</a>
           <div class="inline-actions">
             <button id="receiver-auto" type="button" hidden>Select automatically</button>
             <button id="rf-sources" type="button" hidden>View sources</button>
@@ -6854,27 +6866,39 @@
   const pendingReceivers = new Map([
     ['waiting', 'Waiting for first report'],
     ['missing', 'No report received'],
-    ['disabled', 'Input paused'],
+    ['disabled', 'Reports paused'],
   ]);
 
   const watchOptionLabels = new Map([
     ['waiting', 'Waiting'],
     ['missing', 'Missing'],
-    ['disabled', 'Input paused'],
+    ['disabled', 'Reports paused'],
   ]);
+
+  // Keep the offer tied to an expected ID. A reported power row alone
+  // must never supply a settings action or the target of an ID comparison.
+  const watchIssue = Symbol('watchIssue');
 
   function receiverRoster(data) {
     const rows = new Map(data.power_sources.map(row => [row.id, row]));
-    const expected = data.receiver_health?.receivers ?? [];
+    const health = data.receiver_health;
+    const expected = health?.receivers ?? [];
+    const complete = health?.expected === expected.length && boundedInt(expected.length, 1, 8) &&
+      expected.every(row => radioID(row.id)) && new Set(expected.map(row => row.id)).size === expected.length;
+    const paused = complete && health.state === 'disabled' && data.feed_enabled === false &&
+      !rows.size && expected.every(row => row.state === 'disabled');
+    const fault = complete && health.state === 'fault' && health.fault === true && data.feed_enabled === true;
     for (const { id, state } of expected) {
       if (rows.has(id) || !pendingReceivers.has(state)) continue;
       const pending = { id, state };
+      if (paused) pending[watchIssue] = { paused: true };
       // Only flag a unique pair. Case is significant and either ID can be intentional.
-      if (state === 'missing') {
-        const sameSpelling = row => row.id.toLowerCase() === id.toLowerCase();
+      if (fault && state === 'missing') {
+        pending[watchIssue] = { id };
+        const sameSpelling = row => radioID(row.id) && row.id.toLowerCase() === id.toLowerCase();
         const matches = data.power_sources.filter(sameSpelling);
         if (matches.length === 1 && expected.filter(sameSpelling).length === 1 && preferredPower(matches)) {
-          pending.caseMatch = matches[0].id;
+          pending[watchIssue].caseMatch = matches[0].id;
         }
       }
       rows.set(id, pending);
@@ -6903,9 +6927,31 @@
 
   function receiverAdvice(row) {
     if (row.state === 'waiting') return `Waiting for ${row.id} to send its first report after startup or reload.`;
-    if (row.caseMatch) return `Home Assistant expects “${row.id}”. The sender reports as “${row.caseMatch}”. If it’s the same receiver, match the capitalization.`;
+    const match = row[watchIssue]?.caseMatch;
+    if (match) return `Home Assistant expects “${row.id}”. The sender reports as “${match}”. If it’s the same receiver, match the capitalization.`;
     if (row.state === 'missing') return `Check that the sender is running. Its ID must match “${row.id}” exactly.`;
     if (row.state === 'disabled') return 'Reports are paused. The sender may still be running.';
+  }
+
+  function showReceiverIDs(container, expected, actual) {
+    // Keep an unchanged comparison intact between polls, including any text selection.
+    const values = container.querySelectorAll('dd');
+    if (values[0]?.textContent === expected && values[1]?.textContent === actual) return;
+    const list = element('dl', '');
+    for (const [label, id] of [['Expected ID', expected], ['Sender ID', actual]]) {
+      const value = element('dd', '');
+      value.dir = 'ltr';
+      let start = 0;
+      for (let i = 1; i <= id.length; i++) {
+        const differs = expected[start] !== actual[start];
+        if (i < id.length && differs === (expected[i] !== actual[i])) continue;
+        const part = id.slice(start, i);
+        value.append(differs ? element('mark', part) : part);
+        start = i;
+      }
+      list.append(element('dt', label), value);
+    }
+    container.replaceChildren(list, element('p', 'If this is the same receiver, match the capitalization in “Receiver IDs to watch”.'));
   }
 
   function peakIndex(frame) {
@@ -7015,11 +7061,14 @@
       }
       const title = pinned?.state === 'stale' ? 'Readings are out of date'
         : pendingReceivers.get(pinned?.state) ?? 'No current reading';
-      return { title, message, alternative: alternative?.id, preview: !current };
+      // The named shortcut can inspect a possible match. Automatic selection
+      // still follows the highest-priority reading and never edits the watch.
+      const watch = pinned?.[watchIssue];
+      return { title, message, alternative: watch?.caseMatch ?? alternative?.id, preview: !current, watch };
     }
     if (current) return { title: 'Waiting for receiver details', message: 'Waiting for the next receiver update.' };
     const expected = pendingReceiver(sources);
-    if (expected) return { title: pendingReceivers.get(expected.state), message: receiverAdvice(expected), preview: true };
+    if (expected) return { title: pendingReceivers.get(expected.state), message: receiverAdvice(expected), preview: true, watch: expected[watchIssue] };
     if (sources.some(row => row.state === 'stale')) {
       return { title: 'No recent power readings', message: 'Check the receiver and its connection.', preview: true };
     }
@@ -8710,7 +8759,7 @@
       this.#views.select(name, focus);
       this.#showStatus();
       if (name === 'sources' && this.$('wifi-tids').open) this.#showTraffic();
-      if (name !== 'spectrum') this.#offerSample(false, false);
+      if (name !== 'spectrum') this.#receiverHelp();
       const view = name === 'spectrum' ? 'power' : name === 'surveys' ? 'survey' : 'summary';
       if (view !== this.#view) {
         this.#view = view;
@@ -8732,7 +8781,21 @@
       }
       this.#draw();
     }
-    #offerSample(preview, setup) {
+    #receiverHelp(recovery) {
+      const { preview, setup, watch } = recovery ?? {};
+      const review = this.#evidenceViewer && watch;
+      const paused = review?.paused;
+      this.$('watch-settings').hidden = !review;
+      this.#text('watch-settings', paused ? 'Receiver settings' : 'Review receiver IDs');
+      if (review?.caseMatch) {
+        this.#text('rf-empty-title', 'Check the receiver ID');
+        showReceiverIDs(this.$('rf-empty'), watch.id, watch.caseMatch);
+      } else {
+        if (recovery) this.#text('rf-empty-title', recovery.title);
+        this.#text('rf-empty', paused
+          ? 'Your sender may still be running. To resume, turn on “Allow external receiver reports” and enter an access key.'
+          : recovery?.message ?? 'Waiting for a receiver report.');
+      }
       this.$('example-toggle').hidden = !preview;
       this.$('rf-sources').hidden = this.$('rf-setup').hidden = !setup;
       if (!setup) this.$('rf-setup').open = false;
@@ -8916,6 +8979,10 @@
       readings.hidden = true;
       this.#summaryStatus = undefined;
       this.#watch();
+      // Discard watch details while the page is hidden. A sample marker
+      // belongs to the reader and can survive a temporary polling pause.
+      this.$('watch-settings').hidden = true;
+      this.#text('rf-empty', 'Waiting for a receiver report.');
       this.#text('as-of', '');
       this.$('strip').dataset.tone = 'quiet';
       this.#text('signal-status', 'Updating radio observations…');
@@ -9122,7 +9189,7 @@
       this.$('trace-guide').hidden = !frame;
       if (frame) {
         this.#offerReceiver('power');
-        this.#offerSample(false, false);
+        this.#receiverHelp();
         const source = sources.find(s => s.id === frame.id);
         this.#text('peak', `${this.#fmt.num(frame.peak_db)} ${frame.unit}`);
         this.#text('peak-freq', this.#fmt.mhz(frame.peak_hz));
@@ -9154,11 +9221,9 @@
         }
       } else {
         const recovery = powerRecovery(sources, selected, data.feed_enabled, this.#fmt);
-        this.#text('rf-empty-title', recovery.title);
-        this.#text('rf-empty', recovery.message);
         this.#offerReceiver('power', this.#view === 'power' ? recovery.alternative : undefined);
         const available = online && this.#view === 'power';
-        this.#offerSample(available && recovery.preview, available && recovery.setup);
+        this.#receiverHelp(available ? recovery : undefined);
       }
       this.#sweep(data, online);
       this.#wifi();
@@ -9313,7 +9378,7 @@
       this.#selectionRevision++;
       this.#selected = source;
       this.#clearPower();
-      this.#offerSample(false, false);
+      this.#receiverHelp();
       this.#offerReceiver('power');
       this.#text('rf-empty-title', 'Updating live spectrum');
       this.$('rf-body').hidden = true;
@@ -9375,7 +9440,7 @@
             : 'Frequency range unavailable';
         if (range.textContent !== bounds) range.textContent = bounds;
         const progress = baselineProgress(this.#fmt, row);
-        const label = row.caseMatch ? 'Check ID capitalization'
+        const label = row[watchIssue]?.caseMatch ? 'Check ID capitalization'
           : state === 'stale' ? 'Out of date'
           : progress ? 'Learning · ' + progress.label
           : pendingReceivers.get(state) ?? stateName(state);

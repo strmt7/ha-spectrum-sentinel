@@ -178,5 +178,15 @@ class WatchTests(unittest.TestCase):
         watch = ReceiverWatch(["Probe_A"], started=10)
         power.accept(frame(source="another"), UTC, steady_now=100)
         self.assertIs(watch.snapshot(power, 100, enabled=True)["fault"], True)
+        power.accept(frame(source="probe_a"), UTC, steady_now=100)
+        missing = watch.snapshot(power, 100, enabled=True)
+        self.assertEqual(missing["state"], "fault")
+        self.assertIs(missing["fault"], True)
+        self.assertEqual(missing["reporting"], 0)
+        [expected] = missing["receivers"]
+        self.assertEqual((expected["id"], expected["state"]), ("Probe_A", "missing"))
         power.accept(frame(cadence=1), UTC, steady_now=101)
         self.assertIs(watch.snapshot(power, 101, enabled=True)["fault"], False)
+        self.assertEqual(
+            {row["id"] for row in power.summary(101)}, {"another", "probe_a", "Probe_A"}
+        )

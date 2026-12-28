@@ -80,7 +80,7 @@
     }
     if (mode === 'missing-power' || mode === 'case-power') {
       const currentId = scenario.currentId ?? 'studio';
-      const watches = mode === 'case-power' ? [{ id: 'Studio', state: 'missing', measured_at: null }] : [
+      const watches = mode === 'case-power' ? [{ id: scenario.missingId ?? 'Studio', state: 'missing', measured_at: null }] : [
         { id: scenario.missingId ?? 'attic_receiver_north', state: 'missing', measured_at: null },
         { id: currentId, state: 'reporting', measured_at: now },
       ];
@@ -95,6 +95,10 @@
         power_sources: [old, { id: current.id, state: 'observing', measured_at: now }],
         receiver_health: { state: 'fault', fault: true, expected: 2, reporting: 0,
           receivers: [old, { id: 'Studio', state: 'missing', measured_at: null }] } });
+    }
+    if (mode === 'paused-power') {
+      data.receiver_health = { state: 'disabled', fault: null, expected: 1, reporting: 0,
+        receivers: [{ id: 'attic', state: 'disabled', measured_at: null }] };
     }
     if (mode === 'mixed-power') {
       Object.assign(data, { alarm: false, feed_enabled: true, power: { ...power, id: 'studio' },

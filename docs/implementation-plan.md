@@ -1404,6 +1404,12 @@ image; never change the working integration to mask an image failure.
 
 ### UX-1: Keep advanced hardware optional
 
+**Receiver recovery.** Ask a first-time user to compare two IDs that
+differ only in capitalization. Can they inspect the reporting sender
+without changing the watch, then find the field to edit if needed?
+The [recovery checks](evidence/ux-1/README.md#receiver-id-guidance)
+cover a competing power rise, a paused watch and 32-character IDs.
+
 **When monitoring is off.** Ask a first-time user where they would turn on
 [signal sensors](ha-signal-strength.md#choose-your-sensors) and how they
 would check a [disabled ZHA integration](mesh-diagnostics.md). The

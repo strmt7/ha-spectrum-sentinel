@@ -469,6 +469,23 @@ The IDs remain distinct. The browser never changes the watch or links
 physical devices. The hosted `receiver-id-phone.png` case keeps the fault
 visible and the missing ID selected despite a similar live source.
 
+On **Spectrum**, compare **Expected ID** and **Sender ID**. An underline
+marks each difference so the comparison also works without color. The
+named **View** button opens the possible match. **Select automatically**
+still prioritizes a sustained rise on any receiver. **Review receiver IDs**
+opens the integration page. Use **Configure → External receivers** to edit
+the list. These separate actions follow the [Home Assistant button guidance](https://contributors.home-assistant.io/design/components/button/)
+and [W3C guidance on link purpose](https://www.w3.org/WAI/WCAG22/Understanding/link-purpose-in-context.html).
+
+The [panel tests](../../../tests/panel.test.mjs) add a third receiver
+with a sustained rise, then introduce another possible match while the
+named shortcut has focus. The shortcut must disappear without switching
+receivers. [Core feed tests](../../../tests/test_receiver_health.py)
+keep both spellings separate after the expected sender returns. At 320 px
+the [browser checks](../../../tests/sidebar_browser.py) exercise two
+32-character IDs and capture a paused watch in `receiver-paused-phone.png`.
+Opening settings cannot start a sender.
+
 ## Watch removal and input revocation
 
 A saved list supplies the default when the external receiver section is

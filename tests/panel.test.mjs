@@ -11272,8 +11272,9 @@ test('expected receivers remain selectable through startup, outage, first report
   await timers.advance(1);
   assert.ok(get('rf-body').hidden);
   assert.equal(get('trace').childElementCount, 0);
-  assert.match(get('rf-empty').textContent, /paused.*sender/);
-  assert.match(get('receiver').selectedOptions[0].textContent, /Input paused/);
+  assert.equal(get('rf-empty-title').textContent, 'Reports paused');
+  assert.match(get('rf-empty').textContent, /sender may still be running/);
+  assert.match(get('receiver').selectedOptions[0].textContent, /Reports paused/);
   assert.equal(get('receiver-watch').dataset.fault, 'false');
   assert.match(get('receiver-message').textContent, /paused because external reports are off/);
   assert.equal(get('receiver-actions').childElementCount, 0);
@@ -11420,6 +11421,115 @@ test('a live shortcut pins the named receiver and never retargets a focused butt
   assert.equal(get('receiver-other'), null);
 });
 
+test('receiver ID comparison offers the matching sender while automatic selection keeps the alarm first', async t => {
+  const timers = controlTimers(t);
+  const expected = 'Loft_NORTH', actual = 'loft_North';
+  const sender = { ...live.power_sources[0], id: actual, state: 'observing' };
+  const health = { expected: 1, reporting: 0, state: 'fault', fault: true, receivers: [{ id: expected, state: 'missing' }] };
+  const snapshot = { ...live, power_sources: [live.power_sources[0], sender], receiver_health: health };
+  const { root, requests, setViewer, setHidden } = mount(t, request => ({
+    ...snapshot, power: request.source === actual ? { ...frame, id: actual } : frame,
+  }));
+  const get = id => root.getElementById(id);
+  await tick();
+  get('receiver-actions').firstElementChild.click();
+  await tick();
+  assert.equal(get('receiver-other').value, actual);
+  assert.equal(get('receiver').value, expected);
+  assert.equal(get('rf-body').hidden, true);
+  assert.match(get('signal-detail').textContent, /sdr measured a sustained increase/);
+  const link = get('watch-settings');
+  assert.equal(link.hidden, false);
+  assert.equal(link.getAttribute('href'), get('settings-link').getAttribute('href'));
+  const compare = get('rf-empty').querySelector('dl');
+  assert.deepEqual([...compare.querySelectorAll('dd')].map(node => node.textContent), [expected, actual]);
+  assert.deepEqual([...compare.querySelectorAll('dd')].map(node => [...node.querySelectorAll('mark')].map(part => part.textContent).join('')),
+    ['LORTH', 'lorth']);
+  assert.equal(get('rf-empty').getAttribute('aria-atomic'), 'true');
+  link.focus();
+  await timers.advance(1);
+  assert.equal(root.activeElement, link);
+  assert.equal(get('rf-empty').querySelector('dl'), compare);
+  setHidden(true);
+  assert.equal(link.hidden, true);
+  assert.doesNotMatch(get('rf-empty').textContent, /loft/i);
+  setHidden(false);
+  await tick();
+  assert.equal(link.hidden, false);
+  const other = get('receiver-other');
+  other.focus();
+  snapshot.power_sources.push({ ...sender, id: 'LOFT_NORTH' });
+  await timers.advance(1);
+  assert.equal(root.activeElement, get('receiver'));
+  assert.equal(get('receiver-other').value, 'sdr');
+  assert.equal(get('rf-empty').querySelector('dl'), null);
+  const count = requests.length;
+  other.click();
+  assert.equal(requests.length, count);
+  snapshot.power_sources.pop();
+  await timers.advance(1);
+  get('receiver-other').click();
+  assert.equal(link.hidden, true);
+  assert.equal(get('rf-empty').querySelector('dl'), null);
+  await tick();
+  assert.equal(requests.at(-1).source, actual);
+  assert.match(get('capture-summary').textContent, /loft_North/);
+  assert.equal(get('receiver-watch').dataset.fault, 'true');
+  get('receiver-actions').firstElementChild.click();
+  await tick();
+  get('receiver-auto').click();
+  await tick();
+  assert.equal(requests.at(-1).source, undefined);
+  assert.match(get('capture-summary').textContent, /sdr/);
+  get('receiver-actions').firstElementChild.click();
+  await tick();
+  assert.equal(link.hidden, false);
+  link.focus();
+  setViewer({ id: 'guest', is_admin: false });
+  assert.equal(link.hidden, true);
+  assert.equal(get('rf-empty').querySelector('dl'), null);
+  assert.doesNotMatch(get('rf-empty').textContent, /loft/i);
+});
+
+test('receiver settings are available for confirmed missing and paused watches and follow live recovery', async t => {
+  const timers = controlTimers(t);
+  const id = 'Roof';
+  const health = { expected: 1, reporting: 0, state: 'fault', fault: true, receivers: [{ id, state: 'missing' }] };
+  const snapshot = { ...empty, feed_enabled: true, receiver_health: health };
+  const { root } = mount(t, () => snapshot, {}, false, 'spectrum');
+  const get = id => root.getElementById(id);
+  await tick();
+  const link = get('watch-settings');
+  assert.equal(link.hidden, false);
+  assert.equal(link.textContent, 'Review receiver IDs');
+  assert.equal(get('rf-setup').hidden, true);
+  assert.equal(get('example-toggle').hidden, false);
+  link.focus();
+  for (const fields of [{ state: 'waiting', fault: null, receivers: [{ id, state: 'waiting' }] },
+    { expected: 2 }, { fault: false }, { receivers: [{ id, state: 'stale' }] },
+    { expected: 2, receivers: [...health.receivers, ...health.receivers] }, { receivers: [{ id: 'bad id', state: 'missing' }] }]) {
+    snapshot.receiver_health = { ...health, ...fields };
+    await timers.advance(1);
+    assert.equal(link.hidden, true);
+  }
+  snapshot.receiver_health = { ...health, state: 'disabled', fault: null, receivers: [{ id, state: 'disabled' }] };
+  await timers.advance(1);
+  assert.equal(link.hidden, true);
+  snapshot.feed_enabled = false;
+  await timers.advance(1);
+  assert.equal(link.hidden, false);
+  assert.equal(link.textContent, 'Receiver settings');
+  assert.match(get('rf-empty').textContent, /Allow external receiver reports.*access key/);
+  const file = new URL('../custom_components/spectrum_observatory/translations/en.json', import.meta.url);
+  const fields = JSON.parse(readFileSync(file, 'utf8')).options.step.init.sections.external_receivers.data;
+  assert.ok(get('rf-empty').textContent.includes(fields.collector_enabled));
+  link.focus();
+  Object.assign(snapshot, live, { receiver_health: undefined });
+  await timers.advance(1);
+  assert.equal(link.hidden, true);
+  assert.equal(root.activeElement, get('bin'));
+});
+
 test('capitalization hints require one live unwatched ID and one missing expectation', async t => {
   const timers = controlTimers(t);
   const current = { ...live.power_sources[0], id: 'probe_A', state: 'observing' };
@@ -11434,7 +11544,7 @@ test('capitalization hints require one live unwatched ID and one missing expecta
   assert.match(shortcut.textContent, /Check ID capitalization/);
   shortcut.click();
   await tick();
-  assert.match(get('rf-empty').textContent, /expects “Probe_A”.*reports as “probe_A”.*same receiver.*capitalization/);
+  assert.match(get('rf-empty').textContent, /Expected IDProbe_A.*Sender IDprobe_A.*same receiver.*capitalization/);
   assert.equal(get('receiver').value, expected.id);
   assert.ok(get('rf-body').hidden);
   for (const [sources, watched] of [

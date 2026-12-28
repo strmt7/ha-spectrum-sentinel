@@ -1928,7 +1928,8 @@ def check_receiver_warning(post, width):
       const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
       const get = id => root.getElementById(id);
       if (root.activeElement !== get('tab-spectrum') || get('receiver').value !== 'Studio' ||
-          !get('rf-body').hidden || !get('rf-empty').textContent.includes('reports as “studio”'))
+          !get('rf-body').hidden || get('rf-empty').querySelector('dd:last-child')?.textContent !== 'studio' ||
+          get('watch-settings').hidden)
         return false;
       if (get('receiver-actions').childElementCount !== 1) return false;
       get('receiver-actions').firstElementChild.focus();
@@ -5000,7 +5001,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   await frame();
   const settings = get('#settings-link');
   if (settings.hasAttribute('href') || settings.getAttribute('aria-disabled') !== 'true' ||
-      root.querySelector('a[href]') || [...root.querySelectorAll('.ble-setup a, .wifi-settings, #rf-setup a, .mesh-action')].some(link =>
+      root.querySelector('a[href]') || [...root.querySelectorAll('.ble-setup a, .wifi-settings, #rf-setup a, #watch-settings, .mesh-action')].some(link =>
         link.getAttribute('aria-disabled') !== 'true' || link.tabIndex >= 0) ||
       document.querySelector('script[src]') || !document.querySelector('.fixture').textContent.includes('Synthetic data'))
     throw Error('Exercise isolation failed');
@@ -5301,7 +5302,8 @@ async function measure() {
           slider.value !== '23' || !slider.getAttribute('aria-valuetext').includes('406.9 MHz') ||
           Math.abs(chart.viewBox.baseVal.width - bounds(chart).width) > 1)
         issue('sample selection, setup or trace lost');
-      for (const control of get('rf-welcome').querySelectorAll('button:not([hidden]),input,summary,a')) {
+      if (!get('watch-settings').hidden) issue('watch settings without a watch');
+      for (const control of get('rf-welcome').querySelectorAll('button:not([hidden]),input,summary,a:not([hidden])')) {
         const box = bounds(control);
         if (box.height < 44 || box.left < host.left || box.right > host.right ||
             control.scrollWidth > control.clientWidth + 1) issue('clipped sample action ' + control.id);
@@ -12047,6 +12049,8 @@ return root.activeElement === get('heat-report') && get('heat-report').value ===
             const box = get('rf-empty').getBoundingClientRect();
             next(get('receiver').value === 'attic_receiver_north' && get('rf-body').hidden &&
               get('receiver-other').textContent === 'View studio' &&
+              get('watch-settings').offsetHeight >= 44 && get('watch-settings').textContent === 'Review receiver IDs' &&
+              get('watch-settings').href === get('settings-link').href &&
               get('rf-empty').textContent.includes('ID must match “attic_receiver_north” exactly') &&
               !get('receiver-auto').hidden && box.height > 0 && box.top >= 0 && box.bottom <= innerHeight &&
               document.documentElement.scrollWidth <= innerWidth + 1);
@@ -12083,7 +12087,7 @@ const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
 const get = id => root.getElementById(id);
 requestAnimationFrame(() => requestAnimationFrame(() => done(
   root.activeElement === get('receiver') && get('receiver').value === 'studio' &&
-  !get('receiver-other') && get('rf-welcome').hidden && !get('rf-body').hidden &&
+  !get('receiver-other') && get('watch-settings').hidden && get('rf-welcome').hidden && !get('rf-body').hidden &&
   get('capture-summary').textContent.includes('studio') && !!get('trace').querySelector('.current')
 )));
 """,
@@ -12143,11 +12147,19 @@ requestAnimationFrame(() => {
           get('rf-welcome').closest('section').scrollIntoView({block:'center',behavior:'instant'});
           requestAnimationFrame(() => {
             const box = get('rf-empty').getBoundingClientRect();
+            const ids = get('rf-empty').querySelectorAll('dd');
+            const link = get('watch-settings');
+            link.focus({ preventScroll: true });
             next(get('receiver').value === 'Studio' && get('rf-body').hidden &&
               get('receiver').selectedOptions[0].textContent === 'Studio · Missing' &&
               get('receiver-message').textContent === 'No reports from Studio yet.' &&
               get('receiver-actions').childElementCount === 0 &&
-              get('rf-empty').textContent.includes('reports as “studio”') &&
+              ids.length === 2 && ids[0].textContent === 'Studio' && ids[1].textContent === 'studio' &&
+              ids[0].querySelector('mark')?.textContent === 'S' && ids[1].querySelector('mark')?.textContent === 's' &&
+              ids[0].getBoundingClientRect().left === ids[1].getBoundingClientRect().left &&
+              get('rf-empty').textContent.includes('Receiver IDs to watch') &&
+              root.activeElement === link && link.offsetHeight >= 44 && link.getBoundingClientRect().bottom <= innerHeight &&
+              link.scrollWidth <= link.clientWidth + 1 && get('receiver-other').textContent === 'View studio' &&
               get('receiver-watch').dataset.fault === 'true' &&
               box.height > 0 && box.top >= 0 && box.bottom <= innerHeight &&
               document.documentElement.scrollWidth <= innerWidth + 1);
@@ -12161,6 +12173,60 @@ requestAnimationFrame(() => {
         raise AssertionError("Case-sensitive receiver selection was lost")
     save_capture(output / "receiver-id-phone.png", screenshot(root, session, 320, 1080))
     print("PASS: case-only spelling difference preserves the selected ID and fault")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const missingId = 'West'.repeat(8), currentId = missingId.toLowerCase();
+      const root = loadFixture('case-power', true, {currentId, missingId}).shadowRoot;
+      const get = id => root.getElementById(id);
+      requestAnimationFrame(() => {
+        const button = [...get('power-coverage').children].find(row => row.dataset.id === missingId);
+        if (!button) return done(false);
+        button.firstElementChild.click();
+        requestAnimationFrame(() => {
+          const ids = [...get('rf-empty').querySelectorAll('dd')];
+          done(ids.length === 2 && ids[0].textContent === missingId && ids[1].textContent === currentId &&
+            ids.every(node => node.querySelectorAll('mark').length === 8 && node.scrollWidth <= node.clientWidth + 1) &&
+            get('receiver-other').value === currentId && document.documentElement.scrollWidth <= innerWidth + 1);
+        });
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Long case differences overflowed or lost the matching sender"
+        )
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = loadFixture('paused-power', true).shadowRoot;
+      const get = id => root.getElementById(id);
+      requestAnimationFrame(() => {
+        get('tab-spectrum').click();
+        requestAnimationFrame(() => {
+          const link = get('watch-settings');
+          link.focus();
+          done(root.activeElement === link && link.href === get('settings-link').href &&
+            link.textContent === 'Receiver settings' && link.offsetHeight >= 44 &&
+            get('receiver-watch').dataset.fault === 'false' && get('rf-setup').hidden &&
+            get('rf-empty').textContent.includes('Allow external receiver reports') &&
+            get('rf-body').hidden && !get('example-toggle').hidden && document.documentElement.scrollWidth <= innerWidth + 1);
+        });
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Paused receiver settings unavailable")
+    save_capture(
+        output / "receiver-paused-phone.png", screenshot(root, session, 320, 1080)
+    )
+    print("PASS: watch settings and maximum-length ID comparison fit at 320 CSS pixels")
     check_event_list(post, 320, "125%")
     save_capture(
         output / "events-large-text-phone.png", screenshot(root, session, 320, 1080)
