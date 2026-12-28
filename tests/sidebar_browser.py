@@ -3108,6 +3108,88 @@ def check_sensor_units(post, width, capture=None, capture_guide=None):
     )
 
 
+def check_overview_shortcut(post, width):
+    """A new interface can have exactly the same label as the previous one."""
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[0], scenario = {revision:1};
+const root = loadFixture('overview-shortcut', true, scenario).shadowRoot;
+requestAnimationFrame(() => {
+  const first = root.getElementById('go-sources');
+  window.overviewShortcut = {scenario, root, first};
+  window.scrollTo({top:0, behavior:'instant'});
+  first.focus();
+  done(first.textContent === 'View Wi-Fi' && root.activeElement === first);
+});
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError(f"Missing Overview shortcut at {width}px")
+    send_keys(post, [("keyDown", "\ue00d")])
+    try:
+        post(
+            "/execute/async",
+            {
+                "script": """
+const done = arguments[0], {scenario, root} = window.overviewShortcut;
+scenario.revision++;
+root.getElementById('refresh').click();
+requestAnimationFrame(() => requestAnimationFrame(() => done(true)));
+""",
+                "args": [],
+            },
+        )
+    finally:
+        send_keys(post, [("keyUp", "\ue00d")])
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const {root, first} = window.overviewShortcut;
+const title = root.getElementById('overview-title'), box = title.getBoundingClientRect();
+return !first.isConnected && root.activeElement === title && root.getElementById('page-sources').hidden &&
+  root.getElementById('go-sources').textContent === first.textContent &&
+  box.top >= document.querySelector('.fixture').getBoundingClientRect().bottom && box.bottom <= innerHeight;
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            f"Overview followed a replaced Wi-Fi interface at {width}px"
+        )
+    press_key(post, "\ue004")
+    press_key(post, "\ue00d")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[0], {scenario, root} = window.overviewShortcut;
+delete window.overviewShortcut;
+const get = id => root.getElementById(id);
+if (root.activeElement !== get('wifi-title')) return done(false);
+const previous = get('go-sources');
+scenario.revision++;
+get('refresh').click();
+requestAnimationFrame(() => {
+  if (root.activeElement !== get('wifi-title') || previous.isConnected) return done(false);
+  get('wifi-title').nextElementSibling.click();
+  const current = get('go-sources'), box = current.getBoundingClientRect();
+  done(root.activeElement === current && !get('page-overview').hidden && box.height >= 44 &&
+    box.top >= document.querySelector('.fixture').getBoundingClientRect().bottom && box.bottom <= innerHeight);
+});
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            f"Wi-Fi return lost the new Overview shortcut at {width}px"
+        )
+    print(f"PASS: Overview retired a pressed Wi-Fi shortcut and kept Back at {width}px")
+
+
 def check_measurement_return(post, width):
     """A retained report may lose its shortcut when another sensor recovers."""
     result = post(
@@ -7876,6 +7958,7 @@ def exercise(root, session, output):
                 ),
             )
             check_radio_return(post, width)
+            check_overview_shortcut(post, width)
             check_measurement_return(post, width)
             check_sensor_reload(post, width)
             check_sensor_gaps(post, width)
@@ -9911,6 +9994,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     check_sensor_focus_loss(post)
     check_sensor_forced_colors(post)
     check_radio_return(post, 320)
+    check_overview_shortcut(post, 320)
     check_measurement_return(post, 320)
     check_reconnect(post, 320)
     frame_phone_header(post, "#signal-status")

@@ -3001,7 +3001,7 @@
       <div id="readings">
       <div id="page-overview" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
         <div class="intro">
-          <h1>Overview</h1>
+          <h1 id="overview-title" tabindex="-1">Overview</h1>
           <button id="go-sources" class="secondary" type="button" data-target="coverage-title">View data sources</button>
         </div>
         <div class="overview-layout">
@@ -8481,12 +8481,14 @@
   // could point to a different radio after a refresh.
   class SourceNavigation {
     #reports = new Map();
+    #destination;
 
     constructor(root, showOverview, onJump) {
       this.showOverview = showOverview;
       this.toggle = root.getElementById('source-nav-toggle');
       this.sections = root.getElementById('source-sections');
       this.fallback = root.getElementById('go-sources');
+      this.overviewTitle = root.getElementById('overview-title');
       this.bands = root.getElementById('overview-wifi-bars');
       const page = root.getElementById('page-sources');
       this.toggle.addEventListener('click', () => this.#expand(this.sections.hidden));
@@ -8526,6 +8528,30 @@
         back.addEventListener('click', () => this.#return(report));
         this.sections.append(shortcut);
         heading.after(back);
+      }
+    }
+
+    // Keep an unchanged shortcut connected. A new report or adapter gets
+    // a new button so an unfinished press cannot follow it across a poll.
+    setOverviewAction(label, target, observer, identity, focused) {
+      const current = this.fallback;
+      if (current.dataset.target === target && current.textContent === label &&
+          this.#destination === identity) return;
+      const next = current.cloneNode(false);
+      next.textContent = label;
+      next.dataset.target = target;
+      next.dataset.observer = observer ?? '';
+      this.#destination = identity;
+      const active = current.getRootNode().activeElement === current;
+      const visible = active && reportInView(current);
+      this.fallback = next;
+      current.replaceWith(next);
+      if (active) {
+        // A disappearing control elsewhere may already have handed off
+        // focus during this update. Keep that handoff on the new shortcut.
+        const destination = current === focused ? this.overviewTitle : next;
+        destination.focus({ preventScroll: true });
+        if (visible && !reportInView(destination)) destination.scrollIntoView?.({ block: 'center', behavior: 'instant' });
       }
     }
 
@@ -9301,8 +9327,10 @@
         this.#clearPathFilter();
         filter.focus();
       });
-      this.$('go-sources').addEventListener('click', () => {
+      this.$('go-sources').parentElement.addEventListener('click', event => {
         const action = this.$('go-sources');
+        if (event.target !== action || action.closest('[hidden]')) return;
+        if (!this.#lastSnapshot || overdue(this.#lastSnapshot)) return this.#holdReadings();
         if (action.dataset.observer) this.#inspectWifi(action.dataset.observer, action);
         else this.#inspectSource(action.dataset.target, action);
       });
@@ -10067,7 +10095,7 @@
       this.#text('as-of', Number.isFinite(data.at) ? `Updated ${this.#fmt.time(data.at)}` : '');
       const sources = model.receivers;
       this.#meshHistory.update(online && this.#evidenceViewer ? data.mesh_history : null, data.at);
-      this.#overview(data, online, model);
+      this.#overview(data, online, model, focused);
       this.#watch(data.receiver_health);
       const selected = online ? this.#selected : '';
       const options = receiverOptions(sources, selected, watchOptionLabels);
@@ -11090,7 +11118,7 @@
       this.#meshActions(preview);
     }
 
-    #overview(data, online, model) {
+    #overview(data, online, model, focused) {
       const { primary, adapters } = model.observers;
       this.#wifiPreview(primary, model.inventory.all);
       this.#noisePreview();
@@ -11139,9 +11167,10 @@
       const help = online && overviewGuide(data, model, hasChart, target);
       const guide = help === 'disabled';
       const adapterHelp = help === 'adapters';
-      this.#text('go-sources', adapterHelp ? 'Receiver reports' : label);
-      this.$('go-sources').dataset.target = target;
-      this.$('go-sources').dataset.observer = target === 'wifi-title' ? model.observers.primary?.key ?? '' : '';
+      const observer = target === 'wifi-title' ? primary : null;
+      const identity = observer ? wifiInterfaceKey(observer) : previewLink ? linkKey(previewLink)
+        : target === 'radio-table' ? model.radio[0].key : undefined;
+      this.#sourceNav.setOverviewAction(adapterHelp ? 'Receiver reports' : label, target, observer?.key, identity, focused);
       const cache = model.localWifi;
       this.$('page-overview').toggleAttribute('data-local-setup', guide);
       this.$('page-overview').toggleAttribute('data-adapter-help', adapterHelp);

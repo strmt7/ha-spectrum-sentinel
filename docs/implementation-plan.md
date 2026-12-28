@@ -230,9 +230,18 @@ Each action now has a fixed destination and uses the event list's
 freshness check. All 57 Events and navigation tests passed locally.
 Verify the [held Space check](verification.md#empty-event-list) at both widths.
 
-Next, review the Sources shortcut on Overview when the first reporting
-radio changes. Check for a change in destination during a key press
-and whether the return path survives a refresh.
+**Overview review after [62b753a](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52365120261).**
+Chrome checked the empty event list at both widths. The four isolated
+Core jobs agreed on the candidate archive. All six new
+[Overview tests](../tests/panel/navigation.mjs) failed on 62b753a.
+A new adapter could inherit a press even when the button still said
+View Wi-Fi. Overview now replaces the button when the report or radio
+changes. Back leads to the current shortcut. All 28 navigation tests
+passed locally. Check the [interface replacement](verification.md#overview-shortcut)
+with a real key press on both screen sizes.
+
+Next, review the shortcut for a second Wi-Fi interface and how its
+return target changes if the first and second radios swap roles.
 Keep the observed UX-1 study separate from browser fixtures.
 
 **Decision after review.** Keep REL-2 on hold until the review and

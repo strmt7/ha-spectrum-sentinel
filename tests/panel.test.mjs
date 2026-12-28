@@ -8221,7 +8221,7 @@ test('inventory-only overview leads to the local driver and yields to readings',
     snapshot = view;
     get('refresh').click();
     await tick();
-    assert.equal(action.textContent, label);
+    assert.equal(get('go-sources').textContent, label);
   }
 });
 

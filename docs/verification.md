@@ -253,6 +253,23 @@ to open the new destination. Also check the
 [focus destination](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/)
 when the setup link disappears.
 
+## Overview shortcut
+
+Run `node --test tests/panel/navigation.mjs` to check a different report,
+a different Wi-Fi adapter, a reused interface name and a reconnected
+link. An ordinary poll should leave the same button focused. A change
+of destination should leave focus on the Overview heading if the
+shortcut was focused. A hidden or overdue shortcut cannot open a report.
+
+In the hosted Chrome check, hold Space on View Wi-Fi. Change only the
+interface revision, then release Space. Overview should remain open
+with its heading visible. Tab once and press Space again. With the
+Wi-Fi heading focused, change the revision again. Back must return
+to the current button. Check this at 320px with enlarged text and
+at 1360px. The synthetic revision represents a replacement that
+Home Assistant can distinguish. It cannot establish physical identity
+when the driver provides no evidence of a change.
+
 ## Core compatibility
 
 The [stable Core release](https://github.com/home-assistant/core/releases/tag/2026.12.3)

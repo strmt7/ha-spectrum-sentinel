@@ -600,6 +600,83 @@ test('Wi-Fi returning keeps the focused setup link visible unless the reader scr
   assert.deepEqual(scrolled, ['center']);
 });
 
+const wifiReading = (name, revision) => ({ ...empty, wifi_sources: [{
+  ...live.wifi_sources[0], id: 'Home Assistant', backend: 'nl80211',
+  interfaces: [{ ...live.wifi_sources[0].interfaces[0], name, interface_revision: revision }],
+}] });
+const linkReading = revision => ({ ...empty, wifi_link: { state: 'checked', links: [
+  { id: 'radio-1', state: 'reported', signal_dbm: -57, link_revision: revision },
+] } });
+
+for (const [change, initial, next, destination] of [
+  ['different report', empty, { ...empty, ble: live.ble }, 'ble-title'],
+  ['different adapter', wifiReading('wifi0', 1), wifiReading('wifi1', 1), 'wifi-title'],
+  ['replaced interface', wifiReading('wifi0', 1), wifiReading('wifi0', 2), 'wifi-title'],
+  ['reconnected link', linkReading(1), linkReading(2), 'wifi-link-table'],
+]) {
+  test('Overview shortcut retires a pressed destination after a ' + change, async t => {
+    const timers = controlTimers(t);
+    let data = initial;
+    const { root, requests } = mount(t, () => data);
+    const get = id => root.getElementById(id);
+    await tick();
+    const original = get('go-sources');
+    original.focus();
+    data = next;
+    await timers.advance(1);
+    original.click();
+    assert.ok(get('page-sources').hidden);
+    assert.equal(root.activeElement, root.querySelector('#page-overview h1'));
+    const current = get('go-sources');
+    assert.notEqual(current, original);
+    current.focus();
+    data = { ...data, at: data.at + 1 };
+    await timers.advance(1);
+    assert.equal(root.activeElement, current);
+    current.click();
+    assert.equal(root.activeElement, get(destination));
+    assert.equal(requests.length, 3);
+  });
+}
+
+test('Overview shortcut returns to the current action after a different adapter takes over', async t => {
+  const timers = controlTimers(t);
+  let data = wifiReading('wifi0', 1);
+  const { root, requests } = mount(t, () => data);
+  const get = id => root.getElementById(id);
+  await tick();
+  const previous = get('go-sources');
+  previous.click();
+  const title = get('wifi-title');
+  assert.equal(root.activeElement, title);
+  data = wifiReading('wifi2', 1);
+  await timers.advance(1);
+  assert.equal(root.activeElement, title);
+  assert.equal(previous.isConnected, false);
+  title.nextElementSibling.click();
+  assert.equal(root.activeElement, get('go-sources'));
+  assert.equal(requests.length, 2);
+});
+
+test('Overview shortcut cannot open a hidden or overdue report', async t => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const { root, requests } = mount(t, () => ({ ...empty, ble: live.ble }));
+  const get = id => root.getElementById(id);
+  await tick();
+  const link = get('go-sources');
+  get('tab-events').click();
+  link.click();
+  assert.ok(!get('page-events').hidden);
+  get('tab-overview').click();
+  link.focus();
+  now = 8001;
+  link.click();
+  assert.ok(get('readings').hidden && get('page-sources').hidden);
+  assert.equal(root.activeElement, get('tab-overview'));
+  assert.equal(requests.length, 1);
+});
+
 test('no visible interfaces gives setup help and a round trip to receiver reports', async t => {
   const { root, requests, initial, update } = await adapterSetup(t);
   const get = id => root.getElementById(id);
@@ -625,7 +702,8 @@ test('no visible interfaces gives setup help and a round trip to receiver report
   bluetooth.focus();
   await update({ ...initial, ble: { ...live.ble, count: 0 } });
   assert.equal(rows()[0], 'Signal sensors');
-  assert.equal(root.activeElement, action);
+  assert.equal(root.activeElement, get('go-sources'));
+  assert.equal(action.isConnected, false);
   assert.match(get('overview-ble').textContent, /0 addresses/);
   assert.equal(get('measurement-sheet').hidden, false);
 
