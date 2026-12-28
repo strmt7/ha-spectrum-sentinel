@@ -555,20 +555,57 @@ test('selecting the active tab keeps scanner comparisons and the section list in
   assert.equal(requests.length,before);
 });
 
-test('no visible interfaces gives setup help and a round trip to receiver reports', async t => {
-  const { advance } = controlTimers(t);
+async function adapterSetup(t) {
+  const timers = controlTimers(t);
   // Use the same synthetic snapshot as the hosted keyboard exercise.
   const preview = await JSDOM.fromFile(fileURLToPath(import.meta.resolve('../sidebar_preview.html')), {
     runScripts: 'dangerously',
   });
   t.after(() => preview.window.close());
-  const fixture = preview.window.loadFixture('no-interfaces', true);
-  const initial = await fixture.hass.callWS({ type: 'spectrum_observatory/snapshot', view: 'summary' });
+  const scenario = {};
+  const fixture = preview.window.loadFixture('no-interfaces', true, scenario);
+  const snapshot = () => fixture.hass.callWS({ type: 'spectrum_observatory/snapshot', view: 'summary' });
+  const initial = await snapshot();
+  scenario.wifiReturned = true;
+  const recovered = await snapshot();
   let data = initial;
-  const { root, requests } = mount(t, () => data);
+  const panel = mount(t, () => data);
+  await tick();
+  async function update(next) {
+    data = next;
+    await timers.advance(1);
+  }
+  return { ...panel, initial, recovered, update };
+}
+
+test('Wi-Fi returning keeps the focused setup link visible unless the reader scrolled away', async t => {
+  const { root, initial, recovered, update } = await adapterSetup(t);
+  const link = root.querySelector('#overview-ble-setup a:not([hidden])');
+  const help = root.getElementById('activity-sheet');
+  const scrolled = [];
+  link.scrollIntoView = ({ block }) => scrolled.push(block);
+  Object.defineProperty(document.documentElement, 'clientHeight', { configurable: true, value: 568 });
+  t.after(() => { delete document.documentElement.clientHeight; });
+  let away = false;
+  link.getBoundingClientRect = () => new dom.window.DOMRect(0, away ? -90 : help.hidden ? 320 : 740, 200, 44);
+  link.focus();
+  await update(recovered);
+  assert.equal(root.getElementById('trend-body').closest('[hidden]'), null);
+  assert.equal(root.activeElement, link);
+  assert.deepEqual(scrolled, ['center']);
+  away = true;
+  await update(initial);
+  await update(recovered);
+  assert.equal(root.activeElement, link);
+  assert.deepEqual(scrolled, ['center']);
+});
+
+test('no visible interfaces gives setup help and a round trip to receiver reports', async t => {
+  const { root, requests, initial, update } = await adapterSetup(t);
   const get = id => root.getElementById(id);
   const action = get('go-sources');
-  await tick();
+  const rows = () => [...root.querySelectorAll('.roster > div:not([hidden]) dt')].map(dt => dt.textContent);
+  assert.deepEqual(rows().slice(0, 2), ['Wi-Fi', 'Bluetooth']);
   assert.ok(get('trend-empty').closest('[hidden]'), 'an empty chart precedes the setup steps');
   assert.ok(get('measurement-sheet').hidden);
   assert.match(get('wifi-summary').textContent, /Wi-Fi.*adapter/);
@@ -586,16 +623,15 @@ test('no visible interfaces gives setup help and a round trip to receiver report
   assert.equal(root.activeElement, action);
   assert.equal(requests.length, 1);
   bluetooth.focus();
-  data = { ...initial, ble: { ...live.ble, count: 0 } };
-  await advance(1);
+  await update({ ...initial, ble: { ...live.ble, count: 0 } });
+  assert.equal(rows()[0], 'Signal sensors');
   assert.equal(root.activeElement, action);
   assert.match(get('overview-ble').textContent, /0 addresses/);
   assert.equal(get('measurement-sheet').hidden, false);
 
-  data = { ...initial, ble: { state: 'not_setup', scanners: null, count: null },
+  await update({ ...initial, ble: { state: 'not_setup', scanners: null, count: null },
     receiver_paths: pathView(...initial.receiver_paths.rows.map(row => row.kind === 'ble_cache'
-      ? { ...row, state: 'not_setup', at: null } : row)) };
-  await advance(1);
+      ? { ...row, state: 'not_setup', at: null } : row)) });
   assert.ok(get('measurement-sheet').hidden);
   assert.match(get('ble-summary').textContent, /Bluetooth integration/);
   assert.ok(bluetooth.hidden);
@@ -615,13 +651,11 @@ test('no visible interfaces gives setup help and a round trip to receiver report
     { receiver_paths: pathView(...initial.receiver_paths.rows, { kind: 'ble_scanner', scope: 'ha',
       source: 'BLE scanner 1', state: 'reported', selected_dbm: -70, selected_age_s: 2 }) },
   ]) {
-    data = { ...initial, ...extra };
-    await advance(1);
+    await update({ ...initial, ...extra });
     assert.equal(get('measurement-sheet').hidden, false, Object.keys(extra)[0]);
     assert.equal(get('trend-title').closest('[hidden]'), null);
   }
-  data = initial;
-  await advance(1);
+  await update(initial);
   assert.ok(get('measurement-sheet').hidden);
 });
 

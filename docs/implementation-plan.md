@@ -139,8 +139,18 @@ a missing Bluetooth integration, returning readings and a count of zero.
 The [browser exercise](../tests/sidebar_browser.py) follows **Receiver reports**
 and the return to **Overview** with a keyboard at 320 and 1280 pixels.
 
-Next, review how source choices and the active control change when an
-adapter starts reporting while someone is reading setup instructions.
+**Second pass after [0d059f2](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52341070740).**
+The first 320-pixel capture with enlarged text split Bluetooth, Spectrum
+and Sensors across lines even though every control fit. The filters now
+wrap as whole controls. The browser check measures each word against its
+count. Wi-Fi and Bluetooth come before disabled sensors during setup.
+The [focus test](../tests/panel/navigation.mjs) reproduced a link moving
+offscreen as readings arrived. Restore a previously visible link while
+respecting a reader who scrolled past it.
+
+Next, review the source filters with large counts, late arrivals, no
+matches and a selected category that stops reporting. Check keyboard
+focus and how much of the first matching report fits on narrow screens.
 Keep the observed UX-1 study separate from browser fixtures.
 
 **Decision after review.** Keep REL-2 on hold until the review and

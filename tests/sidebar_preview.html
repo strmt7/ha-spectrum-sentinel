@@ -881,6 +881,17 @@
         ] },
       };
       const scoped = { ...data, view };
+      if (mode === 'no-interfaces' && scenario.wifiReturned) {
+        scoped.wifi_sources = overview.wifi_sources;
+        scoped.wifi_hardware = overview.wifi_hardware;
+        scoped.trends = trends.map(row => ({ at: row.at, wifi: row.wifi, ble: null }));
+        scoped.receiver_paths = { version: 1, rows: [
+          { kind: 'wifi_inventory', scope: 'core', state: 'reported', at: now, basis: 'check' },
+          { kind: 'wifi_cache', scope: 'core', state: 'reported', at: now, basis: 'check', method: 'nl80211', has_survey: true },
+          { kind: 'wifi_survey', scope: 'core', state: 'reported', at: now, basis: 'check', method: 'nl80211' },
+          ...data.receiver_paths.rows.filter(row => row.scope !== 'core'),
+        ] };
+      }
       if (mode === 'noise-pages' && scenario.reorder) {
         scoped.wifi_sources = [...data.wifi_sources].reverse();
       }

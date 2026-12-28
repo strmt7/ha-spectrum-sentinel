@@ -2909,9 +2909,9 @@
         .bar-list, .busy-plot { grid-template-columns: minmax(0,1fr) minmax(2.5rem, .7fr) minmax(4.2rem, auto); }
       }
       @container (max-width: 24rem) {
-        #path-groups { display: grid; grid-template-columns: auto auto; }
         .mesh-readings .node-reading { font-size: var(--note); }
-        #path-tools #path-groups label { min-width: 0; gap: 4px; padding-inline: 5px;
+        /* Wrap whole controls before breaking a source name to fit a fixed column. */
+        #path-tools #path-groups label { flex: 1 1 max-content; min-width: 0; gap: 4px; padding-inline: 5px;
           font-size: var(--note); overflow-wrap: anywhere; }
         #sensor-readings li { grid-template-columns: minmax(0, 1fr) fit-content(50%); gap: 4px 8px; }
         #sensor-readings :is(meter, .sensor-prior, .sensor-reference) { grid-area: 2 / 1 / 3 / -1; }
@@ -9690,6 +9690,8 @@
       const hadVisibleFocus = focused && !focused.closest('[hidden]') && !focused.disabled;
       const sensorFocus = hadVisibleFocus && focused.dataset.sensor;
       const sensorVisible = sensorFocus && reportInView(focused);
+      const setupVisible = hadVisibleFocus && focused.matches('#overview-ble-setup a, #source-settings') &&
+        reportInView(focused);
       const interfaceFocus = hadVisibleFocus && this.$('wifi-interface-list').contains(focused);
       const streamFocus = hadVisibleFocus && this.$('wifi-hardware-rows').contains(focused);
       const streamVisible = streamFocus && streamControlVisible(focused, this.$('wifi-hardware-table'));
@@ -9784,6 +9786,9 @@
       this.#sourceNav.refresh(online);
       this.#draw({ keepSample });
       const current = this.shadowRoot.activeElement;
+      if (setupVisible && current === focused && !focused.closest('[hidden]') && !reportInView(focused)) {
+        focused.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+      }
       if (revealChange && current === this.$('signal-change')) this.#revealReportChange(current);
       if (reportVisible && current !== focused && current === this.$('mesh-change') && !this.$('page-sources').hidden) {
         this.#revealReportChange(current);
@@ -10786,7 +10791,7 @@
       this.#text('roster-ble', guide ? localSourceNames.ble : 'Bluetooth');
       this.#text('roster-sensor', guide ? localSourceNames.sensor : 'Signal sensors');
       this.#text('roster-mesh', guide ? localSourceNames.mesh : 'Mesh networks');
-      const wifiMessage = adapterHelp ? 'No interface found. Check that your Wi-Fi adapter is connected and turned on.'
+      const wifiMessage = adapterHelp ? 'Check that Wi-Fi is on and your adapter is connected.'
         : wifi.length ? wifiResultCount(this.#fmt, wifiCount)
         : model.observers.radioSource ? 'Whole-radio timing available'
         : model.surveySource?.channelBusy?.length ? 'Busy time by channel'
@@ -10920,7 +10925,11 @@
         if (!visible && this.shadowRoot.activeElement === link) this.$('go-sources').focus({ preventScroll: true });
         link.hidden = !visible;
       }
-      this.$('overview-sensor-row').hidden = !tracked && !disabled && !sensorsOff;
+      const sensorRow = this.$('overview-sensor-row');
+      sensorRow.hidden = !tracked && !disabled && !sensorsOff;
+      // Move only the inactive row. The focused Bluetooth link stays mounted.
+      const beforeSensors = adapterHelp && sensorsOff ? this.$('roster-ble').closest('div') : this.$('overview-radio-row');
+      if (sensorRow.previousElementSibling !== beforeSensors) beforeSensors.after(sensorRow);
       const meshSummary = this.#hass?.user && !this.#evidenceViewer ? 'Administrator access required'
         : !online || !paths ? 'Unavailable' : model.options.meshSummary || status.message;
       this.#sourceCount('mesh', guide ? 'Check Zigbee, Z-Wave, Thread and Matter reports.' : status.reports || meshSummary,

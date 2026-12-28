@@ -7210,7 +7210,8 @@ def check_adapter_help(root, session, post, output):
                 "script": """
               const done = arguments[0], html = document.documentElement;
               html.style.fontSize = innerWidth === 320 ? '125%' : '100%';
-              const root = loadFixture('no-interfaces', innerWidth === 320).shadowRoot;
+              window.adapterScenario = {};
+              const root = loadFixture('no-interfaces', innerWidth === 320, window.adapterScenario).shadowRoot;
               const get = id => root.getElementById(id);
               window.scrollTo(0, 0);
               document.fonts.ready.then(() => requestAnimationFrame(() => requestAnimationFrame(() => {
@@ -7221,6 +7222,7 @@ def check_adapter_help(root, session, post, output):
                   : boxes.every((box, i) => box.top === boxes[0].top && (!i || box.left >= boxes[i-1].right));
                 const link = get('overview-ble-setup').querySelector('a:not([hidden])');
                 done(rows.length === 4 && aligned && html.scrollWidth <= innerWidth &&
+                  rows[0].contains(get('roster-wifi')) && rows[1].contains(get('roster-ble')) &&
                   !get('measurement-sheet').offsetHeight && !get('activity-sheet').offsetHeight &&
                   link?.getAttribute('href') === '/config/bluetooth/adapter-info' &&
                   link.offsetHeight >= 44 && get('source-settings').offsetHeight >= 44 &&
@@ -7260,6 +7262,19 @@ def check_adapter_help(root, session, post, output):
                     "script": """
                   const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
                   const id = arguments[0], heading = root.getElementById('coverage-title');
+                  if (id === 'back') {
+                    const choices = root.querySelectorAll('#path-groups label:not([hidden])');
+                    if (choices.length !== 6) return 'Missing receiver filters';
+                    for (const choice of choices) {
+                      const range = document.createRange();
+                      range.selectNodeContents(choice.querySelector('input').nextSibling);
+                      const lines = [...range.getClientRects()].filter(box => box.width);
+                      const badge = choice.querySelector('span').getBoundingClientRect();
+                      if (lines.length !== 1 || lines[0].right >= badge.left ||
+                          choice.scrollWidth > choice.clientWidth + 1 || choice.offsetHeight < 44)
+                        return 'Broken filter label: ' + choice.textContent;
+                    }
+                  }
                   const target = id === 'back' ? heading.nextElementSibling : root.getElementById(id);
                   const box = target.getBoundingClientRect();
                   const banner = document.querySelector('.fixture').getBoundingClientRect();
@@ -7283,10 +7298,43 @@ def check_adapter_help(root, session, post, output):
                     output / "adapter-reports-phone.png",
                     screenshot(root, session, width, height),
                 )
+    # On a short screen the new chart can push an unchanged link out of view.
+    press_key(post, "\ue004")
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+          const done = arguments[0];
+          const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+          const link = root.querySelector('#overview-ble-setup a:not([hidden])');
+          const visible = () => {
+            const box = link.getBoundingClientRect();
+            return root.activeElement === link && box.height >= 44 &&
+              box.top >= document.querySelector('.fixture').getBoundingClientRect().bottom + 3 &&
+              box.bottom + 3 <= innerHeight;
+          };
+          if (root.activeElement !== link) return done('Unexpected setup link order');
+          link.scrollIntoView({block: 'center', behavior: 'instant'});
+          if (!visible()) return done('Bluetooth link not visible before refresh');
+          window.adapterScenario.wifiReturned = true;
+          root.getElementById('refresh').click();
+          requestAnimationFrame(() => requestAnimationFrame(() => {
+            done(visible() && root.getElementById('trend-body').offsetHeight > 0);
+          }));
+        """,
+            "args": [],
+        },
+    )
+    if result is not True:
+        raise AssertionError(("Lost Bluetooth setup link after Wi-Fi returned", result))
+    save_capture(
+        output / "adapter-recovery-phone.png", screenshot(root, session, 320, 568)
+    )
     post(
         "/execute/sync",
         {
             "script": """
+          delete window.adapterScenario;
           document.documentElement.style.removeProperty('font-size');
           document.querySelector('spectrum-observatory-panel').remove();
           window.scrollTo(0, 0);
