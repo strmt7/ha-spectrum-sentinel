@@ -12376,6 +12376,8 @@ test('survey shortcuts follow measurement time and ID until the user pins a rece
   await tick();
   const first = get('other');
   assert.equal(first.textContent, 'View porch');
+  assert.equal(root.getElementById('signal-status').textContent, '2 receivers have recent surveys');
+  assert.equal(root.getElementById('signal-detail').textContent, 'Still following desk.');
   assert.match(get('empty').textContent, /2 other receivers/);
   first.focus();
   rows = [old, porch, yard];
@@ -12441,7 +12443,8 @@ test('holds the chosen survey through expiry, eviction and return until explicit
   assert.equal(get('bin').getAttribute('aria-valuetext'), null);
   assert.match(get('empty').textContent, /desk is out of date.*It ended on .*2027/);
   assert.equal(get('other').textContent, 'View porch');
-  assert.match(root.querySelector('#signal-detail').textContent, /porch has a survey/);
+  assert.equal(root.querySelector('#signal-status').textContent, 'Survey available from porch');
+  assert.equal(root.querySelector('#signal-detail').textContent, 'Still following desk.');
   assert.equal(get('empty').getAttribute('role'), 'status');
   assert.equal(get('newest').hidden, false);
   get('newest').focus();
@@ -12453,6 +12456,7 @@ test('holds the chosen survey through expiry, eviction and return until explicit
   assert.equal(requests.at(-1).sweep_source, 'desk');
   assert.equal(get('source').value, 'desk');
   assert.match(get('empty').textContent, /desk is no longer listed/);
+  assert.equal(root.querySelector('#signal-detail').textContent, 'Still following desk.');
   assert.equal(get('other').textContent, 'View porch');
   rows = [a, b];
   wrong = true;

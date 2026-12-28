@@ -9976,12 +9976,13 @@
         const selected = this.#sweepSource;
         const count = fresh.length;
         if (count) {
-          const title = count === 1 ? '1 receiver has a recent survey'
+          const waiting = selected && !fresh.some(row => row.id === selected);
+          const title = waiting && count === 1 ? 'Survey available from ' + fresh[0].id
+            : count === 1 ? '1 receiver has a recent survey'
             : this.#fmt.num(count) + ' receivers have recent surveys';
           const detail = !selected ? 'Following the newest survey from any receiver.'
-            : fresh.some(row => row.id === selected) ? 'Following ' + selected + ' only.'
-            : count === 1 ? fresh[0].id + ' has a survey. Switch receivers to view it.'
-            : 'Switch receivers to view another survey.';
+            : waiting ? 'Still following ' + selected + '.'
+            : 'Following ' + selected + ' only.';
           return [title, detail, 'quiet'];
         }
         return this.#data.sweep ? surveyStatus

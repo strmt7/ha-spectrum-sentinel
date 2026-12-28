@@ -1414,6 +1414,13 @@ resume in [panel tests](../tests/panel.test.mjs) and both actions in
 [observed session](evidence/ux-1/README.md), ask what the person would
 do with no receiver. Record where they go without naming the controls.
 
+**Survey selection.** When a pinned survey expires, name the available
+alternative and keep the selected receiver visible. Check expiry, removal,
+multiple alternatives and return in the panel tests. Compare
+`survey-stale-phone.png` with the receiver selection. The hosted captures for
+Events and disconnection also check that the synthetic banner leaves the
+header and the relevant action or status in view.
+
 Setup and options distinguish missing, malformed and unused receiver keys.
 If validation fails, Core suggests the previous **Stop watching all receiver IDs**
 choice. Omitting that checkbox on retry does not authorize removal. The

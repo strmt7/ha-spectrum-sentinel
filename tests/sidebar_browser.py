@@ -4548,6 +4548,27 @@ SCENARIOS = {
 }
 
 
+def frame_phone_header(post, selector):
+    """Keep the test banner clear of the header in top-of-page captures."""
+    visible = post(
+        "/execute/sync",
+        {
+            "script": """
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      window.scrollTo({top: 0, behavior: 'instant'});
+      const header = root.querySelector('.app-bar').getBoundingClientRect();
+      const banner = document.querySelector('.fixture').getBoundingClientRect();
+      const target = root.querySelector(arguments[0]).getBoundingClientRect();
+      return header.height > 0 && header.top >= banner.bottom - 1 &&
+        target.height > 0 && target.top >= header.bottom && target.bottom <= innerHeight;
+    """,
+            "args": [selector],
+        },
+    )
+    if not visible:
+        raise AssertionError(f"Clipped header or {selector} in phone capture")
+
+
 def check_event_list(post, width, font):
     result = post(
         "/execute/async",
@@ -8713,6 +8734,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     check_sensor_focus_loss(post)
     check_sensor_forced_colors(post)
     check_reconnect(post, 320)
+    frame_phone_header(post, "#signal-status")
     save_capture(
         output / "disconnected-phone.png", screenshot(root, session, 320, 1080)
     )
@@ -11441,7 +11463,8 @@ return !root.querySelector('#radio-rows [aria-current]') &&
         get('empty').closest('section').scrollIntoView({block:'center',behavior:'instant'});
         if (get('chart').childElementCount || !get('body').hidden ||
             !get('empty').textContent.includes('attic is out of date') ||
-            !root.querySelector('#signal-detail').textContent.includes('studio has a survey') ||
+            root.querySelector('#signal-status').textContent !== 'Survey available from studio' ||
+            root.querySelector('#signal-detail').textContent !== 'Still following attic.' ||
             get('other').textContent !== 'View studio' || root.activeElement !== get('newest') ||
             get('other').offsetWidth !== get('newest').offsetWidth ||
             get('newest').getBoundingClientRect().bottom > innerHeight ||
@@ -12114,6 +12137,7 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
     )
     if not result:
         raise AssertionError("Missing or clipped receiver guidance on Events")
+    frame_phone_header(post, "#events-settings")
     save_capture(
         output / "events-empty-phone.png", screenshot(root, session, width, height)
     )
@@ -12130,6 +12154,7 @@ return root.activeElement === root.querySelector('#tab-sources') && !root.queryS
     ):
         raise AssertionError("Events shortcut did not focus Radio sources")
     check_event_list(post, width, "100%")
+    frame_phone_header(post, "#rises-table .prepare-evidence")
     save_capture(output / "events-phone.png", screenshot(root, session, width, height))
     result = post("/execute/async", {"script": REVIEW, "args": []})
     if result != "ok":
