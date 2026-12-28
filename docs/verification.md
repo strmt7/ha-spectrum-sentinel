@@ -381,6 +381,20 @@ to 2,412 MHz, which has no reading. Send a late change from Overview,
 then repeat after advancing the clock by eight seconds. After refresh,
 the picker should still show 2,412 MHz with no bars.
 
+On Sources, select Adapter 0 and 2.4 GHz. Check that the chart reads
+“Not disabled” and “13 of 14” on a shared scale of 24. A restriction
+can apply even when a frequency isn’t disabled. Switch to Adapter 8.
+Verify that late changes from Overview and an unchanged refresh keep
+the 11-frequency meter. The [DOM observer](https://developer.mozilla.org/en-US/docs/Web/API/MutationObserver)
+checks that another adapter’s counts don’t disturb this chart unless
+the maximum changes. It measures changes to the chart, not CPU time.
+
+Remove the selected adapter for one report, then restore its number
+with different counts. Check the filter stays on All adapters. The
+[Linux wireless inventory](https://docs.kernel.org/driver-api/80211/cfg80211.html)
+describes the radios currently registered. The number alone can’t
+establish that a returning adapter is the same physical device.
+
 ## Core compatibility
 
 The [stable Core release](https://github.com/home-assistant/core/releases/tag/2026.12.4)

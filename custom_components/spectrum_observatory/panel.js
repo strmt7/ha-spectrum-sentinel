@@ -2130,7 +2130,9 @@
       .source-back::before { content: '←' / ''; font-size: var(--title); }
       .source-back[data-menu]::before { content: '↑' / ''; }
       .source-heading:has(.source-back:not([hidden])) > :is(h2,h3) { flex: auto; }
-      #wifi-band-summary { width: 100%; font-weight: 650; color: var(--ink); }
+      #wifi-band-summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; width: 100%; }
+      #wifi-band-scope { font-weight: 650; color: var(--ink); }
+      #wifi-band-axis { font-size: var(--note); font-variant-numeric: tabular-nums; }
       #wifi-band-bars .bar-detail, #overview-wifi-plot[data-kind="inventory"] .bar-detail { font-weight: 650; }
       .bar-detail { text-align: end; }
       meter { width: 100%; height: .85rem; accent-color: var(--wave); }
@@ -3534,7 +3536,7 @@
               <div id="wifi-adapter-queue-rows"></div>
             </details>
             <figure id="wifi-band-viz" class="channel-plot" aria-labelledby="wifi-band-summary" hidden>
-              <figcaption><span id="wifi-band-summary" role="status" aria-atomic="true"></span>
+              <figcaption><span id="wifi-band-summary" role="status" aria-atomic="true"><span id="wifi-band-scope"></span><span id="wifi-band-axis"></span></span>
                 <span id="wifi-band-key"></span></figcaption>
               <ul id="wifi-band-bars" class="bar-list"></ul>
             </figure>
@@ -5156,16 +5158,17 @@
   const inventoryKeyText = rows => rows.some(row => row.disabled)
     ? 'Striped sections show disabled frequencies. Only the total includes them.'
     : 'None of the frequencies shown are disabled.';
-  function inventoryMeters(fmt, rows, max, { filtered = false } = {}) {
+  function inventoryMeters(fmt, rows, max, { filtered = false, single = false } = {}) {
     return rows.map(row => {
       const count = row.reported - row.disabled;
       const radio = `Adapter ${row.phy}`;
       const label = `${inventoryBand(fmt, row)} · ${radio}`;
       const detail = `${fmt.num(count)} of ${fmt.num(row.reported)}`;
-      const item = meterRow(filtered ? radio : label, count, max, detail);
+      const item = meterRow(single ? 'Not disabled' : filtered ? radio : label, count, max, detail);
       const meter = item.querySelector('meter');
       if (filtered) meter.setAttribute('aria-label', `${label}: ${detail}`);
-      meter.setAttribute('aria-valuetext', `${frequencyCount(fmt, count)}, ${inventoryCounts(fmt, row)}`);
+      const value = frequencyCount(fmt, count) + (single ? ' not disabled' : '');
+      meter.setAttribute('aria-valuetext', `${value}, ${inventoryCounts(fmt, row)}`);
       const scale = element('span', '');
       scale.className = 'band-scale';
       scale.style.setProperty('--count-width', (100 * count / max) + '%');
@@ -9904,43 +9907,44 @@
       });
       this.$('overview-wifi-bars').addEventListener('click', event => {
         const button = event.target.closest('button[data-band]');
-        if (!button || !this.#data?.wifi_hardware) return;
+        if (!button || !this.#data?.wifi_hardware || !this.#currentReading(button)) return;
         this.#wifiPhy = this.#removedPhy = '';
         this.#wifiBand = button.dataset.band;
-        this.#wifiBands(this.#data.wifi_hardware);
+        this.#wifiBands();
         this.#inspectSource('wifi-hardware-title', button);
       });
       this.$('wifi-band-other').addEventListener('click', ({ currentTarget }) => {
-        if (currentTarget.hidden || !this.#bandChoice || !this.#data?.wifi_hardware) return;
+        if (!this.#bandChoice || !this.#currentReading(currentTarget)) return;
         this.#wifiPhy = this.#removedPhy = '';
         this.#wifiBand = inventoryKey(this.#bandChoice);
-        this.#wifiBands(this.#data.wifi_hardware);
+        this.#wifiBands();
         this.$('wifi-band-filter').focus();
       });
       this.$('wifi-view-phy').addEventListener('click', ({ currentTarget }) => {
-        if (currentTarget.hidden || !this.#data?.wifi_hardware) return;
+        if (!this.#currentReading(currentTarget)) return;
         this.#bandChoice = undefined;
         this.#wifiBand = this.#removedPhy = '';
         this.#wifiPhy = currentTarget.dataset.phy;
-        this.#wifiBands(this.#data.wifi_hardware);
+        this.#wifiBands();
         this.#inspectSource('wifi-hardware-title', currentTarget);
       });
       this.$('wifi-interface-list').addEventListener('click', event => {
         const button = event.target.closest('button[data-observer]');
-        if (button && event.currentTarget.contains(button)) this.#inspectWifi(button.dataset.observer);
+        if (button && event.currentTarget.contains(button) && this.#currentReading(button)) {
+          this.#inspectWifi(button.dataset.observer);
+        }
       });
-      const changeFilter = ({ currentTarget }) => {
-        if (!this.#data?.wifi_hardware) return;
-        const focused = this.shadowRoot.activeElement === currentTarget;
+      const changeFilter = (value, select) => {
+        const focused = this.shadowRoot.activeElement === select;
         this.#removedPhy = '';
-        if (!this.#wifiBand || currentTarget.id === 'wifi-band-filter') this.#bandChoice = undefined;
-        if (currentTarget.id === 'wifi-phy-filter') this.#wifiPhy = currentTarget.value;
-        else this.#wifiBand = currentTarget.value;
-        this.#wifiBands(this.#data.wifi_hardware);
-        if (focused && currentTarget.closest('[hidden]')) this.$('wifi-hardware-title').focus();
+        if (!this.#wifiBand || select.id === 'wifi-band-filter') this.#bandChoice = undefined;
+        if (select.id === 'wifi-phy-filter') this.#wifiPhy = value;
+        else this.#wifiBand = value;
+        this.#wifiBands();
+        if (focused && select.closest('[hidden]')) this.$('wifi-hardware-title').focus();
       };
-      this.$('wifi-phy-filter').addEventListener('change', changeFilter);
-      this.$('wifi-band-filter').addEventListener('change', changeFilter);
+      this.#bindChoice('wifi-phy-filter', () => this.#wifiPhy, changeFilter);
+      this.#bindChoice('wifi-band-filter', () => this.#wifiBand, changeFilter);
       this.#meshHistory = new MeshHistory(this.$('mesh-history'), this.#fmt, () => this.#reportTime());
       for (const id of ['trace', 'waterfall']) {
         this.$(id).addEventListener('click', event => this.#pickPower(event));
@@ -12784,9 +12788,9 @@
       const {rows, linked} = this.#wifiReport.local;
       const multiple = inventory.ids.size > 1 || rows.length > linked.size;
       this.#text('wifi-hardware-title', details || multiple ? 'Local Wi-Fi adapters' : 'Local Wi-Fi bands');
-      const checked = multiple ? 'Home Assistant checked local adapters' : 'Home Assistant checked the adapter';
+      const checked = multiple ? 'Last checked' : 'Home Assistant checked the adapter';
       this.#text('wifi-hardware-status', inventory.all.length || details ? `${age(hardware.checked_at, now, checked)}. These settings don’t show channel activity.` : status[hardware?.state] ?? 'Wi-Fi settings are unavailable.');
-      this.#wifiBands(hardware, inventory);
+      this.#wifiBands();
     }
 
     // Keep only the latest normalized values for each independent adapter list.
@@ -12897,7 +12901,28 @@
       this.#text('wifi-band-other', elsewhere ? 'Show ' + label + ' across adapters' : '');
     }
 
-    #wifiBands(hardware, inventory = adapterInventory(this.#fmt, hardware)) {
+    #bandChart(bands, max, band) {
+      const shown = bands.slice(0, 12);
+      const single = Boolean(this.#wifiPhy && band && bands.length === 1);
+      const scope = this.#wifiPhy ? 'Adapter ' + this.#wifiPhy + ' · ' : '';
+      const limit = bands.length > shown.length
+        ? ` · First ${shown.length} of ${this.#fmt.num(bands.length)} rows. See the full list below.` : '';
+      this.$('wifi-band-viz').hidden = !bands.length;
+      this.#text('wifi-band-scope', bands.length ? scope + (band || 'All bands') : '');
+      this.#text('wifi-band-axis', bands.length ? 'Scale 0–' + frequencyCount(this.#fmt, max) + limit : '');
+      this.#text('wifi-band-key', !bands.length ? '' : single && shown[0].disabled
+        ? 'Stripes mark disabled frequencies. Other limits may apply.' : inventoryKeyText(shown));
+      // Include the shared axis, but leave channel maps and limits to the detail rows.
+      const values = shown.map(row => [row.phy, inventoryKey(row), row.reported, row.disabled]);
+      if (!this.#adapterListChanged('bands', [max, band, single, values])) return;
+      this.$('wifi-band-bars').replaceChildren(...inventoryMeters(this.#fmt, shown, max, {
+        filtered: Boolean(band), single,
+      }));
+    }
+
+    #wifiBands() {
+      const hardware = this.#data.wifi_hardware;
+      const {inventory} = this.#wifiReport;
       const {all} = inventory;
       const selected = this.#filterWifiRadio(inventory);
       const names = inventoryOptions(this.#fmt, selected, this.#wifiBand);
@@ -12911,18 +12936,7 @@
       this.$('wifi-band-help').hidden = !bands.length;
       table.toggleAttribute('data-compact', bands.length <= 3);
       table.tabIndex = bands.length <= 3 ? -1 : 0;
-      const maxBars = 12;
-      this.$('wifi-band-viz').hidden = !bands.length;
-      const max = inventoryScale(all);
-      const shown = bands.slice(0, maxBars);
-      this.#text('wifi-band-key', shown.length ? inventoryKeyText(shown) : '');
-      this.$('wifi-band-bars').replaceChildren(...inventoryMeters(this.#fmt, shown, max, {
-        filtered: Boolean(this.#wifiBand),
-      }));
-      const scope = this.#wifiPhy ? 'Adapter ' + this.#wifiPhy + ' · ' : '';
-      const title = `${scope}${names.get(this.#wifiBand) || 'All bands'} · 0–${frequencyCount(this.#fmt, max)}`;
-      const limit = bands.length > maxBars ? ` · First ${maxBars} of ${this.#fmt.num(bands.length)} rows. See the full list below.` : '';
-      this.#text('wifi-band-summary', bands.length ? title + limit : '');
+      this.#bandChart(bands, inventoryScale(all), names.get(this.#wifiBand));
       const comparable = all.length === hardware?.bands?.length && comparableRadios(all)
         && bands.some(row => row.reported > row.disabled);
       const mapped = all.some(band => band.channel_map !== undefined);

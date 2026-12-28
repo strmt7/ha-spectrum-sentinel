@@ -327,8 +327,22 @@ restore the last accepted choice. Channel search follows the same rule.
 The tests cover changes while a request is pending, connection loss
 and account changes. Changing frequency now redraws only the airtime
 chart. Check the label and focus ring with enlarged text in Chrome.
-Next, review whether the adapter and band filters keep the right radio
-after a refresh, including when a radio number is reused.
+
+**Adapter review after [5f265d4](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52384082000).**
+All 657 panel tests passed. Chrome kept the frequency, focus and chart
+in sync after a late change. Of 245 captures, the three airtime screens
+show the new labels and weights. Four unrelated images differed by at
+most 47 pixels each. The single-adapter chart repeated the adapter number
+next to “13 of 14”. It now says what that count measures. Three more
+[adapter tests](verification.md#receiver-and-channel-choices) reproduced
+an unwanted switch from Adapter 0 to Adapter 8, misplaced focus after
+expiry and a redraw for an unrelated update. All 139 related cases passed
+after the filters started using the same selection checks and the chart
+began reusing unchanged bars. Verify the count, scale and accessible name
+in the enlarged phone view. Next, check whether a refresh can redirect
+an interface shortcut while a key or pointer is held down.
+The inventory can identify the current adapter number. Two devices with
+identical reports and no observed gap can’t be distinguished by this view.
 Keep the observed UX-1 study separate from browser fixtures.
 
 **Decision after review.** Keep REL-2 on hold until the review and

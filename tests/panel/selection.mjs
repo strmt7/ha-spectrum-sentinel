@@ -191,3 +191,95 @@ test('a late receiver shortcut cannot leave Overview or replace a new account’
   await tick();
   assert.equal(requests.at(-1).source, undefined);
 });
+
+function adapters(t) {
+  const timers = controlTimers(t);
+  const two = { phy: 0, band: '2.4 GHz', low_khz: 2412000, high_khz: 2484000, reported: 14, disabled: 1 };
+  const five = { ...two, band: '5 GHz', low_khz: 5180000, high_khz: 5825000, reported: 24 };
+  const other = { ...two, phy: 8, reported: 11, disabled: 0 };
+  const hardware = { state: 'reported', bands: [two, five, other], checked_at: empty.at };
+  const panel = mount(t, () => ({ ...empty, wifi_hardware: structuredClone(hardware) }), {}, false, 'sources');
+  const get = id => panel.root.getElementById(id);
+  return { ...panel, ...timers, hardware, two, five, other, get,
+    radio: get('wifi-phy-filter'), band: get('wifi-band-filter'), bars: get('wifi-band-bars') };
+}
+
+test('a late filter change cannot pick a new adapter, reset a band or follow a reused number', async t => {
+  const { hardware, two, five, other, advance, get, radio, band, bars, requests } = adapters(t);
+  await tick();
+  change(radio, '0');
+  change(band, '5 GHz');
+  get('tab-overview').click();
+  change(radio, '8');
+  change(band, '2.4 GHz');
+  get('tab-sources').click();
+  assert.equal(radio.value, '0');
+  assert.equal(band.value, '5 GHz');
+  assert.equal(bars.querySelector('meter').value, 23);
+  change(radio, 'removed');
+  change(band, 'removed');
+  assert.equal(radio.value, '0');
+  assert.equal(band.value, '5 GHz');
+  assert.equal(requests.length, 1);
+  hardware.bands = [other];
+  await advance(1);
+  assert.match(get('wifi-phy-status').textContent, /Adapter 0 is no longer listed/);
+  assert.equal(radio.value, '');
+  assert.equal(band.value, '');
+  change(radio, '0');
+  assert.match(get('wifi-phy-status').textContent, /Adapter 0 is no longer listed/);
+  hardware.bands = [other, { ...two, disabled: 4 }, five];
+  await advance(1);
+  assert.equal(radio.value, '');
+  assert.equal(band.value, '');
+  assert.deepEqual([...bars.querySelectorAll('meter')].map(m => m.value), [11, 10, 23]);
+});
+
+test('filtered band meters retain their scale and avoid rebuilding unchanged readings', async t => {
+  const { hardware, two, five, other, advance, radio, band, bars, setViewer } = adapters(t);
+  await tick();
+  change(radio, '0');
+  change(band, '2.4 GHz');
+  const meter = bars.querySelector('meter');
+  const changes = [];
+  const observer = new dom.window.MutationObserver(entries => changes.push(...entries));
+  observer.observe(bars, { subtree: true, childList: true, attributes: true, characterData: true });
+  t.after(() => observer.disconnect());
+  hardware.checked_at++;
+  other.disabled++;
+  await advance(1);
+  assert.equal(changes.length, 0);
+  assert.equal(bars.querySelector('meter'), meter);
+  assert.equal(bars.querySelector('li > span').textContent, 'Not disabled');
+  assert.equal(meter.getAttribute('aria-label'), '2.4 GHz · Adapter 0: 13 of 14');
+  assert.match(meter.getAttribute('aria-valuetext'), /13 frequencies not disabled/);
+  assert.equal(meter.max, 24);
+  five.reported = 32;
+  await advance(1);
+  assert.equal(bars.querySelector('meter').max, 32);
+  two.disabled++;
+  await advance(1);
+  assert.equal(bars.querySelector('meter').value, 12);
+  assert.match(bars.querySelector('meter').getAttribute('aria-valuetext'), /2 disabled/);
+  setViewer({ id: 'another-admin', is_admin: true });
+  await tick();
+  assert.equal(radio.value, '');
+  assert.equal(band.value, '');
+  assert.equal(bars.children.length, 3);
+});
+
+test('expired adapter filters keep focus on the active tab and recover the last visible band', async t => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const { root, get, radio, band, advance } = adapters(t);
+  await tick();
+  change(band, '5 GHz');
+  radio.focus();
+  now += 8001;
+  change(radio, '8');
+  assert.equal(root.activeElement, get('tab-sources'));
+  assert.ok(get('readings').hidden);
+  await advance(1);
+  assert.equal(radio.value, '');
+  assert.equal(band.value, '5 GHz');
+});

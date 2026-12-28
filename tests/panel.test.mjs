@@ -6456,7 +6456,8 @@ test('a partial inventory keeps confirmed interfaces reachable without borrowing
   assert.match(a.textContent,/wifi1 · Adapter 0.*Allowed on Radio 0/);
   assert.match(c.textContent,/wifi3 · Adapter 0/);
   assert.match(b.getAttribute('aria-label'),/wifi2 · Adapter 8.*No adapter details/);
-  assert.match(get('hardware-status').textContent,/checked local adapters/);
+  assert.equal(get('hardware-title').textContent, 'Local Wi-Fi adapters');
+  assert.match(get('hardware-status').textContent, /Last checked 4 s ago.*don’t show channel activity/);
   assert.deepEqual([...select.options].map(row => row.parentElement.label),['Adapter 0','Adapter 0','Adapter 8']);
   const before = requests.length;
   b.click();
@@ -8098,6 +8099,7 @@ test('Wi-Fi roles stay adapter-wide when a band filter narrows the frequency lis
   assert.equal(list.tabIndex,0);
   assert.equal(list.children.length,128);
   assert.equal(list.firstElementChild.querySelectorAll('li').length,14);
+  get('go-sources').click();
   const filter = get('wifi-band-filter');
   filter.selectedIndex = 1;
   filter.dispatchEvent(new dom.window.Event('change'));

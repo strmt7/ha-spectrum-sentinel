@@ -10569,9 +10569,16 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
       const filter = get('wifi-phy-filter');
       const bars = [...get('wifi-band-bars').querySelectorAll('meter')];
       get('wifi-inventory-filters').scrollIntoView({block:'center',behavior:'instant'});
+      const fits = el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1;
       return root.activeElement === filter && filter.value === '0' &&
         get('wifi-band-filter').value === '2.4 GHz' && bars.length === 1 &&
         bars[0].value === 13 && bars[0].max === 24 &&
+        bars[0].closest('li').firstElementChild.textContent === 'Not disabled' &&
+        bars[0].getAttribute('aria-label') === '2.4 GHz · Adapter 0: 13 of 14' &&
+        bars[0].getAttribute('aria-valuetext').includes('13 frequencies not disabled') &&
+        get('wifi-band-scope').textContent === 'Adapter 0 · 2.4 GHz' &&
+        get('wifi-band-axis').textContent === 'Scale 0–24 frequencies' &&
+        [get('wifi-band-scope'), get('wifi-band-axis'), get('wifi-band-bars')].every(fits) &&
         get('wifi-hardware-rows').children.length === 1 &&
         get('wifi-antenna-rows').rows.length === 1 &&
         [filter,get('wifi-band-filter')].every(el => {
@@ -10605,6 +10612,36 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     ):
         raise AssertionError("Antenna counts crossed radios")
     print("PASS: keyboard radio filter kept antenna and frequency reports together")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.getElementById(id);
+      const meter = get('wifi-band-bars').querySelector('meter');
+      get('tab-overview').click();
+      for (const id of ['wifi-phy-filter','wifi-band-filter']) {
+        const select = get(id);
+        select.value = '';
+        select.dispatchEvent(new Event('change', {bubbles:true}));
+      }
+      get('tab-sources').click();
+      get('refresh').click();
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        done(get('wifi-phy-filter').value === '8' && get('wifi-band-filter').value === '2.4 GHz' &&
+          get('wifi-band-bars').querySelector('meter') === meter && meter.value === 11 && meter.max === 24);
+      }));
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "A hidden filter or an unchanged refresh replaced the selected band"
+        )
+    print(
+        "PASS: Adapter and band retained the same meter after hidden input and refresh"
+    )
     if not post(
         "/execute/async",
         {
