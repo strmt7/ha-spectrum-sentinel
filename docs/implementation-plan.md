@@ -1436,6 +1436,17 @@ with optional sections both omitted and filled in. The marketplace test
 also turns signal monitoring on and back off. Ask what the user expects to
 keep after a real edit and how they would save a rise before making one.
 
+**Returning to an event.** Ask the participant to compare a second frequency,
+leave the review open, then return to the same file and check for newer
+reports. Can they tell which file **Save JSON** will download when the
+check fails? The [review tests](../tests/panel.test.mjs) cover timeouts,
+late replies, changed event details, denied access and a retry with a
+different file. Compare `review-actions-phone.png` and
+`review-refresh-phone.png` in the hosted layout run. The review uses a
+[status message](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)
+for progress and retires the [local file link](https://developer.mozilla.org/en-US/docs/Web/URI/Reference/Schemes/blob)
+on replacement or dismissal. See [event review](incident-review.md).
+
 **Integration status.** Overview now pages through [all setup reports](evidence/mesh-setup/README.md#checking-later-reports)
 instead of stopping after four. The [panel tests](../tests/panel.test.mjs)
 cover a failure on a later page, numbered Matter servers sharing an error,

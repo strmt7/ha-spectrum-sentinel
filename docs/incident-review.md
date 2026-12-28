@@ -9,9 +9,16 @@ list. If the last match drops out while other events remain, the filter
 stays in place. Choose **Show all** to see the rest.
 
 Choose **Review event** for one rise. The review describes the prepared
-file even if the table refreshes. **Refresh review** replaces it with a
-new check for related reports. The recorded spectrum stays the same.
-If the request fails, look under the event’s button for the next step.
+file even if the table refreshes. **Back to review** returns to the file
+without requesting it again. **Refresh review** asks Home Assistant to
+check for related reports again. The chart keeps your selected frequency
+if it is still available. **Last checked** shows when Home Assistant
+prepared the file currently available under **Save JSON**.
+
+If opening a review fails, look under the event’s button for the next step.
+If a refresh times out, the earlier file remains available while that event
+and your access are still current. A missing event, a denial or a mismatch
+between the event and the returned file removes the download link.
 You can close a review beside **Save JSON** or at the end of the report.
 With the keyboard, press Escape from the review to return to the same event.
 The browser makes one existing admin export request. It clears the review

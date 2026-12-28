@@ -4803,6 +4803,10 @@ def check_review_actions(root, session, post, output):
             open.textContent !== 'Opening review') return done('Missing pending state');
         await frame();
         scenario.failReview = false;
+        // After the first successful open, fail one refresh, then allow a retry.
+        get('review-refresh').addEventListener('click', () => {
+          scenario.failReview = !scenario.failReview;
+        }, {capture:true});
         const note = open.parentElement.querySelector('.review-issue');
         const box = bounds(note);
         if (innerWidth !== 320 || getComputedStyle(document.documentElement).fontSize !== '20px' ||
@@ -4831,17 +4835,20 @@ def check_review_actions(root, session, post, output):
       const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
       const get = id => root.getElementById(id);
       requestAnimationFrame(() => {
-        const save = get('evidence-save'), close = get('review-back');
+        const save = get('evidence-save'), close = get('review-back'), refresh = get('review-refresh');
         const visible = node => {
           const box = node.getBoundingClientRect();
           return box.height >= 44 && box.top >= 0 && box.bottom <= innerHeight &&
             box.left >= 0 && box.right <= innerWidth && node.scrollWidth <= node.clientWidth + 1;
         };
         const a = close.getBoundingClientRect(), b = save.getBoundingClientRect();
-        done(root.activeElement === save && visible(save) && visible(close) &&
+        const r = refresh.getBoundingClientRect();
+        done(root.activeElement === save && visible(save) && visible(close) && visible(refresh) &&
+          (r.right + 6 <= a.left || r.bottom + 6 <= a.top) &&
           (a.right + 6 <= b.left || a.bottom + 6 <= b.top) &&
           !get('context-review').hidden && root.querySelector('.review-issue').hidden &&
-          !get('evidence-privacy').hidden && root.querySelector('.prepare-evidence').textContent === 'Refresh review' &&
+          !get('evidence-privacy').hidden && root.querySelector('.prepare-evidence').textContent === 'Back to review' &&
+          refresh.textContent === 'Refresh review' &&
           get('evidence-tools').scrollWidth <= get('evidence-tools').clientWidth + 1 &&
           document.documentElement.scrollWidth <= innerWidth + 1);
       });
@@ -4853,6 +4860,49 @@ def check_review_actions(root, session, post, output):
     save_capture(
         output / "review-actions-phone.png", screenshot(root, session, 320, 1080)
     )
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.getElementById(id);
+      const refresh = get('review-refresh'), save = get('evidence-save'), url = save.href;
+      refresh.click();
+      requestAnimationFrame(() => {
+        const status = get('evidence-status'), box = status.getBoundingClientRect();
+        done(root.activeElement === refresh && !refresh.hasAttribute('aria-disabled') &&
+          status.textContent.includes('earlier file') && box.top >= 0 && box.bottom <= innerHeight &&
+          box.left >= 0 && box.right <= innerWidth && save.isConnected && !save.hidden && save.href === url);
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("A failed refresh lost the earlier file or its status")
+    save_capture(
+        output / "review-refresh-phone.png", screenshot(root, session, 320, 1080)
+    )
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[arguments.length - 1];
+      const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+      const get = id => root.getElementById(id);
+      const old = get('evidence-save'), url = old.href;
+      get('review-refresh').click();
+      old.focus();
+      requestAnimationFrame(() => {
+        const save = get('evidence-save');
+        done(!old.isConnected && !old.hasAttribute('href') && !save.hidden && save.href.startsWith('blob:') &&
+          save.href !== url && root.activeElement === save && !get('evidence-status').hasAttribute('data-issue'));
+      });
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Refresh failed to replace the file or preserve focus")
     press_key(post, "\ue004", shift=True)  # Shift+Tab from Save JSON.
     if not post(
         "/execute/sync",

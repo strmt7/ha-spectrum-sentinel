@@ -519,15 +519,16 @@ Choose **Review event**. The chart opens at the frequency
 that triggered the event. Move the slider to compare the recorded power
 with the baseline at other frequencies. **Back to event frequency** takes you back.
 The chart uses the report from detection and stays fixed as new reports
-arrive. **Refresh review** checks for related reports that arrived later.
-**Save JSON** downloads the file if you want a copy.
+arrive. **Back to review** returns to the same file. **Refresh review**
+checks for related reports that arrived later. If the check times out,
+you can still use **Save JSON** to download the earlier file.
 Home Assistant admins can export one of the latest 24 rises kept in memory.
 You can open the settings and save them unchanged without losing events.
 Before changing a setting, save any events you need. The integration reloads
 when settings change, clearing this history and restarting baseline learning.
-Preparing a file reads only
-existing data: there is no additional sampling, server file, or cloud upload.
-Treat the downloaded file as private; it contains source labels and times.
+Preparing a file uses existing readings. It starts no scans, writes no server
+file and uploads nothing. Keep the download private because it contains
+source labels and times.
 
 The export uses the versioned `rf_rise_evidence` format. `rise` is the original
 automation payload, and `spectrum` contains the admitted mean-power bins and
@@ -547,15 +548,16 @@ The review starts with the receiver and the size of the increase. **Close
 review** clears the download link and returns you to the event. Any copy
 you already saved stays on your device.
 
-**When the increase was detected** counts the reasons recorded when Home
-Assistant accepted the rise. **When you prepared the file** shows the
+**At detection** counts the reasons recorded when Home
+Assistant accepted the rise. **Last checked** shows the
 results for reports still in memory at that point. For each
 route it shows the chosen match, or the first failed check for the latest
 report when nothing matched. A later receipt can still describe an earlier
 measurement. A report already present may also become eligible once its
 reported window ends. Prepare the file again to update the review.
 
-Times are shown in UTC. Unknown windows, missing channel ranges and expired
+Times follow your Home Assistant preferences. Expand **Timestamps in UTC**
+for exact UTC times. Unknown windows, missing channel ranges and expired
 context do not imply quiet air. Different routes can share one physical
 receiver. See the [review contract](docs/incident-review.md) for precise
 boundaries, retention and examples.

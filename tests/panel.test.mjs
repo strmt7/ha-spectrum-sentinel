@@ -17245,13 +17245,20 @@ test('event receiver filter retires excluded requests and downloads, preserving 
   assert.equal(get('evidence-save').href, 'blob:event-1');
   const current = get('rises-rows').querySelector('[aria-current="true"]');
   assert.equal(current.dataset.evidenceId, exportId);
-  assert.equal(current.textContent, 'Refresh review');
+  assert.equal(current.textContent, 'Back to review');
+  current.click();
+  assert.equal(root.activeElement, get('evidence-save'));
+  assert.equal(calls.length, 3);
+  get('review-refresh').click();
   filter(other.source);
+  calls[3].resolve(exportFile);
+  await tick();
+  assert.equal(created, 1);
   assert.deepEqual(revoked, ['blob:event-1']);
   assert.ok(get('evidence-privacy').hidden && get('context-review').hidden);
   assert.equal(get('evidence-save').hasAttribute('href'), false);
   assert.equal(get('rises-rows').querySelector('[aria-current]'), null);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 4);
 });
 
 test('viewer changes never send the previous viewer receiver selections', async t => {
@@ -17590,7 +17597,7 @@ test('event chart follows the archived measurements through live updates and cle
   const chart = get('event-trace');
   const comparison = get('context-review').querySelector('.review-comparison');
   assert.ok(comparison.firstElementChild.contains(chart));
-  assert.match(comparison.lastElementChild.textContent, /At detection.*When you opened this review/);
+  assert.match(comparison.lastElementChild.textContent, /At detection.*Last checked/);
   assert.ok(chart.querySelector('.reference'));
   const position = name => chart.querySelector(name).getAttribute('x1');
   const checkScrolls = trackChartFocus(slider);
@@ -17653,7 +17660,8 @@ test('a missing or inconsistent saved spectrum never borrows the live trace', as
     { values_db: [-43, NaN] }, { reference_db: [-67] }, { reference_db: [-66, -67] },
     { values_db: Array(513).fill(-43), reference_db: Array(513).fill(-67) }]) {
     file.spectrum = patch && { ...saved, ...patch };
-    root.querySelector('.prepare-evidence').click();
+    const refresh = root.getElementById('review-refresh');
+    (refresh.hidden ? root.querySelector('.prepare-evidence') : refresh).click();
     await tick();
     assert.equal(root.querySelector('#event-trace'), null);
     const comparison = root.querySelector('#context-review .review-comparison');
@@ -17714,6 +17722,117 @@ test('review feedback stays with its event through reorder, timeout, retry and a
   assert.equal(calls.length, 4);
 });
 
+test('refresh keeps a usable file on timeout, ignores late replies and updates the review in place', async t => {
+  const {root, calls, expire, advance} = stalledPanel(t, 'events');
+  const rise = { ...exportRise, unit: 'dBFS', power_db: -43, baseline_db: -67 };
+  const file = { ...exportFile, rise, exported_at: empty.at + 1, context_review: { at_detection: [], at_export: [] } };
+  const get = id => root.getElementById(id);
+  const revoked = [], files = [];
+  dom.window.URL.createObjectURL = blob => 'blob:review-' + files.push(blob);
+  dom.window.URL.revokeObjectURL = url => revoked.push(url);
+  calls[0].resolve({ ...empty, recent_rises: [rise] });
+  await tick();
+  root.querySelector('.prepare-evidence').click();
+  calls[1].resolve(file);
+  await tick();
+  const save = get('evidence-save'), refresh = get('review-refresh'), status = get('evidence-status');
+  const slider = get('event-bin');
+  slider.value = '1';
+  slider.dispatchEvent(new dom.window.Event('input'));
+  get('context-review').querySelector('details').open = true;
+  refresh.click();
+  refresh.click();
+  assert.equal(calls.length, 3);
+  assert.equal(refresh.getAttribute('aria-disabled'), 'true');
+  assert.match(status.textContent, /Checking.*earlier file/);
+  assert.equal(save.href, 'blob:review-1');
+  expire();
+  assert.equal(refresh.hasAttribute('aria-disabled'), false);
+  assert.match(status.textContent, /earlier file.*try again/);
+  assert.equal(root.activeElement, refresh);
+  assert.equal(get('event-bin'), slider);
+  assert.equal(save.href, 'blob:review-1');
+  assert.deepEqual(revoked, []);
+  await advance(1);
+  calls[3].resolve({ ...empty, recent_rises: [{ ...rise, evidence_id: 'b'.repeat(32) }, rise] });
+  await tick();
+  refresh.click();
+  calls[2].resolve(file);
+  await tick();
+  assert.equal(files.length, 1);
+  assert.equal(save.href, 'blob:review-1');
+  slider.focus();
+  const updated = { ...file, exported_at: empty.at + 10, context_review: { at_detection: [], at_export: [{reason:'expired'}] } };
+  calls[4].resolve(updated);
+  await tick();
+  assert.equal(root.activeElement, get('event-bin'));
+  assert.equal(get('event-bin').value, '1');
+  assert.match(get('event-value').textContent, /26 dB above/);
+  assert.ok(get('context-review').querySelector('details').open);
+  assert.match(get('context-review').textContent, /Report expired/);
+  assert.ok(!save.isConnected && !save.hasAttribute('href'));
+  assert.equal(get('evidence-save').href, 'blob:review-2');
+  assert.deepEqual(revoked, ['blob:review-1']);
+  const reader = new dom.window.FileReader();
+  const text = await new Promise((resolve, reject) => {
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsText(files[1]);
+  });
+  assert.deepEqual(JSON.parse(text), updated);
+  refresh.click();
+  get('review-back').click();
+  calls[5].resolve(updated);
+  await tick();
+  assert.equal(files.length, 2);
+  assert.deepEqual(revoked, ['blob:review-1', 'blob:review-2']);
+  assert.ok(refresh.hidden && get('evidence-save').hidden);
+  assert.equal(root.activeElement.dataset.evidenceId, exportId);
+});
+
+test('refresh retires a mismatched or denied review and returns focus to the event', async t => {
+  const {root, calls, advance} = stalledPanel(t, 'events');
+  const file = { ...exportFile, context_review: { at_detection: [], at_export: [] } };
+  const get = id => root.getElementById(id);
+  const revoked = [];
+  let created = 0;
+  dom.window.URL.createObjectURL = () => 'blob:event-' + ++created;
+  dom.window.URL.revokeObjectURL = url => revoked.push(url);
+  calls[0].resolve({ ...empty, recent_rises: [exportRise] });
+  await tick();
+  const open = root.querySelector('.prepare-evidence');
+  for (const change of [{source:'different'}, {measured_at:empty.at + 1}, {frequency_hz:1000}, {rise_db:0}, null]) {
+    open.click();
+    calls.at(-1).resolve(file);
+    await tick();
+    const save = get('evidence-save');
+    assert.ok(!save.hidden);
+    get('review-refresh').click();
+    if (change) calls.at(-1).resolve({ ...file, rise: { ...exportRise, ...change } });
+    else calls.at(-1).reject({ code: 'unauthorized' });
+    await tick();
+    assert.equal(root.activeElement, open);
+    assert.ok(!save.isConnected && !save.hasAttribute('href'));
+    assert.ok(get('context-review').hidden && get('review-refresh').hidden);
+    assert.match(get('evidence-status').textContent, change ? /Could not prepare JSON/ : /administrators/);
+    assert.equal(revoked.length, created);
+  }
+  open.click();
+  calls.at(-1).resolve(file);
+  await tick();
+  get('review-refresh').click();
+  const pending = calls.at(-1);
+  await advance(1);
+  calls.at(-1).resolve({ ...empty, recent_rises: [{ ...exportRise, source: 'other' }] });
+  await tick();
+  pending.resolve(file);
+  await tick();
+  assert.equal(created, 6);
+  assert.equal(revoked.length, 6);
+  assert.ok(get('evidence-save').hidden && get('context-review').hidden);
+  assert.equal(root.activeElement, get('rises-table'));
+});
+
 test('review replies leave a different focused control alone and stale errors retire with their row', async t => {
   const {root, calls, advance} = stalledPanel(t, 'events');
   const get = id => root.getElementById(id);
@@ -17729,11 +17848,13 @@ test('review replies leave a different focused control alone and stale errors re
   await tick();
   assert.equal(root.activeElement, get('refresh'));
   assert.ok(!get('evidence-save').hidden && get('review-back').hidden && !get('review-close').hidden);
-  open.click();
-  assert.deepEqual(revoked, ['blob:ready']);
+  get('review-refresh').click();
+  assert.deepEqual(revoked, []);
   get('refresh').focus();
   calls[2].reject({ code: 'not_found' });
   await tick();
+  assert.deepEqual(revoked, ['blob:ready']);
+  assert.ok(get('evidence-save').hidden && get('review-refresh').hidden);
   assert.equal(root.activeElement, get('refresh'));
   assert.match(root.querySelector('.review-issue').textContent, /no longer available/);
   assert.ok(!open.hasAttribute('aria-disabled'));
@@ -17817,7 +17938,7 @@ test('prepared review separates late telemetry, refuses unknown labels and clear
   await tick();
   assert.equal(requests.length, 2);
   assert.equal(review.hidden, false);
-  assert.match(review.textContent, /-41 dBFS.*No gaps.*At detection.*Incomplete frequency range.*When you opened this review/);
+  assert.match(review.textContent, /-41 dBFS.*No gaps.*At detection.*Incomplete frequency range.*Last checked/);
   assert.match(review.textContent, /Received after detection.*GMT.*999[.,]5.*Busy 0%.*Timestamps in UTC/);
   assert.match(review.textContent, /Band unknown.*Report expired/);
   assert.equal(review.querySelectorAll('li').length, 3);

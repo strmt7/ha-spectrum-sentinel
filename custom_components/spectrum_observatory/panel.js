@@ -1051,6 +1051,8 @@
   const utcStamp = (at, fallback = 'Time unknown') => Number.isFinite(at) && Math.abs(at) <= 8640000000000
     ? new Date(at * 1000).toISOString().replace('T', ' ').replace('Z', ' UTC') : fallback;
   const hasEvidence = row => typeof row.evidence_id === 'string' && row.evidence_id.length === 32 && /^[a-f0-9]+$/.test(row.evidence_id);
+  const sameRise = (a, b) => b != null && a.source === b.source && a.measured_at === b.measured_at &&
+    a.frequency_hz === b.frequency_hz && a.rise_db === b.rise_db;
   const palette = ['#132544', '#1b355d', '#205078', '#216c8e', '#218895', '#35a294', '#63b78a', '#92c983', '#c7d782', '#f1da93', '#ffe9b9'];
   const tpl = document.createElement('template');
   // The template below is a fixed literal. Measurements are rendered as text nodes/attributes.
@@ -2578,6 +2580,8 @@
       #context-review li:last-child { padding-bottom: 0; }
       .evidence-tools > div { min-width: 0; }
       .evidence-tools p { overflow-wrap: anywhere; }
+      #evidence-status[data-issue] { color: var(--alert); }
+      #review-refresh[aria-disabled=true] { color: var(--muted); cursor: progress; }
       .review-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
       .review-actions:has(#evidence-save[hidden]) { display: none; }
       .evidence-tools:has(#evidence-save[hidden]) {
@@ -3618,6 +3622,7 @@
           <div><p id="evidence-privacy" class="muted subtle" hidden>Keep the JSON file private. It includes receiver labels and timestamps.</p>
           <p id="evidence-status" class="subtle" role="status"></p></div>
           <div class="review-actions">
+            <button type="button" id="review-refresh" aria-describedby="evidence-status" hidden>Refresh review</button>
             <button type="button" id="review-back" hidden>Close review</button>
             <a id="evidence-save" aria-describedby="evidence-status evidence-privacy" hidden>Save JSON</a>
           </div>
@@ -7453,7 +7458,7 @@
     slider.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
   }
 
-  function buildEventPlot(fmt, section, frame) {
+  function buildEventPlot(fmt, section, frame, selectedHz) {
     const figure = element('figure', '');
     figure.className = 'chart-module';
     const chart = svg('svg', { id: 'event-trace', class: 'plot', role: 'img',
@@ -7469,8 +7474,10 @@
     }
     caption.append(element('span', powerCaption(frame.unit)));
     const slider = element('input', '');
+    const selected = (selectedHz - frame.start_hz) / frame.step_hz;
     Object.assign(slider, { id: 'event-bin', type: 'range', min: '0',
-      max: String(frame.values_db.length - 1), step: '1', value: String(frame.index) });
+      max: String(frame.values_db.length - 1), step: '1',
+      value: String(boundedInt(selected, 0, frame.values_db.length - 1) ? selected : frame.index) });
     slider.setAttribute('aria-label', 'Inspect saved frequency');
     const reset = element('button', 'Back to event frequency');
     reset.type = 'button';
@@ -7488,6 +7495,7 @@
     function inspect() {
       const index = Number(slider.value);
       moveCursor(chart.querySelector('.cursor'), index / (frame.values_db.length - 1));
+      slider.dataset.frequency = String(frame.start_hz + index * frame.step_hz);
       const mean = frame.values_db[index], reference = frame.reference_db[index];
       const offset = (index - frame.index) * frame.step_hz;
       const location = offset === 0 ? 'event frequency'
@@ -8790,12 +8798,13 @@
         this.$('review-close').click();
       });
       const closeReview = () => {
-        const id = this.#exportState?.id;
-        const buttons = this.$('rises-rows').querySelectorAll('.prepare-evidence');
-        const origin = [...buttons].find(button => button.dataset.evidenceId === id);
+        const origin = this.#reviewOrigin();
         this.#clearExport();
         (origin ?? this.$('rises-table')).focus();
       };
+      this.$('review-refresh').addEventListener('click', event => {
+        if (this.#exportState?.url) this.#prepareExport(this.#exportState.row, event.currentTarget);
+      });
       this.$('review-back').addEventListener('click', closeReview);
       this.$('review-close').addEventListener('click', closeReview);
       const currentTrace = () => {
@@ -12139,13 +12148,16 @@
         node.textContent = this.#fmt.precise(new Date(node.dateTime));
       }
       const state = this.#exportState;
-      if (state?.url || state?.pending) {
-        const label = state.source + ' · ' + this.#fmt.stamp(state.measuredAt);
-        this.#text('evidence-status', state.url ? 'Ready to save: ' + label : 'Preparing review for ' + label + '…');
+      if (state) {
+        const label = state.row.source + ' · ' + this.#fmt.stamp(state.row.measured_at);
+        const message = state.issue || (state.pending && state.url ? 'Checking for new reports. You can still save the earlier file.'
+          : state.url ? 'Ready to save: ' + label : 'Preparing review for ' + label + '…');
+        this.$('evidence-status').toggleAttribute('data-issue', !!state.issue);
+        this.#text('evidence-status', message);
       }
     }
 
-    #contextReview(file) {
+    #contextReview(file, selectedHz) {
       this.#drawEvent = undefined;
       this.#reviewLabels = [];
       const section = this.$('context-review');
@@ -12192,7 +12204,7 @@
       const power = () => Number.isFinite(rise.power_db) && ['dBFS', 'dBm', 'dB relative'].includes(rise.unit)
         ? this.#fmt.num(rise.power_db) + ' ' + rise.unit : 'Power unknown';
       const received = timestamp('Received', rise.received_at, 'Received ', () => ' · ' + gap());
-      const exported = timestamp('Review opened', file.exported_at, '');
+      const exported = timestamp('Last checked', file.exported_at, '');
       const list = element('ul', '');
       for (const check of review.at_export.slice(0, 8)) {
         if (!contextReasons.has(check?.reason)) continue;
@@ -12225,17 +12237,16 @@
       const comparison = element('div', '');
       comparison.className = 'review-comparison';
       const spectrum = eventSpectrum(file);
-      if (spectrum) this.#drawEvent = buildEventPlot(this.#fmt, comparison, spectrum);
+      if (spectrum) this.#drawEvent = buildEventPlot(this.#fmt, comparison, spectrum, selectedHz);
       const reports = element('div', '');
       reports.className = 'review-reports';
       reports.append(element('h4', 'At detection'), labelled('p', () => detected() || 'No saved radio reports.'),
-        element('h4', 'When you opened this review'), exported,
+        element('h4', 'Last checked'), exported,
         element('p', 'Each source shows its latest report. Some sources share a radio.'),
         list.childElementCount ? list : element('p', 'No saved radio reports.'));
       if (exact.childElementCount > 1) reports.append(exact);
       comparison.append(reports);
       section.append(summary, comparison);
-      this.#reviewTimes();
       section.hidden = false;
       this.#drawEvent?.();
     }
@@ -12245,14 +12256,28 @@
         this.$('context-review').contains(target);
     }
 
+    #reviewOrigin() {
+      const buttons = this.$('rises-rows').querySelectorAll('.prepare-evidence');
+      return [...buttons].find(button => button.dataset.evidenceId === this.#exportState?.id);
+    }
+
+    #showDownload() {
+      this.$('evidence-save').focus();
+      this.$('evidence-tools').scrollIntoView?.({ block: 'nearest' });
+    }
+
     #reviewActions() {
       const state = this.#exportState;
+      const refresh = this.$('review-refresh');
+      refresh.hidden = !state?.url;
+      if (state?.pending && state.url) refresh.setAttribute('aria-disabled', 'true');
+      else refresh.removeAttribute('aria-disabled');
       for (const button of this.$('rises-rows').querySelectorAll('.prepare-evidence')) {
         const selected = state?.id === button.dataset.evidenceId;
-        const opening = selected && state.pending;
-        const issue = selected && state.issue;
         const ready = selected && state.url;
-        const label = opening ? 'Opening review' : ready ? 'Refresh review' : 'Review event';
+        const issue = selected && !ready && state.issue;
+        const label = ready ? (this.$('context-review').hidden ? 'Back to file' : 'Back to review')
+          : selected && state.pending ? 'Opening review' : 'Review event';
         button.textContent = label;
         button.setAttribute('aria-label', label + ' for ' + button.dataset.eventLabel);
         if (ready) button.setAttribute('aria-current', 'true');
@@ -12260,7 +12285,7 @@
         if (issue) button.setAttribute('aria-describedby', 'evidence-status');
         else button.removeAttribute('aria-describedby');
         // Keep focus on the initiating button while the single request is in flight.
-        if (state?.pending) button.setAttribute('aria-disabled', 'true');
+        if (state?.pending && !ready) button.setAttribute('aria-disabled', 'true');
         else button.removeAttribute('aria-disabled');
         const note = button.parentElement.querySelector('.review-issue');
         note.hidden = !issue;
@@ -12268,32 +12293,81 @@
       }
     }
 
-    #reviewIssue(state, message) {
+    #reviewIssue(state, message, retryable = false) {
       if (state.timer !== undefined) clearTimeout(state.timer);
       state.pending = false;
-      state.issue = message;
-      this.#text('evidence-status', message);
+      const lostFocus = state.url && !retryable && this.#inReview(this.shadowRoot.activeElement);
+      if (!retryable) this.#discardDownload();
+      state.issue = state.url ? 'Couldn’t refresh the review. Save the earlier file or try again.' : message;
+      this.#reviewTimes();
       this.#reviewActions();
+      if (lostFocus) this.#reviewOrigin()?.focus();
       const active = this.shadowRoot.activeElement;
       if (active?.dataset.evidenceId === state.id) active.parentElement.scrollIntoView?.({ block: 'nearest' });
     }
 
-    #clearExport() {
+    // Each prepared file owns a link. Retire both the link and its blob URL
+    // together, even when a new review replaces it without an intervening close.
+    #retireDownload(url) {
+      const link = this.$('evidence-save');
+      link.hidden = true;
+      link.removeAttribute('href');
+      link.removeAttribute('download');
+      const next = link.cloneNode(true);
+      link.replaceWith(next);
+      URL.revokeObjectURL(url);
+      return next;
+    }
+
+    #discardDownload() {
       this.#contextReview();
-      if (this.#exportState) {
-        if (this.#exportState.pending) clearTimeout(this.#exportState.timer);
-        if (this.#exportState.url) URL.revokeObjectURL(this.#exportState.url);
-        this.#exportState = undefined;
+      if (this.#exportState?.url) {
+        this.#retireDownload(this.#exportState.url);
+        this.#exportState.url = undefined;
       }
-      const save = this.$('evidence-save');
-      save.hidden = true;
       this.$('evidence-privacy').hidden = true;
       this.$('review-back').hidden = true;
       this.$('review-close').hidden = true;
+    }
+
+    #clearExport() {
+      if (this.#exportState?.pending) clearTimeout(this.#exportState.timer);
+      this.#discardDownload();
+      this.#exportState = undefined;
       this.#reviewActions();
-      save.removeAttribute('href');
-      save.removeAttribute('download');
+      this.$('evidence-status').removeAttribute('data-issue');
       this.#text('evidence-status', '');
+    }
+
+    #replaceDownload(state, file) {
+      const section = this.$('context-review');
+      const active = this.shadowRoot.activeElement;
+      const restore = section.contains(active) && (active.id || 'summary');
+      const frequency = Number(this.$('event-bin')?.dataset.frequency);
+      const expanded = section.querySelector('details')?.open;
+      const blob = new Blob([JSON.stringify(file, null, 2), '\n'], { type: 'application/json' });
+      this.#contextReview(file, frequency);
+      const previous = state.url;
+      state.url = URL.createObjectURL(blob);
+      const save = previous ? this.#retireDownload(previous) : this.$('evidence-save');
+      save.href = state.url;
+      save.download = `spectrum-sentinel-rf-rise-${state.id}.json`;
+      save.hidden = false;
+      this.$('evidence-privacy').hidden = false;
+      this.$('review-back').hidden = section.hidden;
+      this.$('review-close').hidden = false;
+      if (previous) {
+        const details = section.querySelector('details');
+        if (expanded && details) details.open = true;
+        if (active?.id === 'evidence-save' || (active === this.$('review-back') && section.hidden)) {
+          save.focus({ preventScroll: true });
+        } else if (restore) {
+          const target = restore === 'summary' ? section.querySelector('summary') : this.$(restore);
+          (target ?? save).focus({ preventScroll: true });
+        }
+      } else if (active?.dataset.evidenceId === state.id) {
+        this.#showDownload();
+      }
     }
 
     async #prepareExport(row, button) {
@@ -12301,15 +12375,18 @@
       // Some browsers leave pointer focus outside the button. Only follow the
       // reply if the user is still on this event when it arrives.
       button.focus({ preventScroll: true });
-      this.#clearExport();
-      const state = { id: row.evidence_id, source: row.source, measuredAt: row.measured_at, pending: true, started: startedNow() };
+      // Only a refresh of this exact event may keep its prepared download.
+      // Each request gets a new identity so a late reply cannot replace it.
+      const previous = this.#exportState?.row === row ? this.#exportState.url : undefined;
+      if (!previous) this.#clearExport();
+      const state = { id: row.evidence_id, row, url: previous, pending: true, started: startedNow() };
       this.#exportState = state;
-      if (this.#transport.inFlight >= MAX_CALLS) return this.#reviewIssue(state, connectionWait);
+      if (this.#transport.inFlight >= MAX_CALLS) return this.#reviewIssue(state, connectionWait, true);
       this.#reviewTimes();
       this.#reviewActions();
       const expire = () => {
         if (this.#exportState !== state || !state.pending) return;
-        this.#reviewIssue(state, 'Home Assistant did not respond. Try again.');
+        this.#reviewIssue(state, 'Home Assistant did not respond. Try again.', true);
       };
       const current = () => {
         if (this.#exportState !== state || !state.pending) return false;
@@ -12320,34 +12397,22 @@
       try {
         const file = await this.#callWS({ type: 'spectrum_observatory/export_rise', evidence_id: state.id });
         if (!current()) return;
-        if (file?.kind !== 'rf_rise_evidence' || file.version !== 1 || file.evidence_id !== state.id) {
+        if (file?.kind !== 'rf_rise_evidence' || file.version !== 1 || file.evidence_id !== state.id || !sameRise(row, file.rise)) {
           this.#reviewIssue(state, 'Could not prepare JSON for this event. Refresh the list and try again.');
           return;
         }
-        this.#contextReview(file);
-        state.url = URL.createObjectURL(new Blob([JSON.stringify(file, null, 2), '\n'], { type: 'application/json' }));
-        const save = this.$('evidence-save');
-        save.href = state.url;
-        save.download = `spectrum-sentinel-rf-rise-${state.id}.json`;
-        save.hidden = false;
-        this.$('evidence-privacy').hidden = false;
-        this.$('review-back').hidden = this.$('context-review').hidden;
-        this.$('review-close').hidden = false;
-        this.#reviewTimes();
-        if (this.shadowRoot.activeElement?.dataset.evidenceId === state.id) {
-          save.focus();
-          this.$('evidence-tools').scrollIntoView?.({ block: 'nearest' });
-        }
+        this.#replaceDownload(state, file);
       } catch (error) {
         if (!current()) return;
-        this.#contextReview();
-        this.#reviewIssue(state, error?.code === 'not_found'
-          ? 'This event is no longer available. Select Refresh to update the list.'
-          : 'Could not open this review. Check your connection and try again.');
+        const message = error?.code === 'not_found' ? 'This event is no longer available. Select Refresh to update the list.'
+          : error?.code === 'unauthorized' ? 'Only Home Assistant administrators can review events.'
+          : 'Could not open this review. Check your connection and try again.';
+        this.#reviewIssue(state, message, error?.code === 'connection_lost');
       } finally {
         if (this.#exportState === state && state.pending) {
           clearTimeout(state.timer);
           state.pending = false;
+          this.#reviewTimes();
           this.#reviewActions();
         }
       }
@@ -12396,7 +12461,8 @@
       const fromEmpty = active === empty || active === shortcut || active === settings;
       const focused = fromTable ? active.closest('details')?.dataset.riseKey : null;
       const focusedEvidence = fromTable ? active.dataset.evidenceId : null;
-      const clearExport = this.#exportState && (!showExport || !rows.some(row => row.evidence_id === this.#exportState.id));
+      const clearExport = this.#exportState && (!showExport || !rows.some(row =>
+        row.evidence_id === this.#exportState.id && sameRise(this.#exportState.row, row)));
       const lostReview = clearExport && this.#inReview(active);
       if (clearExport) this.#clearExport();
       this.$('evidence-tools').hidden = !showExport;
@@ -12408,7 +12474,7 @@
       empty.textContent = message;
       const related = rows.some(row => row.radio_context?.length);
       this.#text('rises-guide', (related ? 'Related reports overlap in time and frequency. They can’t tell you what caused the increase. ' : '') +
-        'Reloading the integration clears this list.');
+        'Save events before changing settings. Reloading the integration clears this list.');
       this.$('rises-guide').hidden = !rows.length;
       this.$('rises-limit').hidden = !rows.length;
       shortcut.hidden = !!all.length || !available;
@@ -12447,7 +12513,10 @@
             button.type = 'button';
             button.dataset.evidenceId = row.evidence_id;
             button.dataset.eventLabel = row.source + ', ' + this.#fmt.stamp(row.measured_at);
-            button.addEventListener('click', () => this.#prepareExport(row, button));
+            button.addEventListener('click', () => {
+              if (this.#exportState?.url && this.#exportState.id === row.evidence_id) this.#showDownload();
+              else this.#prepareExport(row, button);
+            });
             // The one live region announces the same feedback without repeating it on refresh.
             const note = element('p', '');
             note.className = 'review-issue';
