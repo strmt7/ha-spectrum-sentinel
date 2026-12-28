@@ -2256,6 +2256,15 @@ Tab, Enter, Space, Escape and resizing with focus inside the list. Inspect
 ask a new user to find the receiver reports from Overview without naming
 the destination or the control.
 
+**Browsing with the keyboard.** Sources is now the second tab. Moving
+focus with the arrows, Home or End preserves the current reading and
+open report. Compare `workspace-tabs-compact.png` and
+`workspace-tabs-focus.png` in the same hosted run. The latter shows
+focus on Spectrum while Sources stays open. Check whether a participant
+can identify the open view, return with Escape and open a different view.
+The [request and browser checks](evidence/workspace-navigation/README.md#browsing-before-opening-a-view)
+also cover the availability hints in All views and leaving the tab list.
+
 **Browser history shortcuts.** The [frontend review](evidence/workspace-navigation/README.md)
 found a conflict between tab selection and Back or Forward. Only handle
 plain arrow, Home and End keys on tabs. Leave modified keys, text composition

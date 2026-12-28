@@ -10,10 +10,46 @@ uses Alt with the left and right arrows for history on Windows.
 The panel used to cancel Alt+Left on Overview and select Events.
 Alt+Right could request live spectrum data. The [regression test](../../../tests/panel.test.mjs)
 now checks that modified, composing and previously handled key events leave
-the tab and request count alone. Plain Right still opens Live spectrum.
+the tab and request count alone. Plain Right used to open Spectrum.
 The [hosted browser test](../../../tests/sidebar_browser.py) dispatches
 cancelable key events. It tests the panel's response without navigating
 the browser away from the fixture.
+
+## Browsing before opening a view
+
+On `4ee71ae`, reaching Sources with Right from Overview went through
+Spectrum and Surveys. Both views request receiver detail. The [snapshot
+contract](../../scoped-snapshots.md#request-contract) already includes
+Sources in the first reply. Sources now follows Overview at every width.
+
+To compare requests, mount the live fixture in `tests/panel.test.mjs` with
+controlled timers. Wait for the initial reply, then press Right until
+Sources has focus. Wait for each reply before the next key. Activate the
+button if it is still unselected. Do not advance the polling timer.
+
+| Version | Right presses | Snapshot views, including the initial load |
+| --- | ---: | --- |
+| `4ee71ae` | 3 | summary, power, survey, summary |
+| Sources second with manual activation | 1 | summary |
+
+This measures requests in one keyboard journey. It makes no claim about
+overall polling cost, adapter speed or time saved by a person.
+
+The [WAI tab pattern](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/)
+recommends automatic activation when the content is immediately available.
+Receiver detail can require a server round trip, so the panel follows the
+[manual example](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/examples/tabs-manual/).
+The [panel tests](../../../tests/panel.test.mjs) hold the initial request
+open while moving focus across both receiver views. They check that the
+summary still renders and the request count stays at one. The browser
+test also uses native Enter and Space, moves out of the list and back
+with Tab and Shift+Tab, and resizes with focus on an unopened tab.
+
+**All views** counts the latest fresh survey per receiver and all power
+events in the current history, including events outside a receiver filter.
+Live power availability includes receivers still learning a baseline.
+It says nothing about whether alerts are ready. When a snapshot lacks
+the survey or event list, the menu describes the view without a count.
 
 ## Reproduce the source search
 

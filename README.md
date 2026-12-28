@@ -7,13 +7,15 @@ Open **Overview** to see what your home is picking up. Choose **View Wi-Fi**,
 Refreshing the panel won’t start a scan. You can leave
 **External receivers** closed unless you run a separate sender.
 
-On a narrow screen, select the list icon to the right of the tabs.
-**All views** shows what’s on each page. Choose a view to go straight
-there, or press Escape to keep reading the current page.
+Open **Sources** next to **Overview** to see what Home Assistant can read
+without a spectrum receiver. On a narrow screen, the list icon opens
+**All views**. You can check for live power, recent surveys and past events
+before choosing a page.
 
-Open **Sources** to see what Home Assistant can read without a spectrum
-receiver. On **Events**, choose **Receiver settings** to open the integration
-page if external reports are off.
+With the keyboard, use Left and Right to browse the tabs. Press Enter or
+Space to open a view, or Escape to return to the current tab.
+On **Events**, choose **Receiver settings** to open the integration page
+if external reports are off.
 
 On **Spectrum**, **Show sample**
 opens a simulated chart. Tap a point or move the slider to compare the

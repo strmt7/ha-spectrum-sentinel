@@ -515,24 +515,50 @@ test('only an unsupported view field selects legacy mode once per connection', a
   assert.equal(malformed.root.querySelector('#signal-status').textContent, 'Readings unavailable');
 });
 
-test('opens an overview and navigates the five workspaces by keyboard with coalesced scoped requests', async t => {
+test('browsing workspaces keeps the current report and requests only the activated scope', async t => {
   const { dom, root, requests } = mount(t, () => live);
   await tick();
   const tabs = Array.from(root.querySelectorAll('[role="tab"]'));
-  assert.deepEqual(tabs.map(tab => tab.textContent.trim()), ['Overview', 'Spectrum', 'Surveys', 'Sources', 'Events']);
+  assert.deepEqual(tabs.map(tab => tab.textContent.trim()), ['Overview', 'Sources', 'Spectrum', 'Surveys', 'Events']);
   const visible = () => Array.from(root.querySelectorAll('[role="tabpanel"]')).filter(page => !page.hidden);
   assert.equal(visible().length, 1);
   assert.match(visible()[0].textContent, /Nearby activity/);
   assert.equal(tabs[0].getAttribute('aria-selected'), 'true');
 
+  const browse = (key, focus, selected) => {
+    const event = new dom.window.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+    root.activeElement.dispatchEvent(event);
+    assert.ok(event.defaultPrevented);
+    assert.equal(root.activeElement, tabs[focus]);
+    assert.deepEqual(tabs.filter(tab => tab.tabIndex === 0).map(tab => tab.id), [tabs[focus].id]);
+    assert.deepEqual(tabs.filter(tab => tab.getAttribute('aria-selected') === 'true').map(tab => tab.id), [tabs[selected].id]);
+    assert.deepEqual(visible().map(panel => panel.id), [tabs[selected].getAttribute('aria-controls')]);
+  };
   tabs[0].focus();
-  tabs[0].dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-  assert.equal(root.activeElement, tabs[1]);
-  assert.equal(tabs[1].getAttribute('aria-selected'), 'true');
-  assert.equal(visible()[0].id, tabs[1].getAttribute('aria-controls'));
-  tabs[1].dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'End', bubbles: true }));
-  assert.equal(root.activeElement, tabs[4]);
-  assert.equal(tabs.filter(tab => tab.tabIndex === 0).length, 1);
+  browse('ArrowRight', 1, 0);
+  tabs[1].click();
+  await tick();
+  assert.deepEqual(requests.map(r => r.view), ['summary']);
+  root.getElementById('source-nav-toggle').click();
+  browse('ArrowRight', 2, 1);
+  browse('ArrowRight', 3, 1);
+  browse('End', 4, 1);
+  browse('ArrowRight', 0, 1);
+  browse('ArrowLeft', 4, 1);
+  browse('Home', 0, 1);
+  browse('Escape', 1, 1);
+  assert.equal(root.getElementById('source-sections').hidden, false);
+  browse('End', 4, 1);
+  tabs[4].click();
+  await tick();
+  assert.deepEqual(requests.map(r => r.view), ['summary']);
+  browse('ArrowLeft', 3, 4);
+  browse('ArrowLeft', 2, 4);
+  tabs[2].click();
+  await tick();
+  assert.deepEqual(requests.map(r => r.view), ['summary', 'power']);
+  browse('Home', 0, 2);
+  tabs[0].click();
   await tick();
   assert.deepEqual(requests.map(r => r.view), ['summary', 'power', 'summary']);
 });
@@ -546,7 +572,7 @@ test('tab navigation leaves browser shortcuts, composition and handled keys alon
     key, bubbles: true, cancelable: true, ...options,
   });
   for (const modifier of ['altKey', 'metaKey', 'ctrlKey', 'shiftKey', 'isComposing']) {
-    for (const key of ['ArrowLeft', 'ArrowRight', 'Home', 'End']) {
+    for (const key of ['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Escape']) {
       const event = keydown(key, { [modifier]: true });
       assert.equal(tab.dispatchEvent(event), true, modifier + ' ' + key);
       assert.equal(root.activeElement, tab);
@@ -560,9 +586,10 @@ test('tab navigation leaves browser shortcuts, composition and handled keys alon
   await tick();
   assert.deepEqual(requests.map(request => request.view), ['summary']);
   assert.equal(tab.dispatchEvent(keydown('ArrowRight')), false);
-  assert.equal(root.activeElement, root.getElementById('tab-spectrum'));
+  assert.equal(root.activeElement, root.getElementById('tab-sources'));
+  assert.equal(tab.getAttribute('aria-selected'), 'true');
   await tick();
-  assert.deepEqual(requests.map(request => request.view), ['summary', 'power']);
+  assert.deepEqual(requests.map(request => request.view), ['summary']);
 });
 
 function pagedViews(root) {
@@ -580,6 +607,30 @@ function pagedViews(root) {
   tabs.firstElementChild.click();
   return { rail, tabs, back, next, toggle: root.getElementById('views-all'), list: root.getElementById('view-list') };
 }
+
+test('passing a receiver tab leaves a pending summary intact and restores the active tab on exit', async t => {
+  const { root, calls, requests } = stalledPanel(t);
+  const { rail, tabs } = pagedViews(root);
+  const active = tabs.firstElementChild;
+  active.focus();
+  const key = name => root.activeElement.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: name, bubbles: true }));
+  key('End');
+  key('ArrowLeft');
+  assert.equal(root.activeElement.id, 'tab-surveys');
+  assert.equal(rail.scrollLeft, 300);
+  assert.match(root.getElementById(root.activeElement.getAttribute('aria-describedby')).textContent, /Enter or Space/);
+  assert.deepEqual(requests.map(r => r.view), ['summary']);
+  calls[0].resolve(live);
+  await tick();
+  assert.equal(root.activeElement.id, 'tab-surveys');
+  assert.equal(root.getElementById('page-overview').hidden, false);
+  assert.equal(root.getElementById('trend-body').hidden, false);
+  root.getElementById('refresh').focus();
+  assert.equal(rail.scrollLeft, 0);
+  assert.equal(tabs.querySelector('[tabindex="0"]'), active);
+  assert.equal(tabs.querySelector('[aria-describedby]'), null);
+  assert.equal(requests.length, 1);
+});
 
 test('scrolling to see more tabs keeps the current reading and makes no requests', async t => {
   const { root, requests } = mount(t, () => live);
@@ -660,6 +711,62 @@ test('all views lists the real tabs and loads only the chosen scope', async t =>
   list.querySelector('[value="spectrum"]').click();
   await tick();
   assert.deepEqual(scopes(), ['summary', 'survey', 'power']);
+});
+
+test('all views updates availability in place and withholds old counts on resume', async t => {
+  const { root, requests, calls, setHidden, advance } = stalledPanel(t);
+  const { list, toggle } = pagedViews(root);
+  const hint = view => list.querySelector('[value="' + view + '"] small').textContent;
+  const survey = { id: 'private-label', state: 'fresh', measured_at: empty.at };
+  const old = { ...survey, id: 'earlier', state: 'stale' };
+  toggle.click();
+  const events = list.lastElementChild;
+  events.focus();
+  const descriptions = list.textContent;
+  assert.equal(hint('spectrum'), 'Live power or a sample');
+  calls[0].resolve({ ...live, sweep_sources: [survey, old], recent_rises: [exportRise] });
+  await tick();
+  assert.equal(root.activeElement, events);
+  assert.equal(hint('spectrum'), 'Live power available');
+  assert.equal(hint('surveys'), '1 recent survey');
+  assert.equal(hint('events'), '1 event in history');
+  assert.doesNotMatch(list.textContent, /private-label|receiver-1|sdr|garage/);
+  await advance(1);
+  calls[1].resolve({ ...empty, feed_enabled: true, power_sources: [live.power_sources[1]],
+    sweep_sources: [old], recent_rises: [] });
+  await tick();
+  assert.equal(root.activeElement, events);
+  assert.equal(hint('spectrum'), 'No recent power readings');
+  assert.equal(hint('surveys'), 'No recent surveys');
+  assert.equal(hint('events'), 'No recent power events');
+  setHidden(true);
+  assert.equal(list.textContent, descriptions);
+  setHidden(false);
+  assert.equal(list.textContent, descriptions);
+  calls[2].resolve(empty);
+  await tick();
+  assert.equal(hint('spectrum'), 'Try a sample chart');
+  assert.equal(hint('surveys'), 'Recorded frequency sweeps');
+  assert.equal(hint('events'), 'Recent power increases');
+  assert.deepEqual(requests.map(r => r.view), ['summary', 'summary', 'summary']);
+});
+
+test('changing accounts cancels an uncommitted tab choice without requesting it', async t => {
+  const { root, setViewer, requests } = mount(t, () => live);
+  await tick();
+  const { tabs } = pagedViews(root);
+  const overview = tabs.firstElementChild;
+  overview.focus();
+  for (const key of ['End', 'ArrowLeft']) {
+    root.activeElement.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key, bubbles: true }));
+  }
+  assert.equal(root.activeElement.id, 'tab-surveys');
+  setViewer({ ...adminViewer, id: 'another-admin' });
+  await tick();
+  assert.equal(root.activeElement, overview);
+  assert.equal(tabs.querySelector('[aria-describedby]'), null);
+  assert.equal(tabs.querySelector('[tabindex="0"]'), overview);
+  assert.deepEqual(requests.map(r => r.view), ['summary', 'summary']);
 });
 
 test('all views closes on arrow navigation, account changes and loss of access', async t => {
@@ -10306,7 +10413,7 @@ test('first-use navigation names the destination and offers receiver setup only 
   const get = id => root.getElementById(id);
   await tick();
   assert.deepEqual([...get('workspaces').children].map(el => el.textContent.trim()),
-    ['Overview', 'Spectrum', 'Surveys', 'Sources', 'Events']);
+    ['Overview', 'Sources', 'Spectrum', 'Surveys', 'Events']);
   assert.equal(get('go-spectrum').textContent, 'Open spectrum');
   assert.equal(get('next-step-title').textContent, 'Spectrum receiver');
   get('tab-events').click();

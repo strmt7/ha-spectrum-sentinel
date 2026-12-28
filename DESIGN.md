@@ -54,20 +54,29 @@ Check both edges of the scroll area and the space below the sticky header.
 | View | Primary question | Primary output |
 | --- | --- | --- |
 | Overview | What's reporting? | Nearby activity, signal readings and a shortcut to the source |
+| Sources | What's available? | Channel, link, Bluetooth, mesh and receiver reports |
 | Spectrum | What's being measured? | Trace, baseline and waterfall |
 | Surveys | What did we record? | Measured bins, times and gaps |
-| Sources | What's available? | Channel, link, Bluetooth, mesh and receiver reports |
 | Events | What changed? | Measured rises and related reports |
 
-The [tab list](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/) is a single
-keyboard stop with arrow, Home and End navigation. Keep full labels when
+Keep Sources next to Overview so checking a device takes one step.
+Use [manual tab activation](https://www.w3.org/WAI/ARIA/apg/patterns/tabs/examples/tabs-manual/)
+because the receiver views can require a network request. Left, Right,
+Home and End move focus. A light outline marks the focused choice and
+the teal underline stays on the open view. Enter or Space opens the
+focused view. Escape returns focus to the open tab. Keep one keyboard
+stop when entering or leaving the list. Keep full labels when
 space is tight. Remove icons and reduce padding before adding
 [scroll buttons](https://ux.redhat.com/elements/tabs/guidelines/#overflow).
 If a focused scroll button disappears on resize, focus follows the active
 tab. Selecting the active tab again leaves the current report intact.
 
 When tabs overflow, **All views** gives each destination a name and a
-short description. The list sits below the tabs so it can grow with the
+short description. Use the existing summary for live power availability,
+recent surveys and the full event count. Never send another request to
+fill the menu. Update the descriptions without replacing buttons or
+moving focus. Hide counts when readings expire or the account changes.
+The list sits below the tabs so it can grow with the
 text without covering a report. Build the shortcuts from the tabs and
 mark the current page with a check. Escape returns to **All views**.
 Choosing a view moves focus to its tab. If all tabs fit after a resize,

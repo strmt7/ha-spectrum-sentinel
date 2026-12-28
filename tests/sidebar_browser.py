@@ -491,7 +491,14 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   }
   for (let i = 0; i < tabs.length; i++) {
     const tab = tabs[i];
-    if (i) tabs[i-1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    if (i) {
+      tabs[i-1].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      await frame();
+      if (root.activeElement !== tab || tabs[i-1].getAttribute('aria-selected') !== 'true' ||
+          root.getElementById(tabs[i-1].getAttribute('aria-controls')).hidden || !wholeTabs())
+        return fail('Browsing loaded a view or clipped a tab ' + tab.id);
+      tab.click();
+    }
     await frame();
     if (root.activeElement !== tab || tab.getAttribute('aria-selected') !== 'true') return fail('Keyboard focus');
     const box = tab.getBoundingClientRect(), viewport = rail.getBoundingClientRect();
@@ -6529,6 +6536,8 @@ def check_view_list(root, session, post, output):
         """
         const choices = [...list.children], box = toggle.getBoundingClientRect();
         return root.activeElement === choices[0] && choices.length === 5 &&
+          choices[1].value === 'sources' && choices[2].querySelector('small').textContent === 'Try a sample chart' &&
+          choices[4].querySelector('small').textContent === 'No recent power events' &&
           box.width >= 44 && box.height >= 44 && box.right <= innerWidth &&
           toggle.getAttribute('aria-expanded') === 'true' &&
           list.querySelector('[aria-current="page"]') === choices[0] &&
@@ -6554,7 +6563,7 @@ def check_view_list(root, session, post, output):
         "Escape failed to return from All views",
     )
     press_key(post, "\ue00d")
-    for _ in range(4):
+    for _ in range(2):
         press_key(post, "\ue004")
     press_key(post, "\ue007")
     check(
@@ -6564,7 +6573,48 @@ def check_view_list(root, session, post, output):
           current() === root.activeElement && !get('page-sources').hidden &&
           box.left >= rail.left - 1 && box.right <= rail.right + 1;
         """,
-        "Choosing Radio sources did not reveal its tab and move focus",
+        "Choosing Sources did not reveal its tab and move focus",
+    )
+    press_key(post, "\ue014")  # Right to Spectrum, still reading Sources.
+    check(
+        """
+        const target = get('tab-spectrum'), box = target.getBoundingClientRect();
+        const rail = get('view-scroll').getBoundingClientRect();
+        return root.activeElement === target && current() === get('tab-sources') &&
+          !get('page-sources').hidden && get('page-spectrum').hidden &&
+          target.matches(':focus-visible') && getComputedStyle(target).outlineWidth === '2px' &&
+          target.getAttribute('aria-describedby') === 'view-help' &&
+          box.left >= rail.left - 1 && box.right <= rail.right + 1;
+        """,
+        "Focused Spectrum was clipped or replaced Sources before activation",
+    )
+    press_key(post, "\ue00c")  # Escape to the active tab.
+    check(
+        "return root.activeElement === get('tab-sources') && current() === root.activeElement;",
+        "Escape failed to return to the open view",
+    )
+    press_key(post, "\ue011")  # Home to Overview, before the active tab.
+    press_key(post, "\ue004")  # Leave the tab list without activating anything.
+    check(
+        "return root.activeElement === get('views-next') && current() === get('tab-sources');",
+        "Tab stopped twice in the tab list or switched views",
+    )
+    press_key(post, "\ue004", shift=True)
+    check(
+        "return root.activeElement === get('tab-sources');",
+        "Shift+Tab did not return to the selected tab",
+    )
+    press_key(post, "\ue014")
+    press_key(post, "\ue007")
+    check(
+        "return current() === get('tab-spectrum') && !get('page-spectrum').hidden;",
+        "Enter did not open the focused tab",
+    )
+    press_key(post, "\ue012")
+    press_key(post, "\ue00d")
+    check(
+        "return current() === get('tab-sources') && !get('page-sources').hidden;",
+        "Space did not open the focused tab",
     )
     if not post(
         "/execute/async",
@@ -6683,6 +6733,41 @@ def check_tab_resize(root, session, post, output):
     save_capture(
         output / "workspace-tabs-compact.png", screenshot(root, session, 600, 960)
     )
+    press_key(post, "\ue014")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+      const done = arguments[0], panel = document.querySelector('spectrum-observatory-panel');
+      const root = panel.shadowRoot, get = id => root.getElementById(id);
+      const focused = get('tab-spectrum'), selected = get('tab-sources');
+      const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const intact = () => {
+        const rail = get('view-scroll').getBoundingClientRect(), box = focused.getBoundingClientRect();
+        return root.activeElement === focused && focused.tabIndex === 0 && selected.tabIndex === -1 &&
+          selected.getAttribute('aria-selected') === 'true' && !get('source-sections').hidden &&
+          box.left >= rail.left - 1 && box.right <= rail.right + 1 && focused.scrollWidth <= focused.clientWidth + 1;
+      };
+      (async () => {
+        panel.style.width = '320px';
+        document.documentElement.style.fontSize = '200%';
+        await frame();
+        if (!intact() || get('views-all').hidden) return done(false);
+        document.documentElement.style.fontSize = '100%';
+        panel.style.width = '600px';
+        await frame();
+        done(intact() && get('views-all').hidden &&
+          getComputedStyle(focused).outlineColor !== getComputedStyle(selected).borderBottomColor);
+      })().catch(() => done(false));
+    """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Resizing lost the focused tab or activated it")
+    save_capture(
+        output / "workspace-tabs-focus.png", screenshot(root, session, 600, 960)
+    )
+    press_key(post, "\ue00c")
     post(
         "/execute/sync",
         {

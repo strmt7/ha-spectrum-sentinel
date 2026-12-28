@@ -1219,6 +1219,9 @@
         padding-inline: clamp(12px, 1.8cqw, 24px); font-weight: 550;
       }
       .workspaces button[aria-selected='true'] { color: var(--wave); border-bottom-color: currentColor; }
+      .workspaces button[aria-selected='false']:focus-visible {
+        color: var(--ink); outline-color: currentColor; background: var(--wash);
+      }
       .workspaces button:hover { background: var(--wash); color: var(--ink); }
       .strip {
         display: flex; justify-content: space-between; align-items: center; gap: 4px 16px;
@@ -2856,9 +2859,9 @@
       <div id="view-scroll">
       <div id="workspaces" hidden class="workspaces" role="tablist" aria-label="Spectrum Observatory views">
         <button type="button" role="tab" id="tab-overview" aria-controls="page-overview" aria-selected="true" data-page="overview"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 11 12 3l10 8M5 10v11h5v-6h4v6h5V10"/></svg>Overview</button>
+        <button type="button" role="tab" id="tab-sources" aria-controls="page-sources" aria-selected="false" tabindex="-1" data-page="sources"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 21l4-13 4 13M9 18h6M8 5a5 5 0 0 0 0 6m8-6a5 5 0 0 1 0 6M5 2a9 9 0 0 0 0 12M19 2a9 9 0 0 1 0 12"/></svg>Sources</button>
         <button type="button" role="tab" id="tab-spectrum" aria-controls="page-spectrum" aria-selected="false" tabindex="-1" data-page="spectrum"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M1 12h6l3-9 4 18 3-9h6"/></svg>Spectrum</button>
         <button type="button" role="tab" id="tab-surveys" aria-controls="page-surveys" aria-selected="false" tabindex="-1" data-page="surveys"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>Surveys</button>
-        <button type="button" role="tab" id="tab-sources" aria-controls="page-sources" aria-selected="false" tabindex="-1" data-page="sources"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M8 21l4-13 4 13M9 18h6M8 5a5 5 0 0 0 0 6m8-6a5 5 0 0 1 0 6M5 2a9 9 0 0 0 0 12M19 2a9 9 0 0 1 0 12"/></svg>Sources</button>
         <button type="button" role="tab" id="tab-events" aria-controls="page-events" aria-selected="false" tabindex="-1" data-page="events"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16v16H4zM4 10h16M8 3v4m8-4v4M8 15h3"/></svg>Events</button>
       </div>
       </div>
@@ -2868,6 +2871,7 @@
       </button>
       </div>
       <div id="view-list" role="group" aria-label="All views" hidden></div>
+      <span id="view-help" hidden>Press Enter or Space to open this view. Escape returns to the current view.</span>
       <div class="strip" id="strip" data-tone="quiet"><div><strong id="signal-status" role="status" tabindex="-1" aria-describedby="signal-detail">Connecting to Home Assistant…</strong><p id="signal-detail" class="muted">Waiting for the first update.</p></div><time id="as-of" class="muted"></time></div>
       <div id="workspace-body" hidden>
       <div class="receiver-watch" id="receiver-watch" hidden>
@@ -8090,8 +8094,11 @@
   // A tab can change the snapshot scope. Scrolling or browsing the complete
   // list must never activate the views between the origin and destination.
   class WorkspaceNavigation {
-    constructor(root, showPage) {
+    #candidate;
+
+    constructor(root, showPage, hints) {
       this.root = root;
+      this.hints = hints;
       this.tabs = root.getElementById('workspaces');
       this.nav = root.getElementById('view-nav');
       this.rail = root.getElementById('view-scroll');
@@ -8106,6 +8113,11 @@
         const tab = event.target.closest('[role="tab"]');
         if (tab) showPage(tab.dataset.page);
       });
+      this.tabs.addEventListener('focusout', event => {
+        if (!this.#candidate || this.tabs.contains(event.relatedTarget)) return;
+        this.#resetFocus();
+        this.reveal();
+      });
       this.tabs.addEventListener('keydown', event => {
         if (!this.#plainKey(event)) return;
         const tabs = Array.from(this.tabs.children);
@@ -8114,11 +8126,23 @@
         const last = tabs.length - 1;
         const next = {
           ArrowLeft: index === 0 ? last : index - 1, ArrowRight: index === last ? 0 : index + 1,
-          Home: 0, End: last,
+          Home: 0, End: last, Escape: this.#candidate ? tabs.indexOf(this.selected) : undefined,
         }[event.key];
         if (!Number.isInteger(next)) return;
         event.preventDefault();
-        showPage(tabs[next].dataset.page, true);
+        if (event.key === 'Escape') event.stopPropagation();
+        // The native button click handles Enter and Space. Browsing can
+        // cross both receiver views without loading either set of arrays.
+        this.close();
+        const target = tabs[next];
+        if (target !== this.selected) {
+          this.#candidate = target;
+          this.selected.tabIndex = -1;
+          target.tabIndex = 0;
+          target.setAttribute('aria-describedby', 'view-help');
+        }
+        target.focus({ preventScroll: true });
+        this.reveal();
       });
       this.toggle.addEventListener('click', () => {
         if (this.nav.hidden || this.toggle.hidden) return;
@@ -8142,20 +8166,30 @@
 
     get selected() { return this.tabs.querySelector('[aria-selected="true"]'); }
 
+    #resetFocus() {
+      if (!this.#candidate) return;
+      this.#candidate.removeAttribute('aria-describedby');
+      this.#candidate.tabIndex = -1;
+      this.#candidate = undefined;
+      this.selected.tabIndex = 0;
+    }
+
     // Leave browser history, OS shortcuts and text composition to the host.
     #plainKey(event) {
       return !(event.defaultPrevented || event.isComposing || event.altKey || event.metaKey ||
         event.ctrlKey || event.shiftKey);
     }
 
+    updateHints() {
+      if (this.list.hidden) return;
+      const hints = this.hints();
+      for (const button of this.list.children) {
+        const note = button.querySelector('small');
+        if (note.textContent !== hints[button.value]) note.textContent = hints[button.value];
+      }
+    }
+
     #open() {
-      const hints = {
-        overview: 'Activity and signals',
-        spectrum: 'Live power or a sample chart',
-        surveys: 'Recorded spectrum',
-        sources: 'Adapters and reports',
-        events: 'Power increases',
-      };
       const buttons = Array.from(this.tabs.children, tab => {
         const button = element('button', '');
         button.type = 'button';
@@ -8163,15 +8197,21 @@
         button.setAttribute('aria-controls', tab.getAttribute('aria-controls'));
         if (tab.getAttribute('aria-selected') === 'true') button.setAttribute('aria-current', 'page');
         button.append(tab.querySelector('svg').cloneNode(true), element('span', tab.textContent.trim()),
-          element('small', hints[button.value]));
+          element('small', ''));
         return button;
       });
       this.list.replaceChildren(...buttons);
       this.list.hidden = false;
+      this.updateHints();
       this.toggle.setAttribute('aria-expanded', 'true');
     }
 
     close() {
+      this.#resetFocus();
+      this.#hideList();
+    }
+
+    #hideList() {
       if (this.list.hidden) return;
       this.list.hidden = true;
       this.list.replaceChildren();
@@ -8237,7 +8277,7 @@
         for (const control of controls) control.hidden = fits;
         tabs.style.removeProperty('--tab-width');
         if (fits) {
-          this.close();
+          this.#hideList();
           return;
         }
         tabs.setAttribute('data-paged', '');
@@ -8250,7 +8290,7 @@
         tabs.style.setProperty('--tab-width', ((available + gap) / slots - gap) + 'px');
       }
       const bounds = this.#tabWindow(rail);
-      const rect = selected.getBoundingClientRect();
+      const rect = (this.#candidate ?? selected).getBoundingClientRect();
       if (rect.left < bounds.left) rail.scrollLeft += rect.left - bounds.left;
       else if (rect.right > bounds.right) rail.scrollLeft += rect.right - bounds.right;
       this.#updateArrows();
@@ -8355,7 +8395,8 @@
         if (id === 'radio-title') this.#clearRadioOrigin();
         if (id === 'coverage-title') this.#clearReportSelection();
       });
-      this.#views = new WorkspaceNavigation(this.shadowRoot, (page, focus) => this.#showPage(page, focus));
+      this.#views = new WorkspaceNavigation(this.shadowRoot, (page, focus) => this.#showPage(page, focus),
+        () => this.#viewHints());
       this.$('radio-toggle').addEventListener('click', ({ currentTarget }) => {
         if (!currentTarget.hidden) this.#showRadios(currentTarget.getAttribute('aria-expanded') !== 'true');
       });
@@ -8881,6 +8922,31 @@
       this.#linkPair = undefined;
       this.#wifiLinks(stationModel(this.#data));
     }
+    // Use only the shared snapshot. The list never requests receiver details
+    // and falls back to descriptions when readings are held or unavailable.
+    #viewHints() {
+      const hints = {
+        overview: 'Activity and signals',
+        sources: 'Adapters and device reports',
+        spectrum: 'Live power or a sample',
+        surveys: 'Recorded frequency sweeps',
+        events: 'Recent power increases',
+      };
+      if (!this.#lastSnapshot || overdue(this.#lastSnapshot) || !this.#evidenceViewer) return hints;
+      const data = this.#data;
+      hints.spectrum = preferredPower(data.power_sources) ? 'Live power available'
+        : data.feed_enabled ? 'No recent power readings' : 'Try a sample chart';
+      if (Array.isArray(data.sweep_sources)) {
+        const count = data.sweep_sources.filter(row => row.state === 'fresh').length;
+        hints.surveys = !count ? 'No recent surveys' : count === 1 ? '1 recent survey' : this.#fmt.num(count) + ' recent surveys';
+      }
+      if (Array.isArray(data.recent_rises)) {
+        const count = data.recent_rises.length;
+        hints.events = !count ? 'No recent power events' : count === 1 ? '1 event in history' : this.#fmt.num(count) + ' events in history';
+      }
+      return hints;
+    }
+
     #showPage(name, focus = false) {
       const current = this.#views.selected;
       if (current?.dataset.page === name) {
@@ -9030,7 +9096,7 @@
         const status = this.$('signal-status');
         const available = Boolean(viewer) && value.connected !== false;
         const restoreTab = available && ((focused === status && this.$('workspaces').hidden) ||
-          this.#views.list.contains(focused));
+          this.#views.list.contains(focused) || this.#views.tabs.contains(focused));
         const moveToStatus = !available && focused && focused !== this.$('menu') && focused !== status;
         if (!first || !available) this.#invalidate();
         for (const id of ['view-nav', 'workspaces', 'workspace-body', 'refresh', 'settings-link']) {
@@ -9111,6 +9177,7 @@
     #holdReadings() {
       if (!this.#lastSnapshot) return;
       this.#lastSnapshot = undefined;
+      this.#views.updateHints();
       this.#wifiFilter = '';
       const readings = this.$('readings');
       if (readings.contains(this.shadowRoot.activeElement)) {
@@ -9323,6 +9390,7 @@
       if (received) this.#lastSnapshot = online ? startedNow() : undefined;
       this.$('readings').hidden = false;
       this.#data = data;
+      this.#views.updateHints();
       // The local adapter groups refer to these exact rows. Keep both views
       // on one projection until a refresh, locale change or invalidation.
       const { observers, inventory, localWifi } = model;
