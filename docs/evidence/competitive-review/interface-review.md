@@ -29,6 +29,16 @@ the data for each source. Check both at narrow and wide
 
 ## Setup and navigation
 
+The [Home Assistant table controls](https://www.home-assistant.io/docs/organizing/tables/)
+keep filtering beside the table. On a phone, the first signal in our
+80cc2f2 replay appeared below unrelated setup instructions. Following a
+shortcut now puts the requested report first and keeps its filters and
+return control together. [W3C guidance on reading order](https://www.w3.org/WAI/WCAG22/Techniques/css/C27)
+informed the choice to move the section itself before focusing it.
+Do this on entry only. A change to radio availability must never move
+the section while someone is pressing a button.
+
+
 In an isolated Home Assistant Core 2026.12.2 installation, 990 integrations
 had English setup text across 2,436 steps. Count each key under
 `config.step` in the packaged `components/*/translations/en.json` once.

@@ -99,6 +99,16 @@ function bluetooth(step) {
   if (step === 'ble-back') return root.activeElement === link && link.checkVisibility() &&
     link.textContent === '1 address seen in the last minute';
   if (root.activeElement !== get('ble-title')) return 'Bluetooth heading lost focus';
+  const sheet = get('ble-title').closest('section').getBoundingClientRect();
+  const wifi = get('wifi-title').closest('section').getBoundingClientRect();
+  if (sheet.bottom > wifi.top || Math.abs(sheet.width - wifi.width) > 1)
+    return 'Bluetooth shortcut left another report ahead of or beside Bluetooth';
+  if (step === 'ble-reading') {
+    const graph = get('ble-history').getBoundingClientRect(), summary = stats.getBoundingClientRect();
+    const lastLink = get('ble-tx-link').getBoundingClientRect();
+    if (!graph.width || (innerWidth > 860 ? graph.left < summary.right || graph.width < summary.width
+      : graph.top < lastLink.bottom)) return 'Bluetooth history overlaps or loses space to the summary';
+  }
   if (step === 'ble-removed') {
     const setup = get('ble-setup').querySelector('a:not([hidden])');
     return !stats.checkVisibility() && count === '—' && peak === '—' &&
@@ -262,7 +272,15 @@ async function verify() {
   }
   const rows = get('coverage-rows'), reports = [...rows.children].filter(row => !row.hidden);
   const all = rows.childElementCount + ' entries';
+  if (['empty-reports', 'report', 'gap', 'returned'].includes(step)) {
+    const status = get('coverage-title').closest('section').getBoundingClientRect();
+    if (status.bottom > get('wifi-title').getBoundingClientRect().top ||
+        status.bottom > get('ble-title').getBoundingClientRect().top)
+      return 'An unrelated source precedes the requested report';
+  }
   if (step === 'empty-reports') return root.activeElement === get('coverage-title') &&
+    reports.flatMap(row => [...row.querySelectorAll('.path-guide')])
+      .filter(el => el.checkVisibility() && el.textContent.includes('Wi-Fi adapter')).length === 1 &&
     get('coverage-title').textContent === 'Source status' && get('paths-table').offsetHeight > 0 &&
     get('path-count').textContent === all && !/“Up”|Mesh readings/.test(get('paths-note').textContent) &&
     get('path-groups').querySelector(':checked')?.getAttribute('aria-label') === 'All, ' + all;
@@ -291,7 +309,9 @@ async function verify() {
   if (reports.length !== 1 || root.activeElement !== get('coverage-title'))
     return 'Lost the filtered report or keyboard focus';
   const row = reports[0];
-  row.scrollIntoView({block: 'center', behavior: 'instant'});
+  const box = row.getBoundingClientRect();
+  if (step === 'report' && (box.top < 0 || box.bottom > innerHeight))
+    return 'The first signal is outside the viewport after following its shortcut';
   if (!row.offsetHeight || !row.cells[0].textContent.includes('HA signal 1')) return 'Sensor not visible';
   const value = row.cells[1].textContent;
   if (step === 'report') return value.includes('-64 dBm');

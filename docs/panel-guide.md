@@ -74,6 +74,12 @@ With only Bluetooth history, the comparison opens automatically.
 
 ## Source status
 
+Follow a shortcut from **Overview** to put that report first. For example,
+**View Bluetooth** opens the scanner summary above Wi-Fi. On a wide screen,
+the signal chart sits beside the scanner summary. Choose **Overview** beside
+the report title to go back. Opening the **Sources** tab directly starts
+with Wi-Fi and Bluetooth. Use **Jump to** to find another section.
+
 The [Source status](receiver-paths.md) table shows what Home Assistant
 can read and when each source last reported. Its count includes entries
 for disabled sources and checks with no readings. One adapter can have

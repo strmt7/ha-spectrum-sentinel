@@ -267,7 +267,9 @@
     }
     if (row.state === 'waiting') return 'The first update will appear here.';
     if (sensorKind(row) && !currentSignal(row)) return 'Check whether the source sensor is reporting signal strength to Home Assistant.';
-    if (row.state === 'no_interface') return 'Check whether Home Assistant can access the Wi-Fi adapter.';
+    if (row.state === 'no_interface') return row.scope === 'relay'
+      ? 'Check whether the relay can access its Wi-Fi adapter.'
+      : 'Check whether Home Assistant can access the Wi-Fi adapter.';
     if (row.kind === 'wifi_inventory' && row.state === 'no_data') return '';
     if (row.state === 'no_scanner') return 'Check Settings → Connectivity → Bluetooth → Adapters.';
     if (row.state === 'not_setup') return 'Check Bluetooth in Settings → Devices & services.';
@@ -2358,6 +2360,15 @@
       #ble-unmatched dt { text-wrap: balance; }
       #ble-unmatched-note { text-wrap: pretty; }
       .source-page .coverage { margin-top: 16px; }
+      #source-nav + .coverage { margin-top: 0; }
+      .coverage + .paired { margin-top: 16px; }
+      .paired:has(> .ble-section:first-child) { grid-template-columns: minmax(0, 1fr); }
+      @container observatory (min-width: 860px) {
+        .paired > .ble-section:first-child .ble-body:has(#ble-history:not([hidden])) {
+          display: grid; grid-template-columns: minmax(300px, 1fr) minmax(0, 1.6fr);
+          gap: 20px; align-items: start;
+        }
+      }
       #scanner-review { margin-top: 12px; overflow-wrap: anywhere; }
       #scanner-review p { margin: 4px 0 10px; }
       #scanner-review-change, #scanner-search-change {
@@ -3744,7 +3755,7 @@
             </div>
           </section>
         </section>
-        <div class="stack">
+        <div class="ble-section">
           <section class="sheet" aria-labelledby="ble-title">
             <div class="section-top"><div><div class="source-heading"><h2 id="ble-title" tabindex="-1"><svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg>Bluetooth nearby</h2></div><p class="muted" id="ble-status">Waiting for Bluetooth reports from Home Assistant.</p></div></div>
             <div id="ble-setup" class="ble-setup">
@@ -3752,48 +3763,54 @@
               <a data-ble-state="not_setup" href="/config/integrations" hidden>Open Devices &amp; services</a>
               <a data-ble-state="disabled" href="/config/integrations/integration/spectrum_observatory" hidden>Choose data sources</a>
             </div>
-            <dl id="ble-stats" class="ble-stats numeric" hidden>
-              <div><dt id="ble-count-label">Addresses in the last minute</dt><dd id="ble-count">—</dd></div>
-              <div><dt>Scanners in Home Assistant</dt><dd id="ble-scanners">—</dd></div>
-              <div><dt id="ble-median-label">Median · last minute</dt><dd id="ble-median">—</dd></div>
-              <div><dt id="ble-peak-label">Strongest · last minute</dt><dd id="ble-peak">—</dd></div>
-            </dl>
-            <p class="muted capture-note" id="ble-signal-coverage" hidden></p>
-            <button type="button" id="ble-signal-gap-link" aria-controls="paths-table" aria-describedby="ble-signal-coverage" hidden>View affected scanner</button>
-            <dl id="ble-unmatched" class="numeric" hidden>
-              <div><dt>Reports with no scanner match</dt><dd id="ble-unmatched-count"></dd><dd id="ble-unmatched-note"></dd></div>
-            </dl>
-            <p class="muted capture-note" id="ble-group" hidden></p>
-            <button type="button" id="ble-group-link" aria-controls="paths-table" hidden>View this group</button>
-            <dl id="scanner-summary" class="numeric" aria-label="Bluetooth scanners" hidden>
-              <div id="ble-activity" hidden><dt id="ble-activity-label"></dt><dd id="ble-activity-count"></dd><dd
-                id="ble-mode-info" hidden><button type="button" id="ble-active" aria-controls="paths-table" hidden></button><button
-                type="button" id="ble-passive" aria-controls="paths-table" hidden></button><span id="ble-activity-note"></span></dd></div>
-              <div id="ble-connections" hidden></div>
-            </dl>
-            <p id="ble-reporting" class="muted" hidden>Scanners reporting</p>
-            <button type="button" id="ble-reported-link" aria-controls="paths-table" hidden></button>
-            <button type="button" id="ble-slots-link" aria-controls="paths-table" hidden>View connection slots</button>
-            <dl id="ble-tx-summary" class="numeric" hidden>
-              <div><dt>Device transmit power</dt><dd id="ble-tx-value"></dd><dd id="ble-tx-note" class="muted"></dd></div>
-            </dl>
-            <button type="button" id="ble-tx-link" aria-controls="paths-table" aria-label="View transmit power reported by a Bluetooth device" hidden>View transmit power</button>
-            <figure id="ble-history" class="chart-module" aria-labelledby="ble-signal-title" hidden>
-              <figcaption class="chart-legend">
-                <h3 id="ble-signal-title">New signals (dBm)</h3>
-                <span class="legend"><span class="line-key signal-key"></span><span id="ble-line-label">Median</span></span>
-                <span class="legend" id="ble-peak-key"><span class="line-key baseline-key"></span>Strongest</span>
-              </figcaption>
-              <svg id="ble-signal" class="plot" role="img" aria-label="Bluetooth signal strength in dBm by check time." aria-describedby="ble-history-note"></svg>
-              <div class="history-time">
-                <input id="ble-cursor" aria-label="Time in Bluetooth signal chart" type="range" min="0" max="0" value="0" step="1">
-                <button id="ble-previous" class="previous-change" type="button" aria-label="Previous change in Bluetooth scanner coverage" hidden disabled>Previous change</button>
-                <button id="ble-next" type="button" aria-label="Next change in Bluetooth scanner coverage" hidden disabled>Next change</button>
-                <button id="ble-latest" type="button" disabled>Show latest</button>
+            <div class="ble-body">
+              <div>
+                <dl id="ble-stats" class="ble-stats numeric" hidden>
+                  <div><dt id="ble-count-label">Addresses in the last minute</dt><dd id="ble-count">—</dd></div>
+                  <div><dt>Scanners in Home Assistant</dt><dd id="ble-scanners">—</dd></div>
+                  <div><dt id="ble-median-label">Median · last minute</dt><dd id="ble-median">—</dd></div>
+                  <div><dt id="ble-peak-label">Strongest · last minute</dt><dd id="ble-peak">—</dd></div>
+                </dl>
+                <p class="muted capture-note" id="ble-signal-coverage" hidden></p>
+                <button type="button" id="ble-signal-gap-link" aria-controls="paths-table" aria-describedby="ble-signal-coverage" hidden>View affected scanner</button>
+                <dl id="ble-unmatched" class="numeric" hidden>
+                  <div><dt>Reports with no scanner match</dt><dd id="ble-unmatched-count"></dd><dd id="ble-unmatched-note"></dd></div>
+                </dl>
+                <p class="muted capture-note" id="ble-group" hidden></p>
+                <button type="button" id="ble-group-link" aria-controls="paths-table" hidden>View this group</button>
+                <dl id="scanner-summary" class="numeric" aria-label="Bluetooth scanners" hidden>
+                  <div id="ble-activity" hidden><dt id="ble-activity-label"></dt><dd id="ble-activity-count"></dd><dd
+                    id="ble-mode-info" hidden><button type="button" id="ble-active" aria-controls="paths-table" hidden></button><button
+                    type="button" id="ble-passive" aria-controls="paths-table" hidden></button><span id="ble-activity-note"></span></dd></div>
+                  <div id="ble-connections" hidden></div>
+                </dl>
+                <p id="ble-reporting" class="muted" hidden>Scanners reporting</p>
+                <button type="button" id="ble-reported-link" aria-controls="paths-table" hidden></button>
+                <button type="button" id="ble-slots-link" aria-controls="paths-table" hidden>View connection slots</button>
+                <dl id="ble-tx-summary" class="numeric" hidden>
+                  <div><dt>Device transmit power</dt><dd id="ble-tx-value"></dd><dd id="ble-tx-note" class="muted"></dd></div>
+                </dl>
+                <button type="button" id="ble-tx-link" aria-controls="paths-table" aria-label="View transmit power reported by a Bluetooth device" hidden>View transmit power</button>
               </div>
-              <output id="ble-readout" for="ble-cursor" aria-live="off"></output>
-            </figure>
-            <p class="muted capture-note" id="ble-history-note" hidden></p>
+              <div>
+                <figure id="ble-history" class="chart-module" aria-labelledby="ble-signal-title" hidden>
+                  <figcaption class="chart-legend">
+                    <h3 id="ble-signal-title">New signals (dBm)</h3>
+                    <span class="legend"><span class="line-key signal-key"></span><span id="ble-line-label">Median</span></span>
+                    <span class="legend" id="ble-peak-key"><span class="line-key baseline-key"></span>Strongest</span>
+                  </figcaption>
+                  <svg id="ble-signal" class="plot" role="img" aria-label="Bluetooth signal strength in dBm by check time." aria-describedby="ble-history-note"></svg>
+                  <div class="history-time">
+                    <input id="ble-cursor" aria-label="Time in Bluetooth signal chart" type="range" min="0" max="0" value="0" step="1">
+                    <button id="ble-previous" class="previous-change" type="button" aria-label="Previous change in Bluetooth scanner coverage" hidden disabled>Previous change</button>
+                    <button id="ble-next" type="button" aria-label="Next change in Bluetooth scanner coverage" hidden disabled>Next change</button>
+                    <button id="ble-latest" type="button" disabled>Show latest</button>
+                  </div>
+                  <output id="ble-readout" for="ble-cursor" aria-live="off"></output>
+                </figure>
+                <p class="muted capture-note" id="ble-history-note" hidden></p>
+              </div>
+            </div>
           </section>
         </div>
       </div>
@@ -4250,6 +4267,7 @@
     const visible = new Set();
     const guides = new Map();
     const scanners = new Set();
+    let adapterAdvice = false;
     let total = 0, signals = 0, gaps = 0, unpaired = 0, hasRelative = false, hasSelected = false, hasMissing = false;
     // Keep every available kind in the map, including those with no matches.
     // Count search hits before narrowing by group. Only visible rows supply notes and actions.
@@ -4273,6 +4291,11 @@
       if (sensor && row.hasAttribute('data-missing-sensor')) hasMissing = true;
       if (hidden) continue;
       visible.add(kind);
+      if (row.hasAttribute('data-adapter-advice')) {
+        const guide = row.querySelector('.path-guide');
+        if (guide.hidden !== adapterAdvice) guide.hidden = adapterAdvice;
+        adapterAdvice = true;
+      }
       if (row.hasAttribute('data-review-scanner')) scanners.add(row.dataset.scannerAlias);
       if (!sensor) continue;
       if (row.hasAttribute('data-current-signal')) {
@@ -9757,6 +9780,7 @@
       } else if (!validSignal && !gap) {
         const guide = element('div', pathGuide(this.#fmt, row, controller, options));
         guide.className = 'muted path-guide';
+        if (row.scope === 'core' && row.state === 'no_interface') tr.dataset.adapterAdvice = '';
         if (row.kind === 'mesh_cache') {
           this.#meshWarnings.appendSettings(guide, row, row.state === 'disabled' && options.providers.has(row));
         }
@@ -10266,6 +10290,7 @@
   class SourceNavigation {
     #reports = new Map();
     #destination;
+    #restoreOrder;
 
     constructor(root, showOverview, onJump) {
       this.showOverview = showOverview;
@@ -10313,6 +10338,26 @@
         this.sections.append(shortcut);
         heading.after(back);
       }
+    }
+
+    // Order the actual sections before focus moves into the page. Keyboard
+    // and screen-reader navigation then follow the visible order. Polling
+    // must not reshuffle sections while someone is reading or pressing.
+    leadWith(target) {
+      const section = target.closest('.paired > .ble-section, #page-sources > .coverage');
+      if (!section || this.#restoreOrder) return;
+      const parent = section.parentElement;
+      const first = parent.id === 'page-sources' ? parent.querySelector('#source-nav').nextElementSibling
+        : parent.firstElementChild;
+      if (section === first) return;
+      const next = section.nextElementSibling;
+      this.#restoreOrder = () => parent.insertBefore(section, next);
+      parent.insertBefore(section, first);
+    }
+
+    restoreOrder() {
+      this.#restoreOrder?.();
+      this.#restoreOrder = undefined;
     }
 
     // Keep an unchanged shortcut connected. A new report or adapter gets
@@ -10938,7 +10983,10 @@
         const row = Array.from(this.$('radio-rows').children).find(item =>
           item.hasAttribute('data-current-radio') && item.dataset.key === button.dataset.radioKey);
         if (!row) return;
-        if (this.$('page-sources').hidden) this.#showPage('sources');
+        if (this.$('page-sources').hidden) {
+          this.#sourceNav.leadWith(row);
+          this.#showPage('sources');
+        }
         this.#rememberRadioOrigin(event.currentTarget.id, button.dataset.radioKey);
         row.setAttribute('aria-current', 'true');
         row.focus({ preventScroll: true });
@@ -11427,6 +11475,7 @@
       this.#clearRadioOrigin();
       this.#clearReportSelection();
       this.#views.select(name, focus);
+      if (name !== 'sources') this.#sourceNav.restoreOrder();
       this.#showStatus();
       if (name === 'sources' && this.$('wifi-tids').open) this.#traffic.render();
       if (name !== 'spectrum') this.#receiverHelp();
@@ -12619,7 +12668,13 @@
     }
 
     #inspectSource(id, origin, signalRow) {
-      if (this.$('page-sources').hidden) this.#showPage('sources');
+      const mesh = ['mesh-report', 'mesh-setup', 'mesh-limit', 'mesh-outage', 'mesh-entry'].includes(id);
+      const scanner = ['scanner-signal', 'scanner-stopped', 'scanner-active', 'scanner-passive', 'scanner-activity', 'scanner-slots', 'scanner-group', 'scanner-tx', 'scanner-gap'].includes(id);
+      const target = this.$(id === 'wifi-link-detail' ? 'wifi-link-table' : mesh || scanner || id === 'sensor-gap' ? 'paths-table' : id);
+      if (this.$('page-sources').hidden) {
+        this.#sourceNav.leadWith(target);
+        this.#showPage('sources');
+      }
       if (this.#links.choice && (id === 'wifi-link-table' || id === 'wifi-link-detail')) {
         const station = stationModel(this.#data);
         const link = id === 'wifi-link-table' ? station.signal : station.detail;
@@ -12628,9 +12683,6 @@
       if (id === 'wifi-adapter-queue-title') this.$('wifi-adapter-queues').open = true;
       if (id === 'wifi-role-title') this.$('wifi-roles').open = true;
       if (id === 'radio-table') this.#rememberRadioOrigin(origin.id);
-      const mesh = ['mesh-report', 'mesh-setup', 'mesh-limit', 'mesh-outage', 'mesh-entry'].includes(id);
-      const scanner = ['scanner-signal', 'scanner-stopped', 'scanner-active', 'scanner-passive', 'scanner-activity', 'scanner-slots', 'scanner-group', 'scanner-tx', 'scanner-gap'].includes(id);
-      const target = this.$(id === 'wifi-link-detail' ? 'wifi-link-table' : mesh || scanner || id === 'sensor-gap' ? 'paths-table' : id);
       if (target.id === 'paths-table') {
         this.#closeScannerReview();
         this.#clearReportSelection();

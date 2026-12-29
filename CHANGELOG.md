@@ -49,7 +49,9 @@ the integration or saving unchanged settings keeps your events.
   scanner. If the last scanner disconnects, the count disappears.
 - **Refresh** keeps keyboard focus during updates. Shortcuts that use
   Escape leave your filters and chart markers in place.
-- **Overview** links readings to their source. When monitoring is off,
+- **Overview** opens the selected report first. On wider screens,
+  **View Bluetooth** puts the signal chart beside the scanner summary.
+  When monitoring is off,
   **Choose data sources** takes you to the integration page. Select
   **Configure** to change what you monitor.
 - **Sources** shows how Bluetooth signal strength changes over time.

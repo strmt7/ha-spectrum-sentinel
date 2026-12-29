@@ -875,6 +875,70 @@ test('secondary Wi-Fi timing rejects a replacement behind the same alias', async
   assert.equal(current.getRootNode().activeElement, current);
 });
 
+test('Overview opens the chosen source first without rearranging an active reader', async t => {
+  const { root, initial, update } = await adapterSetup(t);
+  const get = id => root.getElementById(id);
+  const page = get('page-sources'), pair = page.querySelector('.paired');
+  const first = () => get('source-nav').nextElementSibling;
+  const status = get('coverage-title').closest('section');
+  const bluetooth = get('ble-title').closest('.ble-section');
+  const original = [...page.children];
+  assert.equal(first(), pair);
+  get('go-sources').click();
+  assert.equal(first(), status);
+  const input = get('path-filter');
+  input.focus();
+  await update(initial);
+  assert.equal(root.activeElement, input);
+  assert.equal(first(), status);
+  get('coverage-title').nextElementSibling.click();
+  assert.deepEqual([...page.children], original);
+  const data = { ...initial, ble: { ...live.ble, count: 1 } };
+  await update(data);
+  get('ble-count-link').click();
+  assert.equal(root.activeElement, get('ble-title'));
+  assert.equal(pair.firstElementChild, bluetooth);
+  await update(initial);
+  assert.equal(root.activeElement, get('ble-title'));
+  assert.equal(pair.firstElementChild, bluetooth);
+  get('tab-overview').click();
+  get('tab-sources').click();
+  assert.deepEqual([...page.children], original);
+  assert.equal(pair.lastElementChild, bluetooth);
+  assert.ok(pair.firstElementChild.contains(get('wifi-title')));
+});
+
+test('Wi-Fi adapter advice appears once and follows the current filter', async t => {
+  const { root, initial, update } = await adapterSetup(t);
+  const get = id => root.getElementById(id);
+  get('go-sources').click();
+  const advice = () => [...get('coverage-rows').querySelectorAll('tr:not([hidden]) .path-guide:not([hidden])')]
+    .filter(guide => guide.textContent.includes('Wi-Fi adapter')).map(guide => guide.closest('tr').dataset.pathKind);
+  const field = get('path-filter');
+  function search(text) {
+    field.value = text;
+    field.dispatchEvent(new dom.window.Event('input'));
+  }
+  assert.deepEqual(advice(), ['wifi_interface']);
+  search('link counters');
+  assert.deepEqual(advice(), ['wifi_link']);
+  await update(initial);
+  assert.deepEqual(advice(), ['wifi_link']);
+  search('Bluetooth');
+  assert.deepEqual(advice(), []);
+  search('');
+  assert.deepEqual(advice(), ['wifi_interface']);
+  const relay = { ...initial.receiver_paths.rows.find(row => row.kind === 'wifi_cache'),
+    scope: 'relay', source: 'garage' };
+  await update({ ...initial, receiver_paths: pathView(...initial.receiver_paths.rows, relay) });
+  assert.deepEqual(advice(), ['wifi_interface', 'wifi_cache']);
+  search('garage');
+  assert.deepEqual(advice(), ['wifi_cache']);
+  const note = get('coverage-rows').querySelector('tr:not([hidden]) .path-guide');
+  assert.match(note.textContent, /relay can access its Wi-Fi adapter/);
+  assert.doesNotMatch(note.textContent, /Home Assistant/);
+});
+
 test('no visible interfaces gives setup help and a round trip to receiver reports', async t => {
   const { root, requests, initial, update } = await adapterSetup(t);
   const get = id => root.getElementById(id);

@@ -316,6 +316,17 @@ returned to Events after access was restored. The [next test](verification.md#ho
 uses Home Assistant’s packaged shell. Check its sidebar, actual options
 dialog, expanded sensor and receiver fields and return from Settings.
 Inspect the saved values in Core independently of the visible form.
+The [first attempt](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52589203993/job/162725967456)
+reached the installed panel but Home Assistant asked to confirm the
+test home's loopback address. Check the exact change before proceeding.
+
+**Opening a source.** The 80cc2f2 phone capture showed Bluetooth setup
+above the requested signal. Its desktop counterpart put a working
+Bluetooth scanner in the narrow column beside an empty Wi-Fi report.
+The [source navigation tests](../tests/panel/navigation.mjs) now require
+the chosen section first until the reader leaves Sources. Refreshes and
+scanner loss must preserve the order. Recheck the [hosted replay](verification.md#first-use-screens)
+without scrolling the requested signal into view from the test.
 
 1. Follow the [custom link](marketplace-install.md) in isolated Core.
    Record the offered version, first setup title and sidebar registration.
