@@ -5192,6 +5192,12 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
     'matter-inventory':'Matter server 1'}[mode] ?? 'Matter server 2';
   const action = target.querySelector('.mesh-action');
   const integration = controller ? 'zwave_js' : 'matter';
+  const age = target.cells[3].querySelector('.report-elapsed');
+  if (!age || age.textContent !== '4 s ago') return next('Missing cache age for ' + mode);
+  const units = document.createRange();
+  units.selectNodeContents(age);
+  if (units.getClientRects().length !== 1 || age.scrollWidth > age.clientWidth + 1 ||
+      target.cells[3].textContent !== 'Cache checked 4 s ago') return next('Split cache age for ' + mode);
   if (!action || action.getAttribute('href') !== '/config/integrations/integration/' + integration ||
       action.getBoundingClientRect().height < 44 || target.scrollWidth > target.clientWidth + 1 ||
       root.activeElement.id !== 'paths-table' || !target.textContent.includes(source) ||

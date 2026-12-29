@@ -1406,10 +1406,10 @@
       @media (forced-colors: active) {
         .sensor-prior { forced-color-adjust: none; background: CanvasText; box-shadow: 0 0 0 1px Canvas; }
       }
-      .signal-prior-value, .signal-prior-age, .signal-current-age, .signal-gap-age {
+      .signal-prior-value, .signal-prior-age, .signal-current-age, .signal-gap-age, .report-elapsed {
         display: inline-block; max-width: 100%;
       }
-      .signal-gap-age { font-variant-numeric: tabular-nums; text-wrap: balance; }
+      .signal-gap-age, .report-elapsed { font-variant-numeric: tabular-nums; text-wrap: balance; }
       #coverage-rows :is([data-signal-gap], .scanner-row) .path-guide { font-size: var(--note); text-wrap: pretty; }
       .signal-comparison {
         font-size: var(--note); color: var(--muted); font-variant-numeric: tabular-nums; margin-top: .25rem;
@@ -4104,9 +4104,9 @@
     const validSignal = currentSignal(row);
     const gap = sensorGapDetail(row);
     const invalidSignal = sensorKind(row) && row.state === 'reported' && !validSignal;
-    const basis = invalidSignal ? null : gap ? 'Last valid report' : pathTime.get(row.basis);
     const checked = ['ble_scanner', 'mesh_cache'].includes(row.kind) && row.check_age_s !== undefined;
-    const when = checked ? age(0, row.check_age_s >= 0 ? row.check_age_s : null, basis ?? 'Checked')
+    const basis = invalidSignal ? null : gap ? 'Last valid report' : pathTime.get(row.basis) ?? (checked ? 'Checked' : null);
+    const when = checked ? age(0, row.check_age_s >= 0 ? row.check_age_s : null, basis)
       : basis && Number.isFinite(row.at) ? age(row.at, now, basis) : '—';
     const splitTime = !!(validSignal || gap) && when.startsWith(basis + ' ');
     const change = validSignal && comparisonLabel(row, comparisons);
@@ -4117,6 +4117,25 @@
     const readings = row.kind === 'ble_scanner' && ['reported', 'no_selected', 'partial'].includes(row.state)
       ? scannerReadings(fmt, row, false, coverage) : undefined;
     return { validSignal, gap, invalidSignal, basis, when, splitTime, change, match, readings };
+  }
+
+  function setReportTime(time, basis, when) {
+    // Keep a short age together. A Back button may share this cell.
+    const label = basis && when.startsWith(basis + ' ') ? basis + ' ' : '';
+    const text = label || when;
+    if (time.firstChild.data !== text) time.firstChild.data = text;
+    const child = time.firstElementChild;
+    const elapsed = child?.classList.contains('report-elapsed') ? child : null;
+    if (!label) {
+      elapsed?.remove();
+      return;
+    }
+    const value = when.slice(label.length);
+    if (!elapsed) {
+      const span = element('span', value);
+      span.className = 'report-elapsed';
+      time.firstChild.after(span);
+    } else if (elapsed.textContent !== value) elapsed.textContent = value;
   }
 
   function refreshReportTime(tr, { when, basis, splitTime, readings }, comparison) {
@@ -4131,8 +4150,7 @@
     }
     const time = tr.cells[3];
     if (!splitTime) {
-      // The selected sensor can also have a Back button in this cell.
-      if (time.firstChild.data !== when) time.firstChild.data = when;
+      setReportTime(time, basis, when);
       return;
     }
     const elapsed = time.querySelector('.signal-current-age, .signal-gap-age');
@@ -14197,7 +14215,7 @@
         const elapsed = element('span', when.slice(basis.length + 1));
         elapsed.className = gap ? 'signal-gap-age' : 'signal-current-age';
         time.replaceChildren(prefix, elapsed);
-      }
+      } else setReportTime(time, basis, when);
       tr.append(source, evidence, status, time);
       if (validSignal) this.#enableSignalTimes(tr);
       labelTableRow(tr, headers);

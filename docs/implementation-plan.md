@@ -25,6 +25,14 @@ a property, rejects count mismatches before reading endpoints and separates
 an unreadable list from a lost connection. All 23 [isolated mesh checks](../tests/mesh_ha_smoke.py)
 passed locally on Core 2026.12.2. Repeat on the four native jobs and inspect
 the [enlarged phone notice](verification.md#core-compatibility).
+
+**Time labels after [aa1ed21](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52476233457/job/162339542463).**
+The new warning and settings link fit at 320 pixels with 125% text, but
+the number in “Cache checked 4 s ago” sits on a different line from its
+unit. Receiver reports now keep short ages together. The
+[refresh tests](../tests/panel/report-refresh.mjs) keep focus on the
+settings link while the time changes, disappears and returns. Verify the
+line count at 320 pixels alongside the existing [reflow checks](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html).
 Keep release and upstream review separate.
 The next work is a quality review of the app and repository. Use the
 [review order below](#quality-review) before further feature work. The

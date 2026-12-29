@@ -67,6 +67,30 @@ test('report refresh updates ages without disconnecting unchanged controls or lo
   assert.equal(requests.length, 3);
 });
 
+test('receiver ages stay grouped without moving focus when a check time is lost and restored', async t => {
+  const mesh = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'matter', source: 'Matter server 1',
+    state: 'unavailable', node_list_unavailable: true, at: empty.at, check_age_s: 4, basis: 'cache_check' };
+  const { root, body, poll } = await setup(t, mesh, scanner(), radio());
+  const [matter, ble, relay] = body.children;
+  const link = matter.querySelector('.mesh-action');
+  const time = matter.cells[3];
+  const elapsed = row => row.cells[3].querySelector('.report-elapsed');
+  assert.equal(elapsed(ble).textContent, 'just now');
+  assert.equal(elapsed(relay).textContent, '2 s ago');
+  const original = elapsed(matter);
+  assert.equal(original.textContent, '4 s ago');
+  link.focus();
+  for (const [seconds, value] of [[61, '1 min 1 s ago'], [null, null], [0, 'just now']]) {
+    mesh.check_age_s = seconds;
+    await poll();
+    assert.equal(root.activeElement, link);
+    assert.equal(matter.cells[3], time);
+    assert.equal(time.textContent, value ? 'Cache checked ' + value : 'Time unknown');
+    assert.equal(elapsed(matter)?.textContent ?? null, value);
+    if (seconds === 61) assert.equal(elapsed(matter), original);
+  }
+});
+
 test('external readings and roster changes invalidate search even when the path stays the same', async t => {
   const { root, data, body, poll, get } = await setup(t, scanner(), radio());
   const [ble, link] = body.children;
