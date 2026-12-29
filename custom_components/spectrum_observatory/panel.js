@@ -8105,6 +8105,56 @@
       saved.at === current.at && saved.db === current.db;
   }
 
+  class SurveyActions {
+    #targets = new Map();
+    #press;
+
+    constructor(root) {
+      // Touch can synthesize a click on the new element under the finger
+      // even after the original button was removed. Track only the action
+      // name, never a detached button or its previous receiver data.
+      root.addEventListener('pointerdown', event => {
+        const id = event.target.closest('button')?.id;
+        this.#press = event.pointerType === 'touch' && this.#targets.has(id)
+          ? { id, pointer: event.pointerId, cancelled: false } : undefined;
+      }, true);
+      root.addEventListener('pointercancel', event => {
+        if (event.pointerId === this.#press?.pointer) this.#press = undefined;
+      }, true);
+      root.addEventListener('click', event => {
+        if (!event.detail || !this.#press) return;
+        const { cancelled } = this.#press;
+        this.#press = undefined;
+        if (!cancelled) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }, true);
+    }
+
+    clear() {
+      if (this.#press) this.#press.cancelled = true;
+      for (const id of this.#targets.keys()) this.#targets.set(id, null);
+    }
+
+    retired(button) {
+      return this.#targets.has(button?.id) && !button.isConnected;
+    }
+
+    bind(button, target, deliberate = false) {
+      const { id } = button;
+      const previous = this.#targets.get(id);
+      this.#targets.set(id, target);
+      if (previous === undefined || previous === target) return button;
+      if (this.#press?.id === id) this.#press.cancelled = true;
+      // Preserve keyboard focus while the user advances a control.
+      if (deliberate || !target) return button;
+      button.onclick = null;
+      const next = button.cloneNode(false);
+      button.replaceWith(next);
+      return next;
+    }
+  }
+
   // Keep the receiver and the geometry of the chosen bin, never a previous
   // survey. Segment ordinals can change even when this frequency did not.
   class SurveySelection {
@@ -9617,7 +9667,7 @@
     #sweepSource = '';
     #survey = new SurveySelection();
     #surveyCleared = false;
-    #surveyTargets = new Map();
+    #surveyActions;
     #wifiSelection = '';
     #wifiObserved;
     #wifiFilter = '';
@@ -9668,6 +9718,7 @@
     constructor() {
       super();
       this.attachShadow({ mode: 'open' }).append(tpl.content.cloneNode(true));
+      this.#surveyActions = new SurveyActions(this.shadowRoot);
       for (const link of this.$('ble-setup').children) {
         this.$('overview-ble-setup').append(link.cloneNode(true));
       }
@@ -14304,19 +14355,6 @@
       this.#text('sweep-unit', chipset ? 'dB relative to the strongest bin in this sample. Frequency in MHz.' : powerCaption(view.unit));
     }
 
-    #surveyAction(id, target, deliberate = false) {
-      // A refresh between press and release must not redirect a click.
-      // Keep native focus when the user advances a control themselves.
-      const button = this.$(id);
-      const previous = this.#surveyTargets.get(id);
-      this.#surveyTargets.set(id, target);
-      if (deliberate || !target || previous === undefined || previous === target) return button;
-      button.onclick = null;
-      const next = button.cloneNode(false);
-      button.replaceWith(next);
-      return next;
-    }
-
     #wideband(view, toggled = false) {
       const selection = this.#survey;
       const scope = selection.window(this.#fmt, view);
@@ -14335,7 +14373,7 @@
         const [start, end, , values] = scope.available[segment];
         return target(start, end, values.length, action);
       };
-      const peakValue = this.#surveyAction('sweep-peak', segmentTarget(peak.segment, peak.position));
+      const peakValue = this.#surveyActions.bind(this.$('sweep-peak'), segmentTarget(peak.segment, peak.position));
       if (peakValue.textContent !== peakText) {
         peakValue.replaceChildren(element('span', power), ' ', element('span', frequency));
         peakValue.setAttribute('aria-label', peakText + ', move to the peak in this view');
@@ -14392,7 +14430,7 @@
         selection.markGap(view.bands_hz, index);
         chart.querySelector('.gap-marker')?.remove();
         const destination = gaps ? target(gapEdges(index), gapEdges(index + 1)) : null;
-        const button = this.#surveyAction('sweep-gap-next', destination, deliberate);
+        const button = this.#surveyActions.bind(this.$('sweep-gap-next'), destination, deliberate);
         button.onclick = gaps ? event => {
           if (this.#currentReading(event.currentTarget)) showGap((selection.gap + 1) % (gaps + 1));
         } : null;
@@ -14441,7 +14479,7 @@
         const { hz, db, at, widthLabel, segment } = bins[index];
         const [start, end] = scope.available[segment];
         const destination = scope.overlap ? segmentTarget(segment, isolated) : null;
-        const button = this.#surveyAction('sweep-isolate', destination, deliberate);
+        const button = this.#surveyActions.bind(this.$('sweep-isolate'), destination, deliberate);
         this.#text('sweep-isolate', isolated ? 'Show all segments' : 'Isolate segment');
         button.onclick = !scope.overlap ? null : event => {
           if (!this.#currentReading(event.currentTarget)) return;
@@ -14492,7 +14530,7 @@
       };
       showReturn();
       showReading(toggled);
-      if (this.#surveyTargets.has(focused?.id) && !focused.isConnected) focusChartCursor(slider);
+      if (this.#surveyActions.retired(focused)) focusChartCursor(slider);
     }
 
     #draw({ keepSample = false } = {}) {
@@ -14544,7 +14582,7 @@
     #clearSurvey() {
       if (this.#surveyCleared) return;
       this.#surveyCleared = true;
-      for (const id of this.#surveyTargets.keys()) this.#surveyTargets.set(id, null);
+      this.#surveyActions.clear();
       this.#survey.clear();
       this.$('sweep-chart').replaceChildren();
       this.$('sweep-chart').removeAttribute('aria-label');

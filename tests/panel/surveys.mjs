@@ -55,6 +55,48 @@ test('survey refresh keeps an exact segment and gap when another range precedes 
   assert.equal(requests.length, 3);
 });
 
+for (const name of ['peak', 'gap-next', 'isolate']) {
+  test('a retargeted touch cannot activate a replacement survey button: ' + name, async t => {
+    const { get, sweep, insert, refresh, check } = await changingSurvey(t);
+    const down = () => (get(name).firstElementChild ?? get(name)).dispatchEvent(
+      new dom.window.PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', pointerId: 7, isPrimary: true }));
+    const click = () => get(name).dispatchEvent(
+      new dom.window.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
+    down();
+    insert();
+    if (name === 'isolate') sweep.segments[1][3] = [-90, -60];
+    await refresh();
+    assert.equal(click(), false);
+    assert.equal(get('chart').querySelector('.gap-marker'), null);
+    assert.equal(get('isolate').textContent, 'Isolate segment');
+    if (name !== 'isolate') check(3, /91.5 MHz · -51 dBFS/);
+    down();
+    assert.equal(click(), true);
+    if (name === 'peak') check(0, /80.5 MHz · -30 dBFS/);
+    if (name === 'gap-next') assert.match(get('gap-key').textContent, /82–90 MHz/);
+    if (name === 'isolate') assert.equal(get('isolate').textContent, 'Show all segments');
+  });
+}
+
+test('survey touch cancellation leaves keyboard input and later touches available', async t => {
+  const { get, sweep, insert, refresh, check } = await changingSurvey(t);
+  const touch = type => get('peak').dispatchEvent(new dom.window.PointerEvent(type,
+    { bubbles: true, pointerType: 'touch', pointerId: 7, isPrimary: true }));
+  touch('pointerdown');
+  insert();
+  await refresh();
+  get('peak').click();
+  check(0, /80.5 MHz · -30 dBFS/);
+  get('back').click();
+  touch('pointerdown');
+  touch('pointercancel');
+  sweep.segments[0][3][0] = -24;
+  await refresh();
+  touch('pointerdown');
+  assert.ok(get('peak').dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })));
+  check(0, /80.5 MHz · -24 dBFS/);
+});
+
 test('a held Show gap cannot land on a new first gap after a refresh', async t => {
   const { root, get, slider, insert, refresh, check } = await changingSurvey(t);
   const show = get('gap-next');

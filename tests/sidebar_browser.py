@@ -1534,6 +1534,35 @@ return root.getElementById('sweep-gap-key').textContent.includes('82–90 MHz') 
         },
     ):
         raise AssertionError(f"Fresh gap selection failed at {width}px")
+    position = post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const button = root.getElementById('sweep-gap-next');
+button.scrollIntoView({block:'center', behavior:'instant'});
+const box = button.getBoundingClientRect();
+const x = Math.round(box.left + box.width/2), y = Math.round(box.top + box.height/2);
+return button.contains(root.elementFromPoint(x,y)) ? [x,y] : null;
+""",
+            "args": [],
+        },
+    )
+    if not position:
+        raise AssertionError(f"Next gap was obscured at {width}px")
+    select_at(post, width, *position)
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+return root.getElementById('sweep-gap-key').textContent.includes('98–106 MHz') &&
+  root.getElementById('sweep-reading').textContent.includes('111.5 MHz');
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError(f"Fresh {pointer} missed Next gap at {width}px")
     print(
         f"PASS: Survey peak and gap ignored held actions and accepted fresh input ({pointer}, {width}px)"
     )

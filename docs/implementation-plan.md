@@ -425,6 +425,17 @@ The controls now preserve focus through renumbering and cancel a press
 when the destination changes. All 54 focused checks passed. Verify the
 [keyboard and pointer exercises](verification.md#survey-refresh) in Chrome.
 
+**Touch follow-up after [9754e42](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52472919744).**
+All 696 DOM checks passed. Chrome confirmed the old peak button was
+detached before a trusted pointer release. The mouse left the cursor at
+106.25 MHz, but a touch still jumped to 111.5 MHz. Reproduce the
+[retargeted click](https://www.w3.org/TR/touch-events/#mouse-events)
+on all three controls. Discard it without blocking the next intentional
+tap, keyboard activation or scrolling. The panel now tracks the pressed
+action until cancellation, a new pointer press or a click. Four new tests
+cover redirected clicks and fresh input. All 58 focused checks passed.
+Repeat both browser sizes including a fresh tap on **Next gap**.
+
 **Decision after review.** Keep REL-2 on hold until the review and
 follow-up passes are complete. Record what was tested and what remains
 unverified before considering promotion. Deployment to
