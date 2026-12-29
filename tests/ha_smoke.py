@@ -11,6 +11,7 @@ import sys
 import tempfile
 import time
 from datetime import datetime, timedelta, timezone
+from functools import partial
 from hashlib import sha256
 from itertools import count
 from pathlib import Path
@@ -18,6 +19,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import probatio
+import wifi_station_fixture as station_wire
 from aiohttp import ClientSession
 from core_target import require_core
 from ha_fixture import (
@@ -2498,6 +2500,56 @@ async def check_iw_identity(runtime, admin, ids, integration, kernel):
     print("PASS: Wi-Fi history dropped local and relay omissions at separate deadlines")
 
 
+async def check_station_scope(reader, admin, ids, kernel):
+    """Keep single-link metrics out of the admin snapshot during an MLO transition."""
+    read = kernel.read_station_snapshot
+    for stage, expected in (
+        ("initial", [3, 5, 32, 17, 32]),
+        ("inventory", [3, 5]),
+        ("station", [3, 5, 32, 17]),
+        ("baseline", [3, 5, 32, 17, 32]),
+        ("recovered", [3, 5, 32, 17, 32]),
+    ):
+        fixture = station_wire.Kernel()
+        fixture.cache = [
+            station_wire.bss(
+                extra=station_wire.n(10, 0) + station_wire.n(7, -5100, "i")
+            )
+        ]
+        if stage == "inventory":
+            fixture.interfaces[0] += station_wire.attr(0x8000 | 312)
+        if stage == "station":
+            fixture.reply = [station_wire.station() + station_wire.n(313, 0, "B")]
+        reader._next_due = None
+        with patch.object(
+            kernel,
+            "read_station_snapshot",
+            side_effect=partial(read, dump=fixture.query),
+        ):
+            await reader.async_refresh()
+        view = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+        assert [call[1] for call in fixture.calls] == expected
+        [row] = view["wifi_link"]["links"]
+        assert row["id"] == "radio-8" and view["alarm"] is None
+        if stage in ("inventory", "station"):
+            assert row["state"] == "ambiguous"
+            assert all(
+                value is None
+                for key, value in row.items()
+                if key not in {"id", "state"}
+            )
+        else:
+            assert row["state"] == "reported" and row["signal_dbm"] == -64
+            assert row["cached_ap"]["signal_mbm"] == -5100
+            if stage == "recovered":
+                assert row["retry_delta"] == 0
+            else:
+                assert row["interval_reason"] == "baseline"
+    print(
+        "PASS: incomplete multi-link replies stopped single-link metrics and recovered on two checks"
+    )
+
+
 async def check_local_channel_times(runtime, admin, ids, integration, kernel):
     """Run Core's own observer without an uploader, host command or radio."""
     observations = sys.modules[f"custom_components.{DOMAIN}.observations"]
@@ -2531,12 +2583,7 @@ async def check_local_channel_times(runtime, admin, ids, integration, kernel):
         ]
     )
 
-    def attr(key, data):
-        size = len(data) + 4
-        return struct.pack("=HH", size, key) + data + bytes(-size % 4)
-
-    def message(command, *attrs):
-        return struct.pack("=BBH", command, 1, 0) + b"".join(attrs)
+    attr, message = station_wire.attr, station_wire.message
 
     def snapshot(*, deadline, offset):
         sample_index, sample = next(samples)
@@ -3233,6 +3280,7 @@ async def run(config_dir):
                     await check_scanner_selection(hass, admin, admin_ids, entry)
                     kernel = sys.modules[f"custom_components.{DOMAIN}.nl80211"]
                     link_reader = runtime.wifi_link
+                    await check_station_scope(link_reader, admin, admin_ids, kernel)
                     link_reader._next_due = None
                     with patch.object(
                         kernel,

@@ -10,7 +10,7 @@ from unittest.mock import MagicMock, call, patch
 
 from test_nl80211 import genl, packet
 from test_wifi_phy import PhyFixture
-from test_wifi_station import Kernel
+from wifi_station_fixture import Kernel
 
 from custom_components.spectrum_observatory import (
     nl80211,

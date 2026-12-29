@@ -11,90 +11,104 @@ from itertools import product
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+from wifi_station_fixture import (
+    FAMILY,
+    INDEX,
+    OTHER_PEER,
+    PEER,
+    WDEV,
+    Kernel,
+    attr,
+    bss,
+    interface,
+    message,
+    n,
+    station,
+)
+
 from collectors.wifi_cache import _station_frame
 from custom_components.spectrum_observatory import nl80211, wifi_link
 from custom_components.spectrum_observatory.remote_wifi import RemoteWifiFeed
 
-FAMILY = 42
-INDEX = 8
-WDEV = 12
-PEER = bytes((2, 0, 0, 0, 0, 1))
-OTHER_PEER = bytes((2, 0, 0, 0, 0, 2))
-
-
-def attr(key, body=b""):
-    length = 4 + len(body)
-    return struct.pack("=HH", length, key) + body + bytes((-length) % 4)
-
-
-def n(key, value, fmt="I"):
-    return attr(key, struct.pack("=" + fmt, value))
-
-
-def message(command, *attrs):
-    return struct.pack("=BBH", command, 1, 0) + b"".join(attrs)
-
-
-def interface(index=INDEX, mode=2, wdev=WDEV):
-    return message(7, n(3, index), n(5, mode), n(153, wdev, "Q"))
-
-
-def bss(
-    peer=PEER,
-    status=1,
-    *,
-    mhz=5955,
-    offset=125,
-    index=INDEX,
-    mlo=False,
-    wdev=WDEV,
-    extra=b"",
-):
-    info = attr(1, peer) + n(2, mhz) + n(9, status) + n(20, offset)
-    if mlo:
-        info += n(21, 0, "B")
-    device = n(153, wdev, "Q") if wdev is not None else b""
-    return message(34, n(3, index), device, attr(47, info + extra))
-
-
-def station(peer=PEER, index=INDEX, *, fields=None):
-    if fields is None:
-        fields = (
-            n(7, -64, "b") + n(13, -69, "b") + n(11, 0) + n(12, 4) + n(42, 123_456, "Q")
-        )
-    return message(19, n(3, index), attr(6, peer), attr(21, fields))
-
-
-class Kernel:
-    def __init__(self):
-        self.interfaces = [interface(), interface(9, 3, 13), interface(12, 6, 14)]
-        self.cache = [bss(), bss(OTHER_PEER, status=0)]
-        self.cache_after: list[bytes] | None = None
-        self.reply: list[bytes] | OSError = [station()]
-        self.calls = []
-
-    def query(self, family, cmd, index, _deadline, *, peer=None, wdev=None):
-        if wdev != (WDEV if cmd == 32 else None):
-            raise AssertionError((cmd, wdev))
-        self.calls.append((family, cmd, index, peer))
-        if (family, cmd, index, peer) == (16, 3, None, None):
-            return [message(1, n(1, FAMILY, "H"), attr(2, b"nl80211\0"))]
-        if (family, cmd, index, peer) == (FAMILY, 5, None, None):
-            return self.interfaces
-        if (family, cmd, index, peer) == (FAMILY, 32, INDEX, None):
-            if self.cache_after is not None and any(
-                call[1] == 17 for call in self.calls
-            ):
-                return self.cache_after
-            return self.cache
-        if (family, cmd, index, peer) == (FAMILY, 17, INDEX, PEER):
-            if isinstance(self.reply, OSError):
-                raise self.reply
-            return self.reply
-        raise AssertionError(self.calls)
-
 
 class StationCoverageTests(unittest.IsolatedAsyncioTestCase):
+    @patch.object(wifi_link.sys, "platform", "linux")
+    async def test_rotation_separates_partial_mlo_reset_and_reused_interface(self):
+        source = wifi_link.WifiLinks()
+        feed = RemoteWifiFeed()
+        calls = []
+
+        def query(family, cmd, index, deadline, *, peer=None, wdev=None):
+            calls.append((cmd, index))
+            if cmd == 3:
+                return [message(1, n(1, FAMILY, "H"), attr(2, b"nl80211\0"))]
+            if cmd == 5:
+                return [
+                    interface(i, wdev=device) + n(1, i) for i, device in devices.items()
+                ]
+            if cmd == 32:
+                self.assertEqual(wdev, devices[index])
+                return [bss(index=index, wdev=wdev, extra=n(10, 0) + n(7, -5100, "i"))]
+            self.assertEqual((cmd, peer), (17, PEER))
+            retries = 0 if index == 2 and tick >= 2 else 50
+            fields = n(11, retries) + n(12, 0) + n(42, 123456, "Q") + n(9, tick + 10)
+            # Only the station reply reveals the multi-link association.
+            scope = n(313, 0, "B") if index == 1 and tick == 2 else b""
+            return [station(index=index, fields=fields) + scope]
+
+        read = partial(nl80211.read_station_snapshot, dump=query)
+        with (
+            patch.object(nl80211, "read_station_snapshot", side_effect=read),
+            patch.object(wifi_link, "monotonic") as clock,
+            patch.object(nl80211, "time", monotonic=clock),
+        ):
+            for tick, group in enumerate(
+                ("1234", "1234", "1236", "1235", "1245", "1245")
+            ):
+                # The full inventory loses 4 for one check. Even if every
+                # identifier returns unchanged, its revision must be new.
+                indexes = (1, 2, 3, 5, 6) if tick == 2 else range(1, 6)
+                devices = {i: 2**56 + i for i in indexes}
+                now = 100 + 20 * tick
+                clock.return_value = now
+                calls.clear()
+                report = await source.async_refresh()
+                self.assertEqual(report["interface_total"], 5)
+                self.assertEqual(
+                    [r["id"] for r in report["links"]], [f"radio-{i}" for i in group]
+                )
+                self.assertEqual(len(calls), 13 if tick == 2 else 14)
+                feed.accept(
+                    dict(
+                        source="fixture",
+                        measured_at=now,
+                        state="no_interface",
+                        interfaces=[],
+                        **_station_frame(report),
+                    ),
+                    now,
+                )
+                remote = feed.summary(now)[0]["station"]
+                rows = {r["id"]: r for r in remote["links"]}
+                a, b = rows["radio-1"], rows["radio-2"]
+                if tick == 0:
+                    original = rows["radio-4"]["link_revision"]
+                if tick == 2:
+                    self.assertEqual(a, {"id": "radio-1", "state": "ambiguous"})
+                    self.assertEqual(b["interval_reason"], "reset")
+                    self.assertEqual(b["packets"]["rx_delta_packets"], 1)
+                    self.assertEqual(rows["radio-3"]["retry_delta"], 0)
+                if tick == 3:
+                    self.assertEqual(a["interval_reason"], "baseline")
+                    self.assertEqual(a["cached_ap"]["signal_mbm"], -5100)
+                    self.assertEqual(b["retry_delta"], 0)
+                if tick == 4:
+                    self.assertEqual(a["retry_delta"], 0)
+                    self.assertNotEqual(rows["radio-4"]["link_revision"], original)
+                    self.assertEqual(rows["radio-4"]["interval_reason"], "baseline")
+                if tick == 5:
+                    self.assertEqual(rows["radio-4"]["retry_delta"], 0)
+
     @patch.object(wifi_link.sys, "platform", "linux")
     async def test_tid_stats_entire_range_from_station_to_relay(self):
         for flag in (0, 0x8000):
@@ -439,6 +453,60 @@ class StationCoverageTests(unittest.IsolatedAsyncioTestCase):
 
 
 class StationTests(unittest.TestCase):
+    def test_multi_link_interface_stays_visible_when_other_links_fill_a_group(self):
+        kernel = Kernel()
+        kernel.interfaces = [interface(i, wdev=i) + n(1, i) for i in range(1, 6)]
+        kernel.interfaces[-1] += attr(312, attr(1, n(313, 0, "B")))
+        queries = []
+
+        def query(family, cmd, index, deadline, *, wdev=None):
+            if cmd == 32:
+                queries.append(index)
+                return []
+            return kernel.query(family, cmd, index, deadline)
+
+        first = nl80211.read_station_snapshot(dump=query)
+        following = nl80211.read_station_snapshot(dump=query, offset=first.next_offset)
+        self.assertEqual([link.index for link in first.links], [1, 2, 3, 4])
+        self.assertEqual([link.index for link in following.links], [1, 2, 3, 5])
+        self.assertEqual(following.links[-1], nl80211.StationLink(5, "ambiguous"))
+        self.assertEqual(queries, [1, 2, 3, 4, 1, 2, 3])
+        self.assertEqual(first.members, {(i, i, i) for i in range(1, 5)})
+
+    def test_multi_link_scope_is_checked_before_query_and_before_using_metrics(self):
+        nested = attr(0x8000 | 312, attr(1, n(313, 0, "B") + n(98, 1200)))
+        for marker in (
+            nested,
+            attr(312),
+            attr(312, b"x"),
+            n(313, 0, "B"),
+            attr(314, OTHER_PEER),
+        ):
+            for stage in ("inventory", "station"):
+                with self.subTest(stage=stage, marker=marker):
+                    kernel = Kernel()
+                    kernel.cache = [bss(extra=n(10, 0) + n(7, -5100, "i"))]
+                    if stage == "inventory":
+                        kernel.interfaces[0] += marker
+                    else:
+                        kernel.reply = [station() + marker]
+                    [link] = nl80211.read_station_links(dump=kernel.query)
+                    self.assertEqual(link, nl80211.StationLink(INDEX, "ambiguous"))
+                    self.assertEqual(
+                        [call[1] for call in kernel.calls],
+                        [3, 5] if stage == "inventory" else [3, 5, 32, 17],
+                    )
+
+        # A capability flag alone says nothing about the current association.
+        kernel = Kernel()
+        kernel.interfaces[0] += attr(315)
+        kernel.reply = [station() + attr(315)]
+        [link] = nl80211.read_station_links(dump=kernel.query)
+        self.assertEqual(link.signal_dbm, -64)
+        # Keep the separate per-link settings available to the cache reader.
+        [row], _, _ = nl80211._interface_inventory([interface() + nested])
+        self.assertEqual([(s.link, s.mbm) for s in row.settings], [(0, 1200)])
+
     def test_invalid_phy_keeps_station_totals_but_breaks_counter_comparisons(self):
         kernel = Kernel()
         previous = None

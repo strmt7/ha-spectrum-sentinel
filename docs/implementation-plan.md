@@ -9,9 +9,10 @@ reviewed support profile for a physical spectrum receiver.
 **Next engineering change**
 
 Continue [Wi-Fi and scanner continuity](#obs-1-wi-fi-and-bluetooth-continuity).
-Check counter resets during interface rotation, including a partial
-multi-link report and a missing interface that returns with a reused
-number. Preserve the native Bluetooth and Wi-Fi recovery checks. Start the
+Check whether a held Wi-Fi comparison and a selected link survive
+rotation correctly when one interface changes scope off screen. Cover
+local and relayed readings, a missing revision and a reconnect. Preserve
+the native Bluetooth and Wi-Fi recovery checks. Start the
 [usability study](#ux-1-first-use-and-accessibility) as soon as a consenting
 new user is available. If a session reveals a misleading reading, fix it
 ahead of structural work. Do not wait for hardware to improve the passive
@@ -246,8 +247,21 @@ failed on that revision. Rejecting the entire interface also lost the
 current noise reading. With only the comparison disabled, 209 focused
 cases passed on Windows and one Linux case skipped. The Core test
 follows an affected interface and a healthy neighbor for five polls.
-Keep this synthetic result separate from the independent driver trace
-below.
+Both identity fixes passed [four Core configurations at 6cb8c8c](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52546946710).
+
+**Wi-Fi link rotation.** At 6cb8c8c the station reader relied on the
+association cache alone to identify multi-link connections. A synthetic
+reply with link ID zero reached the relay as a single connection with
+50 retries and a zero change. The [reader](local-wifi-links.md) now
+checks the interface list and station reply too. Simply marking the
+interface as conflicting left it out of every group when four other
+links were present. It now rotates with its peers and omits the
+ambiguous measurements. The [six checks](../tests/test_wifi_station.py)
+cover a simultaneous retry reset, a valid packet increase and an
+interface that disappears and returns with all three identifiers
+unchanged. The [Core fixture](../tests/ha_smoke.py) exercises recovery
+through the admin snapshot. These are synthetic inputs. Physical
+multi-link operation and per-link station counters remain unverified.
 
 - **Wi-Fi.** Trace `nl80211.py`, `observations.py`, `wifi_hardware.py`,
   `wifi_link.py`, `wifi_worker.py` and `remote_wifi.py`. Add an independent,

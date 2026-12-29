@@ -94,8 +94,29 @@ read must agree on the device scope, peer and primary frequency before metrics
 are shown. Raw peer addresses are not retained between checks; a private
 keyed fingerprint is used solely for comparing successive records. The link
 snapshot returns no SSIDs, peer addresses, or association identifiers.
-Multi-link or ambiguous associations are omitted rather than attributing
-aggregated counters to a single frequency.
+If the driver reports a multi-link connection, the row says **The driver
+couldn’t identify a single link.** One set of counters may cover several
+links. The panel still shows individual channel and transmit settings
+where the driver supplies them.
+
+The reader checks the interface list, associated access point and station
+reply separately. A multi-link marker in the interface list saves the
+station lookup and both cache reads for that row. A marker first seen in
+the station reply ends that lookup before the second cache read. No older
+signal fills the gap. After a return to one link, the first comparable
+reading starts a new interval. The next can show a change of zero.
+An adapter that supports multi-link operation can still report a normal
+single-link connection.
+
+In the [five reviewed Linux versions](evidence/wifi-airtime/device-selection.json),
+`nl80211_send_iface` reports a link list when `valid_links` is set.
+The [associated cache entry](https://github.com/gregkh/linux/blob/v7.3.9/net/wireless/nl80211.c#L12540-L12550)
+has its own link attributes. Linux 7.3.9 can also
+[combine station data](https://github.com/gregkh/linux/blob/v7.3.9/net/wireless/nl80211.c#L8784-L8792)
+and [report a link ID](https://github.com/gregkh/linux/blob/v7.3.9/net/wireless/nl80211.c#L8279-L8288)
+separately. The [synthetic replies](../tests/wifi_station_fixture.py)
+exercise inconsistent reports. A driver that omits all markers leaves
+no way to detect that ambiguity from these replies alone.
 
 - **Received signal** is the last and/or average signal reported by the Wi-Fi
   driver, in dBm. The check time is not the time of the latest Wi-Fi frame.[1]

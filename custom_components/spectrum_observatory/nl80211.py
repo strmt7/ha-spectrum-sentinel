@@ -25,7 +25,8 @@ GET_SURVEY, NEW_SURVEY_RESULTS = 50, 51
 IFINDEX, BSS, SURVEY_INFO = 3, 47, 84
 IFTYPE, MAC, STA_INFO, WDEV = 5, 6, 21, 153
 IFTYPE_STATION = 2
-WIPHY_TX_POWER_LEVEL, MLO_LINKS, MLO_LINK_ID = 98, 312, 313
+WIPHY_TX_POWER_LEVEL, MLO_LINKS, MLO_LINK_ID, MLD_ADDR = 98, 312, 313, 314
+_MLO_SCOPE = (MLO_LINKS, MLO_LINK_ID, MLD_ADDR)
 MAX_MLO_LINKS = 15
 WIPHY_FREQ, CHANNEL_WIDTH, WIPHY_FREQ_OFFSET = 38, 159, 290
 CENTER_FREQ1, CENTER_FREQ2, PUNCT_BITMAP = 160, 161, 322
@@ -1078,6 +1079,7 @@ def _interface_inventory(messages, *, stations_only=False, offset=0, members=Non
     devices = {}
     phys = {}
     stations = set()
+    multi_link_stations = set()
     settings = {}
     radio_masks = {}
     queues = {}
@@ -1088,6 +1090,7 @@ def _interface_inventory(messages, *, stations_only=False, offset=0, members=Non
         if len(message) < _GENL.size or message[0] != NEW_INTERFACE:
             raise OSError(errno.EPROTO, "Unexpected interface reply")
         indexes, identities, roles, radios = [], [], [], []
+        multi_link = False
         masks = []
         queue = None
         fields = []
@@ -1104,6 +1107,10 @@ def _interface_inventory(messages, *, stations_only=False, offset=0, members=Non
                 masks.append(_decode_scalar(raw, _U32))
             elif key == IFTYPE:
                 roles.append(_decode_scalar(raw, _U32))
+            elif stations_only and key in _MLO_SCOPE:
+                # Even an incomplete link list rules out treating the
+                # associated peer as a single link. Keep cache reads separate.
+                multi_link = True
             elif not stations_only and (key in _SETTING_FIELDS or key == MLO_LINKS):
                 fields.append((key, raw))
 
@@ -1118,6 +1125,8 @@ def _interface_inventory(messages, *, stations_only=False, offset=0, members=Non
             invalid_phys.update(valid)
         if IFTYPE_STATION in roles:
             stations.update(valid)
+            if multi_link:
+                multi_link_stations.update(valid)
             if len(roles) != 1:
                 ambiguous.update(valid)
         claims.update(i for i in identities if i is not None)
@@ -1145,12 +1154,16 @@ def _interface_inventory(messages, *, stations_only=False, offset=0, members=Non
             for index, wdev in devices.items()
             if index in candidates
             and index not in ambiguous
+            and index not in multi_link_stations
             and wdev is not None
             and phys[index] is not None
         )
     selected, following = interface_window(
         {i: phys[i] for i in sorted(candidates)}, ambiguous, offset
     )
+    # These interfaces have a real place in the rotation. Only their
+    # single-link metrics are ambiguous, so keep them visible to the panel.
+    ambiguous.update(multi_link_stations)
     rows = [
         _Interface(
             i,
@@ -2343,7 +2356,7 @@ def _station_link(messages, device, peer, frequency_khz):
     if len(msg) < _GENL.size or msg[0] != NEW_STATION:
         raise OSError(errno.EPROTO, "Unexpected station response")
     attrs = _unique_fields(
-        memoryview(msg)[_GENL.size :], (IFINDEX, MAC, STA_INFO, WDEV)
+        memoryview(msg)[_GENL.size :], (IFINDEX, MAC, STA_INFO, WDEV, *_MLO_SCOPE)
     )
     if (
         attrs is None
@@ -2353,6 +2366,8 @@ def _station_link(messages, device, peer, frequency_khz):
         or STA_INFO not in attrs
     ):
         raise OSError(errno.EPROTO, "Station response does not match the queried peer")
+    if any(key in attrs for key in _MLO_SCOPE):
+        return StationLink(index, "ambiguous")
     info = _unique_fields(
         attrs[STA_INFO],
         (
@@ -2452,6 +2467,10 @@ def _read_managed_link(request, family, device):
         link = StationLink(index, "unavailable")
     else:
         link = _station_link(response, device, peer, frequency_khz)
+        if link.state == "ambiguous":
+            # A matching cache entry cannot make aggregate counters or the
+            # cached signal a reading from one known link.
+            return link
 
     after, signal = cache()
     if after != peers:

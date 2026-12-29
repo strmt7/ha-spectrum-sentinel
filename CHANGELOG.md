@@ -42,6 +42,9 @@ the integration or saving unchanged settings keeps your events.
 - If a Wi-Fi report gives conflicting radio IDs, you can still see the
   latest signal and noise. Changes in counters and channel use return
   after two comparable readings.
+- **Wi-Fi links** can now recognize a multi-link connection even when
+  the access point cache omits that detail. The panel leaves out
+  readings it can’t attribute to one link.
 - Choose up to eight Home Assistant signal sensors and set their order.
   See when Zigbee, Z-Wave, Thread or Matter reports cover only part of
   the installation.
