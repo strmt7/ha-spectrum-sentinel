@@ -816,7 +816,7 @@ class MeshObservationTests(unittest.TestCase):
             patch.object(
                 mesh_observations,
                 "_zwave_client",
-                lambda hass, entry: (entry.client, False),
+                lambda hass, entry: (entry.client, None),
             )
         )
         if first_matter:

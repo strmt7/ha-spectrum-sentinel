@@ -9,7 +9,7 @@ from collections.abc import Mapping
 from inspect import getattr_static
 from itertools import islice
 from secrets import token_hex
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 from weakref import ReferenceType, ref
 
 from . import observation_clock
@@ -501,7 +501,9 @@ def _zwave_roots(registry, devices, entry_id):
         yield device.id
 
 
-def _zwave_client(hass, entry):
+def _zwave_client(
+    hass, entry
+) -> tuple[object | None, Literal["driver_not_ready", "devices"] | None]:
     """Resolve the controller via HA's device registry and Z-Wave helpers."""
     from homeassistant.components.zwave_js.helpers import (
         DriverNotReadyError,
@@ -520,14 +522,14 @@ def _zwave_client(hass, entry):
                 and async_get_config_entry_from_node(hass, node) is entry
                 and node.client.driver.controller.own_node is node
             ):
-                return node.client, False
+                return node.client, None
         except DriverNotReadyError:
             # Every device of this entry shares the same missing driver.
-            return None, False
+            return None, "driver_not_ready"
         except (ValueError, KeyError, IndexError, StopIteration):
             # A device may have left the driver since registration.
             continue
-    return None, len(devices) > MAX_NODES
+    return None, "devices" if len(devices) > MAX_NODES else None
 
 
 def _read_zwave(check, entries):
@@ -535,8 +537,14 @@ def _read_zwave(check, entries):
         source = f"Controller {slot}"
         client = None
         try:
-            client, limited = _zwave_client(check.hass, entry)
-            if limited:
+            client, issue = _zwave_client(check.hass, entry)
+            if issue == "driver_not_ready":
+                yield {
+                    **check.warning("zwave", source, entry, client),
+                    "driver_not_ready": True,
+                }
+                continue
+            if issue == "devices":
                 yield _row("zwave", "partial", source=source, cache_limit="devices")
                 continue
             if client is not None:

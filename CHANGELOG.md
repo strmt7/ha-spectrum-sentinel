@@ -12,6 +12,8 @@ the integration or saving unchanged settings keeps your events.
   Receiver reports explains this limit. Z-Wave JS keeps its controller
   statistics without requiring extra sensors.
 - Large Z-Wave networks can find a controller through a linked device.
+  If the driver isn’t ready, the panel links to Z-Wave JS and keeps
+  showing readings from other controllers.
   Matter reports now distinguish an unreadable device list from a lost
   server connection. Readings return after a successful check.
 - When you change data sources, the integration stops accepting sensor

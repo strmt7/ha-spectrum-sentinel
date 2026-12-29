@@ -549,6 +549,19 @@ class ReceiverPathTests(unittest.TestCase):
             )
 
         self.assertEqual(project()["outage_revision"], marker)
+        starting = dict(family="zwave", source="Controller 1", driver_not_ready=True)
+        self.assertIs(project(**starting)["driver_not_ready"], True)
+        for changes in (
+            {"server_connected": False},
+            {"source": None},
+            {"source": "Controller 5"},
+            {"family": "matter", "source": "Matter server 1"},
+            {"state": "reported"},
+            {"state": "stale"},
+            {"driver_not_ready": 1},
+            {"driver_not_ready": "true"},
+        ):
+            self.assertNotIn("driver_not_ready", project(**{**starting, **changes}))
         self.assertIs(
             project(node_list_unavailable=True)["node_list_unavailable"], True
         )

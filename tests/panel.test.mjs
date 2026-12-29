@@ -13557,6 +13557,45 @@ test('closed server links stay visible alongside usable Matter reports and clear
   assert.doesNotMatch(get('setup-preview').textContent, /no server connection/i);
 });
 
+test('Z-Wave driver warning opens the right controller and clears on a status change', async t => {
+  const row = {kind:'mesh_cache', scope:'ha_mesh', state:'unavailable', family:'zwave',
+    source:'Controller 1', driver_not_ready:true, outage_revision:'1234567890abcdef'};
+  const other = {...row, source:'Controller 2', state:'reported', rx:5};
+  let paths = pathView(row);
+  const {root} = mount(t, () => ({...empty, receiver_paths:paths}));
+  const get = id => root.getElementById(id);
+  const change = async updates => {
+    paths = pathView({...row, ...updates}, other);
+    get('refresh').click();
+    await tick();
+  };
+  await tick();
+  const list = get('mesh-outages');
+  const warning = list.firstElementChild;
+  assert.equal(warning.getAttribute('aria-label'), 'Z-Wave JS · Controller 1. Driver not ready. View report');
+  assert.match(get('setup-preview').textContent, /Driver not ready/);
+  warning.click();
+  const report = root.querySelector('[data-mesh-outage][aria-current]');
+  assert.match(report.textContent, /every 30 seconds/);
+  assert.equal(report.querySelector('a').getAttribute('href'), '/config/integrations/integration/zwave_js');
+  assert.equal(root.activeElement, get('paths-table'));
+  await change({});
+  assert.match(get('coverage-rows').textContent, /Controller 2/);
+  assert.match(root.querySelector('[data-mesh-outage][aria-current]').textContent, /Driver not ready/);
+  await change({server_connected:false});
+  assert.equal(root.querySelector('[data-mesh-outage][aria-current]'), null);
+  assert.match(list.textContent, /No server connection/);
+  assert.doesNotMatch(get('coverage-rows').textContent, /Driver not ready/);
+  for (const updates of [{driver_not_ready:1}, {driver_not_ready:undefined},
+    {family:'matter', source:'Matter server 1'}]) {
+    await change(updates);
+    assert.match(list.textContent, /Cache unavailable/);
+  }
+  await change({state:'reported', rx:6});
+  assert.equal(list.childElementCount, 0);
+  assert.doesNotMatch(get('coverage-rows').textContent, /Driver not ready/);
+});
+
 test('Matter device list warnings stay separate from a disconnect and clear after recovery', async t => {
   const row = {kind:'mesh_cache', scope:'ha_mesh', state:'unavailable', family:'matter',
     source:'Matter server 1', node_list_unavailable:true, outage_revision:'1234567890abcdef'};

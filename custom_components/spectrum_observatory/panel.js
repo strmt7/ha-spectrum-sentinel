@@ -582,9 +582,14 @@
     key: 'inventory', reason: 'Device list unavailable',
     guide: 'Open Matter to check your devices. The list may be incomplete.',
   };
+  const zwaveDriverIssue = {
+    key: 'driver', reason: 'Driver not ready',
+    guide: 'We check every 30 seconds. If you’re still waiting, open Z-Wave JS.',
+  };
   function meshServerIssue(row) {
     if (!meshUnavailable(row) || !meshServerAlias(row)) return null;
     if (row.server_connected === false) return serverConnectionIssue;
+    if (row.family === 'zwave' && row.driver_not_ready === true) return zwaveDriverIssue;
     return row.family === 'matter' && row.node_list_unavailable === true ? matterListIssue : null;
   }
   function meshOutage(row) {

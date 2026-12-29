@@ -328,12 +328,13 @@ def check_driver_startup(hass, entry, client, module):
         ) as resolve,
     ):
         with patch.object(client, "driver", None):
-            result = module._zwave_client(hass, entry)
+            [row] = module._read_zwave(module._MeshCheck(hass, {}), [entry])
             assert resolve.call_count == 1, resolve.call_count
-            assert result == (None, False)
+            assert row["state"] == "unavailable" and row["driver_not_ready"] is True
+            assert not {"cache_limit", "server_connected", "rx"} & row.keys()
         devices[:] = [missing, root]
         resolve.reset_mock()
-        assert module._zwave_client(hass, entry) == (client, False)
+        assert module._zwave_client(hass, entry) == (client, None)
         assert [call.args[1] for call in resolve.call_args_list] == [
             missing.id,
             root.id,
@@ -356,9 +357,9 @@ async def check_models(hass, entries, module):
     client = zwave.runtime_data.client
     driver = client.driver
     controller = driver.controller
-    assert module._zwave_client(hass, zwave) == (client, False)
+    assert module._zwave_client(hass, zwave) == (client, None)
     with patch.object(controller.own_node, "is_controller_node", False):
-        assert module._zwave_client(hass, zwave) == (None, False)
+        assert module._zwave_client(hass, zwave) == (None, None)
     check_driver_startup(hass, zwave, client, module)
     registry = dr.async_get(hass)
     root = registry.async_get_or_create(
@@ -374,9 +375,9 @@ async def check_models(hass, entries, module):
     # The controller falls just outside the allotted registry walk.
     devices = [disabled] * (module.MAX_NODES - 1) + [linked, root]
     with patch.object(dr, "async_entries_for_config_entry", return_value=devices):
-        assert module._zwave_client(hass, zwave) == (client, False)
+        assert module._zwave_client(hass, zwave) == (client, None)
         devices[-2] = disabled
-        assert module._zwave_client(hass, zwave) == (None, True)
+        assert module._zwave_client(hass, zwave) == (None, "devices")
     print("PASS: Z-Wave controller link at the device limit")
     with patch.object(
         dr,
@@ -385,7 +386,7 @@ async def check_models(hass, entries, module):
     ):
         (row,) = module._read_zwave(module._MeshCheck(hass, {}), [zwave])
         assert row["state"] == "partial" and row["cache_limit"] == "devices"
-    assert module._zwave_client(hass, zwave) == (client, False)
+    assert module._zwave_client(hass, zwave) == (client, None)
     print("PASS: Z-Wave controller identity, driver loss, registry limit and recovery")
     original = controller.data
     try:
@@ -572,7 +573,13 @@ async def check_cache_loss(hass, session, admin, ids, runtime, module):
         )
 
     try:
+        with patch.object(first, "driver", None):
+            starting, _, _ = await read(0)
+            assert starting["driver_not_ready"] is True
+            assert "server_connected" not in starting
+        cache = runtime.mesh = module.MeshCache(hass)
         before, original, _ = await read(0)
+        assert "driver_not_ready" not in before
         assert before["rx"] == 0 and len(original) == 3
 
         class Socket:
@@ -587,6 +594,7 @@ async def check_cache_loss(hass, session, admin, ids, runtime, module):
         ):
             del socket
             failed, [inventory], _ = await read(1)
+            assert "driver_not_ready" not in failed
             assert inventory["node_list_unavailable"] is True
             for row in (failed, inventory):
                 assert row["state"] == "unavailable"

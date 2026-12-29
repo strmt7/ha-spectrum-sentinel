@@ -5354,8 +5354,8 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
   link.click();
   const target = root.querySelector('[data-mesh-' + shortcut + ']');
   const box = target.getBoundingClientRect();
-  const controller = mode === 'controller-limit';
-  const source = {'controller-limit':'Controller 1', 'matter-first':'Matter diagnostics',
+  const controller = mode === 'controller-limit' || mode === 'controller-startup';
+  const source = controller ? 'Controller 1' : {'matter-first':'Matter diagnostics',
     'matter-inventory':'Matter server 1'}[mode] ?? 'Matter server 2';
   const action = target.querySelector('.mesh-action');
   const integration = controller ? 'zwave_js' : 'matter';
@@ -5367,6 +5367,13 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
   };
   for (const row of root.querySelectorAll('#coverage-rows tr:not([hidden])')) {
     const [name, type, state] = row.cells;
+    if (innerWidth > 700) {
+      if (Array.from(row.cells).some(cell => cell.scrollWidth > cell.clientWidth + 1) ||
+          name.getBoundingClientRect().right > type.getBoundingClientRect().left + 1 ||
+          type.getBoundingClientRect().right > state.getBoundingClientRect().left + 1)
+        return next('Overlapping report columns for ' + mode);
+      continue;
+    }
     const start = lines(state)[0].left;
     for (const cell of [name, type]) {
       if (lines(cell).some(rect => Math.abs(rect.left - start) > 1))
@@ -9207,6 +9214,25 @@ def exercise(root, session, output):
         if name == "overview-desktop":
             check_panel_wake("desktop", width, height)
         if name == "wifi-desktop":
+            result = post(
+                "/execute/async",
+                {
+                    "script": MESH_GAP,
+                    "args": [
+                        "controller-startup",
+                        "outage",
+                        "Driver not ready",
+                        "every 30 seconds",
+                    ],
+                },
+            )
+            if result != "ok":
+                raise AssertionError(result)
+            save_capture(
+                output / "controller-startup-desktop.png",
+                screenshot(root, session, width, height),
+            )
+            print(f"PASS: controller-startup shortcut at {width} CSS pixels")
             result = post("/execute/async", {"script": MESH_HISTORY, "args": []})
             if result != "ok":
                 raise AssertionError(result)
@@ -14083,6 +14109,12 @@ return !root.querySelector('#radio-rows [aria-current]') &&
             "limit",
             "Some checks were skipped",
             "first 256 registered devices",
+        ),
+        (
+            "controller-startup",
+            "outage",
+            "Driver not ready",
+            "every 30 seconds",
         ),
         (
             "matter-inventory",

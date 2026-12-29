@@ -334,6 +334,17 @@ The admin summary now drops that controller’s readings and an interrupted
 Matter list together, preserves the second controller and Thread router,
 and shows both recoveries at the next check. All 25 mesh cases passed.
 
+**Z-Wave startup in the panel.** At b8e606c the reader stops early, but
+Overview still says “Cache unavailable” when Core knows the driver isn’t
+ready. Carry that one condition through the numbered controller report.
+Show when checks repeat and link to Z-Wave JS. Test a changed warning,
+recovery, older reports and the link at phone and desktop widths. Keep
+the server connection unknown unless the client explicitly reports it.
+The [panel test](../tests/panel.test.mjs) reproduced the generic label.
+It now finds “Driver not ready”, the 30-second interval and the settings
+link. All 41 [report tests](../tests/test_receiver_paths.py) and 25 local
+Core mesh checks passed, including the second controller during startup.
+
 Keep release and upstream review separate.
 The next work is a quality review of the app and repository. Use the
 [review order below](#quality-review) before further feature work. The
