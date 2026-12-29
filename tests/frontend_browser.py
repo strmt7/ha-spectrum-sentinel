@@ -238,9 +238,14 @@ def exercise(origin, session, output):
                 capture("overview")
                 if not desktop:
                     press("menu")
-                    locate("sidebar", "point")
+                    locate("current-sidebar", "point")
                     capture("drawer")
+                    # The drawer closes on a route change. Visit Settings
+                    # first so this also tests returning from another page.
+                    press("config")
+                    press("config-menu")
                     press("sidebar")
+                    locate("overview")
                 press("settings")
                 locate("configure", "point")
                 capture("integration")

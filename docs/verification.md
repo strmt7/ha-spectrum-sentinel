@@ -267,6 +267,21 @@ target of the settings link. Compare median and p95 within each width.
 The samples include synchronous layout. They exclude paint, physical
 input, connection latency and Home Assistant server time.
 
+[Run 52595420836](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52595420836/job/162747389612)
+used Chrome 158.0.8127.88 on hosted AMD64. All 336 changes and reopens
+passed. Values below are medians of four page percentiles in ms.
+
+| Width | Panel | Update p50 | Update p95 | Reopen p50 | Reopen p95 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1360 | 7d1884f | 8.55 | 9.90 | 1.30 | 1.75 |
+| 1360 | d69f9cb | 8.50 | 9.15 | 1.35 | 1.55 |
+| 360 | 7d1884f | 9.70 | 11.85 | 1.15 | 1.35 |
+| 360 | d69f9cb | 9.95 | 11.15 | 1.20 | 1.50 |
+
+On the same run the jsdom update p95 again increased against 6582472,
+by 26% on AMD64 and 49% on ARM64. Keep the two measurements separate.
+Phone width here means an emulated viewport on the desktop runner.
+
 ### Radio readings on a phone
 
 In the 320 pixel Chrome exercise with 125% text, check
@@ -540,11 +555,22 @@ Try both pickers, radio details and Back while the next update is late.
 The first action on an expired reading should hide it and move focus to
 Sources. A rejected action must never carry over to the next update.
 
+Give the local source and a relay named `local` the same radio number.
+Omit one side for two partial updates. Keep the captured check until its
+group returns. If the reader supplies no valid revision, require a new
+selection for that side. Also check a lost association, a hidden tab
+and a late refresh. The tests use the [Home Assistant client](https://github.com/home-assistant/home-assistant-js-websocket/blob/9.11.0/lib/connection.ts#L531-L596)
+with two in-memory event targets. Replace its socket without first
+reporting a disconnect to the panel. A poll, Home Assistant update or
+control action must retire the old comparison.
+
 The [phone check](../tests/sidebar_browser.py) uses the keyboard to hold
 a reading and compare it with another group. Advance the fixture clock
 by 8,001 ms while handling a new selection for Link B. Check the focus,
 held time and comparison tables before refreshing. After recovery,
-only radios from the latest group should appear.
+only radios from the latest group should appear. Repeat with no revision
+for Link A. When it returns, verify that focus lands on the comparison
+button and the reader can choose a link again.
 
 ## Traffic by ID
 
@@ -1154,7 +1180,9 @@ and [options flow](https://github.com/home-assistant/frontend/blob/20261125.7/sr
 3. Resize the same home to 360 px. Allow the desktop sidebar to collapse.
    Within the existing timeout require the phone viewport, visible menu
    button and panel inside the page without horizontal overflow. Open
-   the drawer and select Spectrum Observatory. Repeat
+   the drawer and check that Spectrum Observatory is selected. Home
+   Assistant [closes the drawer on a route change](https://github.com/home-assistant/frontend/blob/20261125.7/src/layouts/home-assistant-main.ts#L145-L152).
+   Visit Settings, reopen the drawer and return to the panel. Repeat
    the checks by touch. Disable signal strength and submit. Inspect the
    saved options and verify that only this switch changed. Check that
    the old event has gone and the selected sensor remains saved. Use

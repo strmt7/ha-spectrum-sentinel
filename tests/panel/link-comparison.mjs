@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { empty } from './fixtures.mjs';
+import { Connection } from 'home-assistant-js-websocket';
+import { adminViewer, empty } from './fixtures.mjs';
 import { controlTimers, dom, mount, tick } from './harness.mjs';
 
 async function comparison(t) {
@@ -389,6 +390,158 @@ test('one reporting interface can be held until another group arrives, with no a
   await timers.advance(1);
   assert.ok(toggle.hidden);
 });
+
+for (const relay of [false, true]) {
+  const source = relay ? 'relay' : 'local';
+
+  test('Wi-Fi comparison asks again when an unversioned ' + source + ' number returns', async t => {
+    const timers = controlTimers(t);
+    const make = n => ({ id: 'radio-' + n, state: 'reported', signal_dbm: -50 - n });
+    const report = { state: 'checked', interface_total: 8, checked_at: empty.at, links: [1, 2, 3, 4].map(make) };
+    const sibling = { state: 'checked', checked_at: empty.at, links: [{...make(1), signal_dbm: -79}] };
+    const data = {
+      ...empty, wifi_link: relay ? sibling : report,
+      wifi_sources: [{ id: 'local', state: 'no_interface', measured_at: empty.at, interfaces: [],
+        station: relay ? report : sibling }],
+    };
+    const { root, requests } = mount(t, () => structuredClone(data), {}, false, 'sources');
+    await tick();
+    const pair = key => root.getElementById('wifi-pair-' + key);
+    const change = (node, value) => {
+      node.value = value;
+      node.dispatchEvent(new dom.window.Event('change'));
+    };
+    const key = (n, remote = relay) => (remote ? 'local' : '') + '/radio-' + n;
+    change(root.getElementById('wifi-link-select'), key(1));
+    pair('toggle').click();
+    change(pair('b'), key(1, !relay));
+    pair('hold').click();
+    assert.match(pair('result').textContent, /-51 dBm-79 dBm/);
+    report.links = [5, 6, 7, 8].map(make);
+    await timers.advance(2);
+    assert.ok(pair('hold').checked);
+    assert.match(pair('result').textContent, /-51 dBm-79 dBm/);
+    pair('hold').focus();
+    report.links = [{...make(1), signal_dbm: -95}, ...[5, 6, 7].map(make)];
+    await timers.advance(1);
+    assert.ok(!pair('hold').checked && !pair('a').disabled);
+    assert.equal(pair('a').value, 'changed');
+    assert.equal(pair('a-time').textContent, '');
+    assert.equal(pair('b').value, key(1, !relay));
+    assert.equal(pair('result').childElementCount, 0);
+    assert.match(pair('status').textContent, /Link A needs a new selection/);
+    assert.equal(root.activeElement, pair('toggle'));
+    await timers.advance(1);
+    assert.equal(pair('a').value, 'changed');
+    change(pair('a'), key(1));
+    assert.match(pair('result').textContent, /-95 dBm-79 dBm/);
+    assert.equal(requests.length, 5);
+  });
+}
+
+test('Wi-Fi comparison keeps the other link held when B returns without a usable revision', async t => {
+  const { root, pair, choose, links, poll } = await comparison(t);
+  const old = links[1];
+  old.link_revision = 0;
+  await poll();
+  pair('toggle').click();
+  pair('hold').click();
+  const stamp = pair('a-time').textContent;
+  pair('b').focus();
+  links[1] = { ...old, id: 'radio-5', link_revision: 5 };
+  await poll();
+  assert.equal(pair('b').value, '/radio-2');
+  links[1] = { ...old, link_revision: Number.MAX_SAFE_INTEGER + 1, signal_dbm: -98 };
+  await poll();
+  assert.equal(pair('b').value, 'changed');
+  assert.equal(root.activeElement, pair('b'));
+  assert.ok(pair('hold').checked && pair('a').disabled);
+  assert.equal(pair('a-time').textContent, stamp);
+  assert.equal(pair('result').childElementCount, 0);
+  assert.match(pair('status').textContent, /Link B needs a new selection/);
+  choose('b', '/radio-2');
+  assert.match(pair('result').textContent, /-51 dBm-98 dBm/);
+  links[1].state = 'no_association';
+  await poll();
+  assert.match(pair('status').textContent, /Link B has no current readings/);
+  links[1].state = 'reported';
+  await poll();
+  assert.equal(pair('b').value, 'changed');
+  assert.ok(pair('hold').checked);
+});
+
+test('Wi-Fi comparison checks unversioned choices after a hidden tab or overdue reading', async t => {
+  const { pair, choose, links, setHidden, expire, poll } = await comparison(t);
+  delete links[1].link_revision;
+  await poll();
+  pair('toggle').click();
+  setHidden(true);
+  setHidden(false);
+  await tick();
+  assert.equal(pair('a').value, '/radio-1/1');
+  assert.equal(pair('b').value, 'changed');
+  choose('b', '/radio-2');
+  expire();
+  await poll();
+  assert.equal(pair('b').value, 'changed');
+  assert.equal(pair('result').childElementCount, 0);
+  choose('b', '/radio-2');
+  assert.match(pair('result').textContent, /-51 dBm-52 dBm/);
+});
+
+for (const trigger of ['next poll', 'Home Assistant update', 'late control']) {
+  test('Wi-Fi comparison retires a held link after a socket change on ' + trigger, async t => {
+    const timers = controlTimers(t);
+    const report = { state: 'checked', interface_total: 8, checked_at: empty.at,
+      links: [1, 2, 3, 4].map(n => ({ id: 'radio-' + n, state: 'reported', link_revision: n, signal_dbm: -50 - n })) };
+    // Exercise the real client's reconnect path when the shell coalesces
+    // both state updates. These two event targets never open a network.
+    function socket() {
+      return Object.assign(new EventTarget(), {
+        readyState: 1, OPEN: 1,
+        close() { this.readyState = 3; this.dispatchEvent(new Event('close')); },
+        send(text) {
+          const { id, view } = JSON.parse(text);
+          const result = { ...empty, view, power: undefined, wifi_link: report };
+          const data = JSON.stringify({ type: 'result', id, success: true, result });
+          queueMicrotask(() => this.dispatchEvent(new MessageEvent('message', { data })));
+        },
+      });
+    }
+    const before = socket(), after = socket();
+    const connection = new Connection(before, { createSocket: async () => after });
+    t.after(() => connection.close());
+    const { root, setViewer, requests } = mount(t, request => connection.sendMessagePromise(request),
+      connection, false, 'sources');
+    await tick();
+    const pair = key => root.getElementById('wifi-pair-' + key);
+    pair('toggle').click();
+    pair('hold').click();
+    assert.match(pair('result').textContent, /-51 dBm-52 dBm/);
+    const ready = new Promise(resolve => connection.addEventListener('ready', () => resolve()));
+    report.links[0].signal_dbm = -85;
+    before.close();
+    await ready;
+    assert.equal(connection.socket, after);
+    if (trigger === 'Home Assistant update') {
+      setViewer(adminViewer);
+      await tick();
+    } else {
+      if (trigger === 'late control') {
+        pair('b').value = '/radio-3/3';
+        pair('b').dispatchEvent(new dom.window.Event('change'));
+        assert.equal(pair('result').childElementCount, 0);
+      }
+      await timers.advance(1);
+    }
+    assert.ok(root.getElementById('wifi-pair').hidden && !pair('hold').checked);
+    assert.equal(pair('result').childElementCount, 0);
+    assert.equal(requests.length, 2);
+    pair('toggle').click();
+    assert.match(pair('result').textContent, /-85 dBm-52 dBm/);
+    assert.equal(timers.polls.size, 1);
+  });
+}
 
 test('a held Wi-Fi reading ends on replacement, suspension, removal, navigation or loss of access', async t => {
   const timers = controlTimers(t);

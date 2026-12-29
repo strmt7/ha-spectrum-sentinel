@@ -40,7 +40,7 @@ function frontendControl(step, action, width) {
   if (action === "diagnose") {
     // Report component types and dimensions only, never field contents.
     const stages = ["ha-authorize", "ha-auth-flow", "home-assistant", "ha-sidebar",
-      "ha-panel-custom", "spectrum-observatory-panel", "ha-config-integration-page",
+      "ha-panel-custom", "spectrum-observatory-panel", "ha-config-dashboard", "ha-config-integration-page",
       "ha-config-entry-row", "step-flow-form", "ha-form-expandable", "ha-entity-picker",
       "ha-selector-text", "step-flow-create-entry", "ha-alert"];
     const components = [...new Set([...elements(document, stages.join(","))].map(node => node.localName))];
@@ -86,8 +86,14 @@ function frontendControl(step, action, width) {
       }
       case "menu":
         return menu();
+      case "current-sidebar":
+        return find("#sidebar-panel-spectrum-observatory.selected", visible);
+      case "config":
+        return find("#sidebar-config:not(.selected)", visible);
+      case "config-menu":
+        return inside(inside(find("ha-config-dashboard"), "ha-menu-button"), "ha-icon-button");
       case "sidebar":
-        return find("#sidebar-panel-spectrum-observatory", visible);
+        return find("#sidebar-panel-spectrum-observatory:not(.selected)", visible);
       case "settings":
         return settings();
       case "configure": {

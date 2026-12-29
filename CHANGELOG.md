@@ -78,6 +78,9 @@ the integration or saving unchanged settings keeps your events.
 - **Wi-Fi links** can now recognize a multi-link connection even when
   the access point cache omits that detail. The panel leaves out
   readings it can’t attribute to one link.
+- If a Wi-Fi link drops out of a comparison and its radio number
+  returns, you may need to select it again. This keeps a replacement
+  adapter from taking over the old comparison.
 - Choose up to eight Home Assistant signal sensors and set their order.
   See when Zigbee, Z-Wave, Thread or Matter reports cover only part of
   the installation.

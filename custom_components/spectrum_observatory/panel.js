@@ -5815,6 +5815,7 @@
   class WifiLinkComparison {
     held;
     showRadio = false;
+    #gaps = [];
 
     static open(station, choice) {
       const available = station.rows.filter(row => row.state === 'reported');
@@ -5833,10 +5834,26 @@
       this.held = checked && canHoldLink(station, row) ? heldLinkReading(row) : undefined;
     }
 
+    pause() {
+      this.#gaps = [...this.keys];
+    }
+
     reconcile(fmt, station, available) {
-      const sides = this.keys.map(key => key ? linkPicker(fmt, station, key, '') : {
-        choice: '', rows: [], options: [['', 'Choose a link'], ...available.map(row => [linkKey(row), linkLabel(linkKey(row))])],
+      const sides = this.keys.map((key, index) => {
+        if (!key) return {
+          choice: '', rows: [], options: [['', 'Choose a link'], ...available.map(row => [linkKey(row), linkLabel(linkKey(row))])],
+        };
+        const side = linkPicker(fmt, station, key, '');
+        const row = side.rows[0];
+        // A radio number alone can be reused. Let a held sample span a
+        // rotation, but don't join a returning number to the old comparison
+        // without either a matching revision or an explicit selection.
+        if (this.#gaps[index] === key && row?.state === 'reported' && key === linkAlias(row)) {
+          return linkPicker(fmt, station, 'changed', '');
+        }
+        return side;
       });
+      this.#gaps = sides.map(side => side.rows[0]?.state === 'reported' ? '' : side.choice);
       this.keys = sides.map(side => side.choice);
       // A rotating inventory can omit A. A new revision, complete removal
       // or explicit loss of the connection ends the hold.
@@ -10898,7 +10915,7 @@
     #pageShow = () => { this.#away = this.#frozen = false; this.#syncPolling(); };
     #refreshIfOverdue = () => {
       // A device can sleep without a tab switch or a visibility event.
-      if (this.#lastSnapshot && overdue(this.#lastSnapshot)) this.#refresh(false);
+      if (this.#lastSnapshot && !this.#freshSnapshot()) this.#refresh(false);
     };
     #freeze = () => { this.#frozen = true; this.#syncPolling(); };
     #resume = () => { this.#frozen = false; this.#syncPolling(); };
@@ -11304,7 +11321,7 @@
       });
       const eventReceiver = this.$('event-receiver');
       const currentEvents = () => {
-        if (this.#lastSnapshot && !overdue(this.#lastSnapshot)) return true;
+        if (this.#freshSnapshot()) return true;
         this.#holdReadings();
         return false;
       };
@@ -11348,7 +11365,7 @@
       this.$('review-close').addEventListener('click', closeReview);
       const currentTrace = () => {
         if (!this.#lastSnapshot || this.$('rf-body').closest('[hidden]')) return false;
-        if (!overdue(this.#lastSnapshot)) return true;
+        if (this.#freshSnapshot()) return true;
         this.#holdReadings();
         return false;
       };
@@ -11437,7 +11454,7 @@
         surveys: 'Recorded frequency sweeps',
         events: 'Recent power increases',
       };
-      if (!this.#lastSnapshot || overdue(this.#lastSnapshot) || !this.#evidenceViewer) return hints;
+      if (!this.#freshSnapshot() || !this.#evidenceViewer) return hints;
       const data = this.#data;
       hints.spectrum = preferredPower(data.power_sources) ? 'Live power available'
         : data.feed_enabled ? 'No recent power readings' : 'Try a sample chart';
@@ -11561,7 +11578,8 @@
       const viewer = value?.user?.is_admin === true ? value.user.id : undefined;
       const scopeChanged = viewer !== this.#evidenceViewer || value?.user?.id !== this.#hass?.user?.id ||
         value?.connection !== this.#hass?.connection || !value;
-      const changed = scopeChanged || value?.connected !== this.#hass?.connected;
+      const changed = scopeChanged || value?.connected !== this.#hass?.connected ||
+        this.#peerChanged(value?.connection);
       if (scopeChanged && !first) {
         this.#accessDenied = false;
         this.#resetViewerChoices();
@@ -11585,7 +11603,7 @@
       if (formatChanged && !changed) {
         this.#risesKey = undefined;
         if (this.#lastSnapshot) {
-          if (overdue(this.#lastSnapshot)) this.#holdReadings();
+          if (!this.#freshSnapshot()) this.#holdReadings();
           else this.#render(this.#data, true, false);
         }
         this.#reviewTimes();
@@ -11647,9 +11665,19 @@
       this.#refresh();
     }
 
+    // The shell can deliver the connected state both before and after a
+    // reconnect. A fresh clock alone cannot validate a reading across it.
+    #peerChanged(connection) {
+      return this.#lastSnapshot && this.#lastSnapshot.peer !== snapshotPeer(connection);
+    }
+
+    #freshSnapshot() {
+      return this.#lastSnapshot && !this.#peerChanged(this.#hass?.connection) && !overdue(this.#lastSnapshot);
+    }
+
     #currentReading(control) {
       if (!control.isConnected || control.closest('[hidden]')) return false;
-      if (this.#lastSnapshot && !overdue(this.#lastSnapshot)) return true;
+      if (this.#freshSnapshot()) return true;
       this.#holdReadings();
       return false;
     }
@@ -11660,6 +11688,7 @@
       if (this.#lastSnapshot) clearTimeout(this.#lastSnapshot.timer);
       this.#lastSnapshot = online ? startedNow() : undefined;
       if (online) {
+        this.#lastSnapshot.peer = snapshotPeer(this.#hass?.connection);
         this.#lastSnapshot.timer = setTimeout(this.#expireReading, SNAPSHOT_TIMEOUT, this.#lastSnapshot);
       }
     }
@@ -11668,6 +11697,7 @@
     // are out of date. Switching workspaces must not reveal those values.
     #holdReadings() {
       if (!this.#lastSnapshot) return;
+      const reconnected = this.#peerChanged(this.#hass?.connection);
       this.#setReadingDeadline(false);
       this.#views.updateHints();
       this.#wifiFilter = '';
@@ -11682,7 +11712,8 @@
         this.#views.selected.focus({ preventScroll: true });
       }
       this.#closeScannerReview();
-      if (this.#linkPair?.held) this.#closeLinkComparison();
+      if (reconnected || this.#linkPair?.held) this.#closeLinkComparison();
+      else this.#linkPair?.pause();
       this.#traffic.update([]);
       this.#sourceNav.refresh(false);
       readings.hidden = true;
@@ -11742,7 +11773,7 @@
 
     async #refresh(urgent = true) {
       if (!this.#canPoll()) return;
-      if (this.#lastSnapshot && overdue(this.#lastSnapshot)) this.#holdReadings();
+      if (this.#lastSnapshot && !this.#freshSnapshot()) this.#holdReadings();
       if (this.#active && overdue(this.#active.started)) {
         urgent ||= this.#active.pending;
         this.#releaseRefresh();
@@ -12273,7 +12304,7 @@
           const selection = target === 'spectrum' ? source.id : source.key;
           const sensor = target === 'paths-table' ? source.source : null;
           button.onclick = () => {
-            if (!this.#lastSnapshot || overdue(this.#lastSnapshot)) return this.#holdReadings();
+            if (!this.#freshSnapshot()) return this.#holdReadings();
             if (target === 'spectrum') this.#inspectPower(selection);
             else if (target === 'wifi-title') this.#inspectWifi(selection, button);
             else if (sensor) {
@@ -12398,7 +12429,7 @@
       this.#bindPreviewPages(kind, list.id, label, draw);
       all.addEventListener('click', () => {
         if (all.hidden || !details.open) return;
-        if (!this.#lastSnapshot || overdue(this.#lastSnapshot)) return this.#holdReadings();
+        if (!this.#freshSnapshot()) return this.#holdReadings();
         if (list.contains(this.shadowRoot.activeElement)) all.focus({ preventScroll: true });
         all.setAttribute('aria-expanded', String(all.getAttribute('aria-expanded') !== 'true'));
         draw();
@@ -12494,7 +12525,7 @@
     }
 
     #inspectWifi(key, origin) {
-      if (!this.#lastSnapshot || overdue(this.#lastSnapshot)) return this.#holdReadings();
+      if (!this.#freshSnapshot()) return this.#holdReadings();
       this.#wifiFilter = origin?.id === 'wifi-cache-link' ? 'missing'
         : origin?.id === 'wifi-stale-link' ? 'stale' : '';
       this.#wifiSelection = key;
@@ -13814,7 +13845,7 @@
         button.setAttribute('aria-label', action + ' ' + label);
         button.addEventListener('click', () => {
           if (button.closest('[hidden], details:not([open])') || button.getAttribute('aria-disabled') === 'true') return;
-          if (!this.#lastSnapshot || overdue(this.#lastSnapshot)) return this.#holdReadings();
+          if (!this.#freshSnapshot()) return this.#holdReadings();
           if (this.$(listId).contains(this.shadowRoot.activeElement)) button.focus({ preventScroll: true });
           this.#previewPage[kind] += step;
           render();
@@ -13948,8 +13979,8 @@
     #wifiComparison(station, picker) {
       const toggle = this.$('wifi-pair-toggle');
       const available = station.rows.filter(row => row.state === 'reported');
-      // Keep both keys while an interface rotates out. Expiry and replacements
-      // use the same explicit reselection rules as the single-link picker.
+      // Reconcile each side while its source is still reporting. Losing
+      // the entire inventory or seeing conflicting aliases ends the pair.
       if (!station.rows.length || picker.invalid) this.#linkPair = undefined;
       const active = Boolean(this.#linkPair);
       const single = available.length === 1 && canHoldLink(station, available[0]);
@@ -14856,7 +14887,7 @@
       const { group, kind, roster } = this.#reportFilters.scanners;
       if (!kind || this.$('scanner-review-open').closest('[hidden]') ||
           !this.#evidenceViewer || !this.#lastSnapshot) return;
-      if (overdue(this.#lastSnapshot)) return this.#holdReadings();
+      if (!this.#freshSnapshot()) return this.#holdReadings();
       const visible = this.#visibleScanners();
       const rows = receiverRows(this.#data.receiver_paths)?.filter(row =>
         row.kind === 'ble_scanner' && row.scope === 'ha' && visible.has(row.source));

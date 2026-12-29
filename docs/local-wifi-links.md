@@ -162,14 +162,18 @@ group. Nothing changes on the radios.
 
 **Link A (held)** keeps its readings from the check shown above the table.
 Link B keeps updating. Check both dates, times and intervals before comparing
-counts. Clear **Hold Link A** to follow the latest reports again. If Link A
-has rotated out, its readings will return with its group.
+counts. Clear **Hold Link A** to follow the latest reports again.
+
+An adapter can reuse a radio number. When a group returns, the comparison
+resumes if the source confirms it’s the same link. Otherwise, choose the
+link again. If only Link B needs a new selection, Link A stays held.
+The filter in the regular link list still follows the radio number.
 
 The panel holds one reading in memory. It clears the reading when you
 close the comparison, leave Sources, hide the page or lose access. A
-failed refresh, expired report, confirmed removal or detected replacement
-also clears it. A link missing from a partial report may have disconnected
-since the held check.
+failed refresh, expired report, reconnect, confirmed removal or detected
+replacement also clears it. A link missing from a partial report may have
+disconnected since the held check.
 
 Each check uses the current inventory. [Device selection](observation-continuity.md#sharing-the-four-interface-limit)
 puts distinct devices first. The reader passes over conflicting identities

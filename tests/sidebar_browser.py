@@ -10073,6 +10073,37 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
     ):
         raise AssertionError("Wi-Fi recovery restored an expired comparison")
     print("PASS: Late Link B selection cleared the held comparison through recovery")
+    if not check_link(
+        """
+      const done = arguments[arguments.length - 1];
+      const update = async (next, elapsed) => {
+        Object.assign(window.linkGroup, {next, elapsed, unversioned:true});
+        get('refresh').click();
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      };
+      (async () => {
+        await update(false, 80);
+        const toggle = get('wifi-pair-toggle'), hold = get('wifi-pair-hold');
+        const first = get('wifi-pair-a'), second = get('wifi-pair-b');
+        toggle.click();
+        hold.focus();
+        hold.click();
+        await update(true, 120);
+        if (!hold.checked || !first.disabled || first.value !== '/radio-1') return false;
+        await update(false, 160);
+        return root.activeElement === toggle && !hold.checked && !first.disabled &&
+          first.value === 'changed' && first.selectedOptions[0].disabled &&
+          second.value === '/radio-2/102' && !get('wifi-pair-a-time').textContent &&
+          get('wifi-pair-status').textContent.includes('Link A needs a new selection') &&
+          !get('wifi-pair-result').childElementCount;
+      })().then(done, () => done(false));
+    """,
+        asynchronous=True,
+    ):
+        raise AssertionError(
+            "A returning Wi-Fi number silently resumed a held comparison"
+        )
+    print("PASS: Wi-Fi comparison requested a new selection for the returning number")
     if not post(
         "/execute/async",
         {

@@ -193,11 +193,13 @@ three pairs. Keep all samples, including failures.
 Investigate any repeatable p95 or peak memory increase over 20% before
 accepting the change. Never trade away an assertion for speed.
 
-**Open investigation.** At d76e634, replacing a selected controller
+**Source order.** At d76e634, replacing a selected controller
 took longer in all 16 paired jsdom runs against the two UI-3 baselines.
 The [source order experiment](verification.md#controller-changes-in-the-browser)
-isolated the cost of walking a longer shadow tree. Repeat the comparison
-through layout in Chrome before deciding whether users pay that cost.
+isolated the cost of walking a longer shadow tree. At d69f9cb the
+increase repeated in jsdom. Across 336 replacements and reopens in
+Chrome, no median p95 increased by 20% at either width. Keep the requested
+report first. Retain the browser check alongside both Node comparisons.
 
 Record first load separately from steady refresh, search edits, response
 size, heap, peak RSS and event loop lag. Cover 2,048 Bluetooth records,
@@ -333,7 +335,11 @@ running one. At [5c036a3](https://github.com/strmt7/ha-spectrum-sentinel/actions
 the desktop run found the gear, verified both saved sections, submitted
 unchanged settings and returned through the sidebar. The next check
 stopped at the switch to 360 px. Require the viewport, drawer button and
-panel bounds together before using the touch controls.
+panel bounds together before using the touch controls. The
+[phone run](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52595420920/job/162747387402)
+then opened the drawer but stayed on the current page. Go to Home
+Assistant Settings and return to the panel through the drawer before
+testing a change to the sensor switch.
 
 **Opening a source.** The 80cc2f2 phone capture showed Bluetooth setup
 above the requested signal. Its desktop counterpart put a working
@@ -433,9 +439,12 @@ unchanged. The [Core fixture](../tests/ha_smoke.py) exercises recovery
 through the admin snapshot. These are synthetic inputs. Physical
 multi-link operation and per-link station counters remain unverified.
 The [four native jobs at e459e58](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52550286816)
-passed the new recovery case, with matching archives. Later, check held
-comparisons after an off-screen scope change, missing revision and
-reconnect for local and relayed links.
+passed the new recovery case, with matching archives. In the
+[comparison tests](verification.md#comparing-wi-fi-links), a local
+or relayed radio number could silently rejoin a comparison after a
+gap. The panel now asks again when the returning link has no usable
+revision. It also checks the socket that supplied the reading, even
+when the Home Assistant connection object stays the same.
 
 - **Wi-Fi.** Trace `nl80211.py`, `observations.py`, `wifi_hardware.py`,
   `wifi_link.py`, `wifi_worker.py` and `remote_wifi.py`. The independent

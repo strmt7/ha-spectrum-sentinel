@@ -1260,12 +1260,13 @@
       }
       if (mode === 'link-groups') {
         scoped.wifi_sources = [];
-        scoped.at = scenario.next ? now + 40 : now;
+        scoped.at = now + (scenario.elapsed ?? (scenario.next ? 40 : 0));
         scoped.wifi_link = {
           state:'checked', interface_total:8, checked_at:scoped.at - 1,
           links:Array.from({length:4}, (_, i) => {
             const index = (scenario.next ? 5 : 1) + i;
-            return {id:'radio-' + index, state:'reported', link_revision:100 + index,
+            return {id:'radio-' + index, state:'reported',
+              ...(scenario.unversioned && index === 1 ? {} : {link_revision:100 + index}),
               signal_dbm:-50-index, tx_retries:50, retry_delta:index, window_s:20};
           }),
         };
