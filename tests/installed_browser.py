@@ -118,13 +118,18 @@ async function verify() {
   if (step === 'installed' || step === 'restarted') {
     if (step === 'restarted' && (!get('overview-wifi').textContent.includes('Local monitoring is off') ||
         !get('overview-ble').textContent.includes('Monitoring is off'))) return 'Lost opt-outs';
-    return meter?.value === -64 && meter.offsetWidth > 0 && get('page-overview').hasAttribute('data-single-signal') &&
-      !guide.open && guide.contains(shortcut) && !shortcut.offsetWidth;
+    if (meter?.value !== -64 || !meter.checkVisibility() || !meter.offsetWidth) return 'Missing signal meter';
+    if (!get('page-overview').hasAttribute('data-single-signal')) return 'Unexpected overview layout';
+    if (guide.open || !guide.contains(shortcut)) return 'Missing collapsed measurement shortcut';
+    // Closed details can retain a layout box. Check rendering as well as
+    // the native open state, then exercise the same button after expansion.
+    return !shortcut.checkVisibility() || 'Duplicate reading visible in closed details';
   }
-  if (step === 'details') return guide.open && shortcut.offsetWidth > 0 && shortcut.offsetHeight >= 44;
+  if (step === 'details') return guide.open && shortcut.checkVisibility() &&
+    shortcut.offsetWidth >= 44 && shortcut.offsetHeight >= 44;
   if (step === 'measurement') return root.activeElement?.dataset.currentSignal === 'HA signal 1' &&
     root.activeElement.querySelector('.sensor-back')?.textContent === 'Back to measurements';
-  if (step === 'measurement-back') return root.activeElement === shortcut && guide.open && shortcut.offsetWidth > 0;
+  if (step === 'measurement-back') return root.activeElement === shortcut && guide.open && shortcut.checkVisibility();
   if (step === 'list') return root.activeElement === get('paths-table') && reports.length === 1 &&
     reports[0].dataset.currentSignal === 'HA signal 1' && get('path-count').textContent === '1 of ' + all;
   if (step === 'list-back') return root.activeElement === get('go-sources') &&
@@ -199,13 +204,13 @@ def exercise(origin, session, output, *, recording):
 
     def check(step, *, capture=True):
         result = post("/execute/async", {"script": CHECK, "args": [step]})
-        if result is not True:
-            raise AssertionError(f"{step} at {width}px: {result}")
-        if capture:
+        if capture or result is not True:
             save_capture(
                 output / f"{step}-{width}.png",
                 screenshot(origin, session, width, height),
             )
+        if result is not True:
+            raise AssertionError(f"{step} at {width}px: {result}")
 
     def advance(index):
         js(

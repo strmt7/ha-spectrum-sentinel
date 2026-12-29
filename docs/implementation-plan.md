@@ -246,8 +246,10 @@ led to **Source status**, a count of entries and a direct route to
 signal sensors. A lone reading uses the full width. Its second
 shortcut is in **About these readings**. Both local Core replays
 passed with the new layout in a simulated DOM, including the return
-to Overview. Verify the visible setup link and the new keyboard and
-touch paths in hosted Chrome. Next cover Bluetooth alone, an empty
+to Overview. The [first hosted check](verification.md#first-use-screens)
+passed the visible setup link but stopped at the single-sensor screen.
+Recheck visibility, keyboard and touch in hosted Chrome before counting
+the new layout as verified. Next cover Bluetooth alone, an empty
 Wi-Fi cache with live counters and partial mesh coverage.
 
 1. Follow the [custom link](marketplace-install.md) in isolated Core.

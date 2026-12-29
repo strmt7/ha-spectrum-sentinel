@@ -1027,6 +1027,14 @@ installer records and opens each version in its own temporary page.
 Keep the PNGs for 14 days under `installed-captures`. Do not upload
 WebSocket recordings, private settings or the temporary pages.
 
+The [first 360 px check at 0690a3f](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52566530298/job/162647188476)
+stopped at the single-sensor overview. Its combined assertion used
+zero width as evidence that the measurement shortcut was hidden. A
+closed disclosure can retain layout boxes. Check the native open state
+and [rendered visibility](https://developer.mozilla.org/en-US/docs/Web/API/Element/checkVisibility)
+separately. After expansion require a target at least 44 CSS pixels in
+each direction and follow it. Save the failing screen before stopping.
+
 | Journey | Check at 360 and 1360 CSS pixels |
 | --- | --- |
 | Fresh install | Without adapters, check the visible link to Devices & services, then open Source status. Count entries, including inactive ones. Keep explanations of interface counts and saved mesh data off screen when neither is present. |
