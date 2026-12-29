@@ -33,6 +33,11 @@ is ahead, that time can still be in the future. Once the end time
 passes, **Last checked** may show a match or another reason the
 report couldn’t be used. The original decision stays on screen.
 
+**Unknown status** means the panel doesn’t recognize the result of a
+radio check. The report still counts. You can save the original JSON
+and read the results the panel recognizes. **No saved radio reports**
+means there were no reports at that check.
+
 If opening a review fails, look under the event’s button for the next step.
 If a refresh times out or the request is interrupted, the earlier file
 remains available while the panel stays connected and the event and your

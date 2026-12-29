@@ -910,6 +910,8 @@
       }
       if (mode === 'review' && type.endsWith('/export_rise')) return {
         ...example, kind: 'rf_rise_evidence', version: 1, evidence_id: rise.evidence_id, rise,
+        context_review: scenario.additionalCheck ? { ...example.context_review,
+          at_export: [...example.context_review.at_export, scenario.additionalCheck] } : example.context_review,
         radio_context: scenario.conflictingWindow
           ? [{ ...example.radio_context[0], window_s: 9 }] : example.radio_context,
         spectrum: { start_hz: 2433000000, step_hz: 500000, unit: 'dBFS',

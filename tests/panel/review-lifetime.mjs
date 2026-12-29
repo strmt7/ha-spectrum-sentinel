@@ -30,6 +30,46 @@ function radioFile() {
     ] } };
 }
 
+test('unfamiliar statuses count as reports and never disclose unrecognized details', async t => {
+  const { root, calls } = stalledPanel(t, 'events');
+  const { created, revoked } = downloads();
+  const get = id => root.getElementById(id);
+  calls[0].resolve(snapshot);
+  await tick();
+  root.querySelector('.prepare-evidence').click();
+  const status = 'private-label';
+  const unknown = { reason: status, received_later: true, measured_at: empty.at, window_s: 17 };
+  const reply = { ...file, context_review: {
+    at_detection: [status, status], at_export: [unknown, unknown],
+  } };
+  calls[1].resolve(reply);
+  await tick();
+  const reports = () => root.querySelector('.review-reports');
+  assert.match(reports().textContent, /Last checked.*Unknown status \(2 reports\)/);
+  assert.equal(reports().querySelector('h4 + p').textContent, 'Unknown status (2 reports)');
+  assert.doesNotMatch(reports().textContent, /No saved|private-label|17 s ending|Received after|shortest matching/);
+  assert.deepEqual(JSON.parse(await created[0].text()), reply);
+
+  get('review-refresh').click();
+  const mixed = radioFile();
+  mixed.context_review.at_export.unshift(unknown);
+  calls[2].resolve(mixed);
+  await tick();
+  assert.equal(reports().querySelectorAll('li').length, 3);
+  assert.match(reports().textContent, /Unknown status \(1 report\)/);
+  assert.match(reports().textContent, /rx · Time and frequency match.*RSSI -66/);
+  assert.doesNotMatch(reports().textContent, /private-label|17 s ending/);
+  assert.deepEqual(JSON.parse(await created[1].text()), mixed);
+
+  get('review-refresh').click();
+  calls[3].resolve(file);
+  await tick();
+  assert.equal(reports().textContent.match(/No saved radio reports/g).length, 2);
+  assert.doesNotMatch(reports().textContent, /Unknown status|RSSI/);
+  assert.deepEqual(revoked, ['blob:file-1', 'blob:file-2']);
+  assert.equal(calls.length, 4);
+});
+
 test('radio checks cannot attach a different time window or channel to a saved event', async t => {
   const { root, calls } = stalledPanel(t, 'events');
   const { created } = downloads();

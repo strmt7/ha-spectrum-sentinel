@@ -6333,6 +6333,67 @@ requestAnimationFrame(() => {
     print("PASS: conflicting radio window rejected and retried at 320px")
 
 
+def check_review_status(root, session, post, output):
+    """Keep unfamiliar radio checks distinct from an empty review."""
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[arguments.length - 1];
+const scenario = { additionalCheck: { reason:'private-label', received_later:true } };
+const root = loadFixture('review', true, scenario).shadowRoot;
+const get = id => root.getElementById(id);
+const reports = () => root.querySelector('.review-reports');
+const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+(async () => {
+  await frame();
+  get('tab-events').click();
+  await frame();
+  root.querySelector('.prepare-evidence').click();
+  await frame();
+  const notice = [...reports().querySelectorAll('p')].find(p => p.textContent === 'Unknown status (1 report)');
+  if (!notice || reports().textContent.includes('private-label') ||
+      !reports().textContent.includes('Bridge-1') || reports().querySelectorAll('li').length !== 2 ||
+      root.activeElement !== get('evidence-save')) return 'Incorrect review';
+  scenario.additionalCheck = null;
+  notice.scrollIntoView({block:'center', behavior:'instant'});
+  await frame();
+  const box = notice.getBoundingClientRect();
+  if (innerWidth !== 320 || getComputedStyle(document.documentElement).fontSize !== '20px' ||
+      box.top < 0 || box.bottom > innerHeight || !box.height || box.left < 0 ||
+      box.right > innerWidth || notice.scrollWidth > notice.clientWidth + 1) return box;
+  return 'ok';
+})().then(done).catch(error => done(String(error)));
+""",
+            "args": [],
+        },
+    )
+    if result != "ok":
+        raise AssertionError(f"Unknown radio status at 320px. {result}")
+    save_capture(
+        output / "review-status-phone.png", screenshot(root, session, 320, 1080)
+    )
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[arguments.length - 1];
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const save = root.getElementById('evidence-save');
+root.getElementById('review-refresh').click();
+requestAnimationFrame(() => {
+  const reports = root.querySelector('.review-reports');
+  done(!save.isConnected && !save.hasAttribute('href') &&
+    !reports.textContent.includes('Unknown status') && reports.textContent.includes('Bridge-1'));
+});
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Unknown radio status remained after refresh")
+    print("PASS: unknown radio status counted and cleared at 320px")
+
+
 def check_sample_spectrum(root, session, post, output, phone_height):
     """Use the sample from a small panel, then return to real radio sources."""
     if not post(
@@ -14757,6 +14818,7 @@ requestAnimationFrame(() => {
     check_event_pages(root, session, post, output, 320, 1080)
     check_review_actions(root, session, post, output)
     check_review_conflict(root, session, post, output)
+    check_review_status(root, session, post, output)
     check_sample_spectrum(root, session, post, output, phone_height)
 
     post(

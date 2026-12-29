@@ -1085,6 +1085,10 @@
     ['outside_window', 'Rise outside the time window'],
     ['outside_band', 'Event frequency outside the channel'],
   ]);
+  function reportCount(fmt, name, count) {
+    if (name && count === 1) return name;
+    return `${name ?? 'Unknown status'} (${fmt.num(count)} ${count === 1 ? 'report' : 'reports'})`;
+  }
   const utcStamp = (at, fallback = 'Time unknown') => Number.isFinite(at) && Math.abs(at) <= 8640000000000
     ? new Date(at * 1000).toISOString().replace('T', ' ').replace('Z', ' UTC') : fallback;
   const hasEvidence = row => typeof row.evidence_id === 'string' && row.evidence_id.length === 32 && /^[a-f0-9]+$/.test(row.evidence_id);
@@ -13580,10 +13584,10 @@
       const original = review.at_detection.slice(0, 8);
       for (const reason of original) {
         const name = reason === 'future_end' ? 'Reported end time was after detection'
-          : contextReasons.get(reason) ?? 'Unknown';
+          : contextReasons.get(reason);
         counts.set(name, (counts.get(name) ?? 0) + 1);
       }
-      const detected = () => [...counts].map(([name, count]) => count === 1 ? name : name + ' (' + this.#fmt.num(count) + ' reports)').join(' · ');
+      const detected = () => [...counts].map(([name, count]) => reportCount(this.#fmt, name, count)).join(' · ');
       const gap = () => boundedInt(rise.missing_windows, 0, Number.MAX_SAFE_INTEGER)
         ? (rise.missing_windows ? this.#fmt.gapText(rise.missing_windows) : 'No gaps') : 'Gap count unknown';
       const power = () => Number.isFinite(rise.power_db) && ['dBFS', 'dBm', 'dB relative'].includes(rise.unit)
@@ -13592,13 +13596,20 @@
       const exported = timestamp('Last checked', file.exported_at, '');
       const list = element('ul', '');
       const checks = review.at_export.slice(0, 8);
+      let unknown = 0;
       for (const check of checks) {
-        if (!contextReasons.has(check?.reason)) continue;
+        // A newer reader may return a status this panel cannot interpret.
+        // Count those checks without displaying their raw labels or fields.
+        const status = contextReasons.get(check.reason);
+        if (!status) {
+          unknown++;
+          continue;
+        }
         const item = element('li', '');
         const report = check.reason === 'matched' && boundedInt(check.context_index, 0, 7)
           ? file.radio_context?.[check.context_index] : null;
         const label = report ? report.id + ' · ' : '';
-        item.append(element('strong', label + contextReasons.get(check.reason)));
+        item.append(element('strong', label + status));
         const timing = check.received_later === true ? 'Received after detection'
           : check.received_later === false ? 'Received before detection' : 'Arrival order unknown';
         item.append(element('div', timing));
@@ -13626,13 +13637,14 @@
       reports.className = 'review-reports';
       reports.append(element('h4', 'At detection'), labelled('p', () => detected() || 'No saved radio reports.'),
         element('h4', 'Last checked'), exported);
+      if (unknown) reports.append(labelled('p', () => reportCount(this.#fmt, undefined, unknown)));
       if (list.childElementCount) {
         reports.append(element('p', 'Each source shows its shortest matching window. If none matched, you see its latest report. Sources can share a radio.'));
         if (original.includes('future_end') || checks.some(check => check?.reason === 'future_end')) {
           reports.append(element('p', 'Home Assistant records when reports arrive. Each source supplies its own end time.'));
         }
         reports.append(list);
-      } else reports.append(element('p', 'No saved radio reports.'));
+      } else if (!checks.length) reports.append(element('p', 'No saved radio reports.'));
       if (exact.childElementCount > 1) reports.append(exact);
       comparison.append(reports);
       section.append(summary, comparison);

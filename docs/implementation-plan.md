@@ -119,6 +119,22 @@ radio snapshots. Preserve downloads from v0.16.0 without a review.
 Check the keyboard path through a failed refresh, the
 [error explanation](https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html)
 and recovery in the hosted phone layout.
+At a45ff7a the [browser and four Core jobs](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52492650376)
+and [Marketplace checks](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52492650344)
+passed. The 320 pixel layout kept the error with the event. Enter
+retried the review. All 719 panel tests passed and the 327 archive files
+matched GitHub.
+
+**When an older panel meets a new report status.** At
+[a45ff7a](https://github.com/strmt7/ha-spectrum-sentinel/commit/a45ff7a)
+the review skips unfamiliar status codes. When all codes are unfamiliar,
+it says there are no reports. Count these separately from a missing
+report. Keep the original file, hide unfamiliar labels and retain known
+readings. Check mixed and empty results, the [WebSocket response](https://contributors.home-assistant.io/core/internals/websocket-api/)
+after a refresh, and the enlarged phone layout.
+The [regression test](../tests/panel/review-lifetime.mjs) reproduced
+the false empty state with two unfamiliar results. All 44 focused
+checks passed after counting them separately.
 
 Keep release and upstream review separate.
 The next work is a quality review of the app and repository. Use the

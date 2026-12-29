@@ -53,6 +53,12 @@ duplicate references, a different report at the same index, exact
 time and half-hertz boundaries, and a retry with a legacy export.
 Compare the intervals with the [radio reader](../tests/test_radio_context.py).
 
+Check `review-status-phone.png` at the same size. Two known checks
+stay visible alongside one unrecognized status. The raw code stays
+out of the panel. Refresh the review with only the known checks and
+confirm the notice clears. The DOM cases also cover a file containing
+only unfamiliar statuses and a refresh with no saved reports.
+
 The first-use exercise with no visible interfaces checks the links to
 [Bluetooth adapters and proxies](https://www.home-assistant.io/integrations/bluetooth/)
 and integration settings without opening either page. The hosted browser
