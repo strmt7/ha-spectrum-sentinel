@@ -115,6 +115,12 @@ by **Disabled**. Spectrum Observatory leaves those sensors off.
 Home Assistant scanners and the age of cache records selected from them,
 without starting discovery or exposing device identities. An incomplete
 scanner list is shown separately from the advertiser count.
+
+**0 addresses seen in the last minute** means Home Assistant has a
+scanner but no recent addresses in its cache. Select the count to see
+the scanner details. If the last scanner disappears, the count goes
+away and **View Bluetooth adapters** opens Home Assistant’s adapter list.
+
 If a scanner was idle at the last complete check, administrators can
 choose **View scanner activity** on Overview to see the affected
 scanner. A connection can temporarily pause scanning while earlier

@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { adminViewer } from './panel/fixtures.mjs';
 import { controlTimers, mount, tick } from './panel/harness.mjs';
 
-const { panel_sha256, frames, pending, empty } = JSON.parse(readFileSync(0, 'utf8'));
+const { panel_sha256, frames, pending, empty, bluetooth } = JSON.parse(readFileSync(0, 'utf8'));
 assert.equal(Boolean(pending), process.argv.includes('--upgrade'));
 const file = new URL('../custom_components/spectrum_observatory/panel.js', import.meta.url);
 assert.equal(createHash('sha256').update(readFileSync(file)).digest('hex'), panel_sha256);
@@ -28,6 +28,48 @@ if (!pending) test('a fresh install without adapters has setup guidance and no s
   assert.equal(get('paths-table').hidden, false);
   assert.equal(get('path-count').textContent, empty.receiver_paths.rows.length + ' entries');
   assert.doesNotMatch(get('paths-note').textContent, /“Up”|Mesh readings/);
+});
+
+if (!pending) test('a scanner with no recent addresses stays reachable through loss and return', async t => {
+  const timers = controlTimers(t);
+  let index = 0;
+  const { root, requests } = mount(t, () => bluetooth[index++]);
+  const get = id => root.getElementById(id);
+  await tick();
+  const link = get('ble-count-link');
+  assert.equal(get('overview-ble').textContent, '0 addresses seen in the last minute');
+  assert.equal(link.hidden, false);
+  assert.equal(get('go-sources').textContent, 'View Bluetooth');
+  assert.equal(get('signal-status').textContent, 'Bluetooth counts');
+  link.click();
+  assert.equal(root.activeElement, get('ble-title'));
+  assert.equal(get('ble-count').textContent, '0');
+  assert.equal(get('ble-scanners').textContent, '1');
+  assert.equal(get('ble-peak').textContent, '—');
+  await timers.advance(1);
+  assert.equal(get('ble-count').textContent, '1');
+  assert.equal(get('ble-peak').textContent, '-42 dBm');
+  assert.match(get('ble-tx-value').textContent, /^0\s*dBm$/);
+  await timers.advance(1);
+  assert.equal(get('ble-count').textContent, '1');
+  assert.equal(get('ble-peak').textContent, '-42 dBm');
+  assert.match(get('signal-detail').textContent, /Saved reports stay visible/);
+  await timers.advance(1);
+  assert.equal(get('ble-stats').hidden, true);
+  assert.equal(get('ble-count').textContent, '—');
+  assert.equal(get('ble-peak').textContent, '—');
+  assert.equal(get('ble-tx-value').textContent, '');
+  assert.equal(link.hidden, true);
+  assert.equal(get('ble-setup').querySelector('a:not([hidden])').getAttribute('href'), '/config/bluetooth/adapter-info');
+  await timers.advance(1);
+  assert.equal(get('ble-count').textContent, '1');
+  assert.equal(get('ble-peak').textContent, '-55 dBm');
+  assert.match(get('ble-tx-value').textContent, /^8\s*dBm$/);
+  assert.equal(root.activeElement, get('ble-title'));
+  get('ble-title').nextElementSibling.click();
+  assert.equal(root.activeElement, link);
+  assert.equal(link.textContent, '1 address seen in the last minute');
+  assert.deepEqual(requests, Array(5).fill({ type: 'spectrum_observatory/snapshot', view: 'summary' }));
 });
 
 test('the installed panel follows the first signal through a gap and back to Overview', async t => {

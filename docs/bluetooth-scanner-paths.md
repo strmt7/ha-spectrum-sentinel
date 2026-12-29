@@ -234,6 +234,14 @@ cannot provide channel power, I/Q samples, or interference attribution.
 
 ## Reading the Bluetooth chart
 
+The address count on Overview, in **Bluetooth nearby** and on the
+**Recent Bluetooth advertisers** sensor covers the same minute. A
+completed check with a registered scanner can return zero. In the API
+that is `waiting` with `count: 0`. After a timing gap, `count: null`
+means the new window has no total yet. A missing scanner or an expired
+check also makes the sensor unavailable. None of these states measures
+how busy a radio channel is.
+
 On **Overview**, select the Bluetooth address count to open **Bluetooth nearby**.
 Home Assistant keeps one discovery record per address, even when several
 scanners hear it. [Some devices change their address](https://www.home-assistant.io/integrations/private_ble_device/),

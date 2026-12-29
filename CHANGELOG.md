@@ -35,6 +35,9 @@ the integration or saving unchanged settings keeps your events.
 - **Sources → Source status** lists checks even before a reading arrives.
   With one signal sensor, select its name to see the report or expand
   **About these readings** to find **Measurements**.
+- When a Bluetooth scanner is available but hasn’t reported any recent
+  addresses, **Overview** shows zero. Select the count to check the
+  scanner. If the last scanner disconnects, the count disappears.
 - **Refresh** keeps keyboard focus during updates. Shortcuts that use
   Escape leave your filters and chart markers in place.
 - **Overview** links readings to their source. When monitoring is off,

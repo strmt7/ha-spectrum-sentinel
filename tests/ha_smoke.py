@@ -22,6 +22,13 @@ import probatio
 import wifi_station_fixture as station_wire
 from aiohttp import ClientSession
 from core_target import require_core
+from ha_bluetooth import (
+    BEACON,
+    advertise,
+    isolated_scanners,
+    read_only_cache,
+    scanner_rows,
+)
 from ha_fixture import (
     ABSENT_EVIDENCE,
     DOMAIN,
@@ -42,15 +49,12 @@ from ha_lifecycle import (
 )
 from habluetooth import (
     BaseHaRemoteScanner,
-    BluetoothManager,
     BluetoothScanningMode,
-    set_manager,
 )
 from homeassistant import config_entries
 from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
 from homeassistant.bootstrap import async_setup_hass
 from homeassistant.components import bluetooth
-from homeassistant.components.bluetooth.const import DATA_MANAGER
 from homeassistant.const import EVENT_CALL_SERVICE, EVENT_STATE_CHANGED
 from homeassistant.core import CoreState, callback
 from homeassistant.helpers import config_validation as cv
@@ -1130,43 +1134,13 @@ async def check_bluetooth_paths(hass, admin, ids, entry):
 async def check_scanner_selection(hass, admin, ids, entry):
     """Let the actual HA Bluetooth API arbitrate between two synthetic scanners."""
 
-    class FixtureManager(BluetoothManager):
-        def _discover_service_info(self, _info):
-            # No config flows, devices or listeners outside this fixture.
-            pass
-
     runtime = entry.runtime_data
     if pending := runtime.refresh_task:
         await asyncio.wait_for(asyncio.shield(pending), 9)
-    manager = FixtureManager()
-    set_manager(manager)
-    assert DATA_MANAGER not in hass.data
-    hass.data[DATA_MANAGER] = manager
-    address = "02:00:00:00:02:01"
+    address = BEACON
     identifiers = ("02:00:00:00:01:01", "02:00:00:00:01:02")
-    registrations = []
 
-    def advertise(scanner, strength, *, beacon_address=address, age=0.0):
-        scanner._async_on_advertisement(
-            beacon_address,
-            strength,
-            "Synthetic beacon",
-            [],
-            {},
-            {42: b"fixture"},
-            0 if strength == -42 else 8,
-            {},
-            time.monotonic() - age,
-        )
-
-    def scanner_rows(snapshot):
-        return [
-            row
-            for row in snapshot["receiver_paths"]["rows"]
-            if row["kind"] == "ble_scanner"
-        ]
-
-    try:
+    with isolated_scanners(hass, runtime) as (manager, registrations):
         for ident, strength, mode in zip(
             identifiers,
             (-42, -85),
@@ -1187,21 +1161,7 @@ async def check_scanner_selection(hass, admin, ids, entry):
             item.source
             for item in bluetooth.async_discovered_service_info(hass, connectable=False)
         ] == [identifiers[0]]
-        forbid_radio = AssertionError(
-            "Spectrum Sentinel must not start or subscribe a scanner"
-        )
-        with (
-            patch.object(
-                hass.config, "components", hass.config.components | {"bluetooth"}
-            ),
-            patch.object(bluetooth, "async_get_scanner", side_effect=forbid_radio),
-            patch.object(
-                bluetooth, "async_register_callback", side_effect=forbid_radio
-            ),
-            patch.object(
-                bluetooth, "async_scanner_devices_by_address", side_effect=forbid_radio
-            ),
-        ):
+        with read_only_cache(hass):
             await runtime.async_refresh()
             measured = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
             rows = scanner_rows(measured)
@@ -1767,14 +1727,6 @@ async def check_scanner_selection(hass, admin, ids, entry):
             print(
                 "PASS: proxy removal preserved three signals and identified two unmatched reports"
             )
-    finally:
-        while registrations:
-            registrations.pop()()
-        manager.async_stop()
-        del hass.data[DATA_MANAGER]
-        set_manager(None)
-        runtime.ble.clear()
-        runtime.async_publish()
     print(
         "PASS: actual HA Bluetooth selection and scanner removal remained anonymous and outside RF alerts"
     )

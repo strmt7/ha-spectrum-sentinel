@@ -31,7 +31,12 @@ from homeassistant.components.marketplace.enums import RepositoryCategory
 from homeassistant.const import CONF_TOKEN
 from homeassistant.helpers import entity_registry
 from homeassistant.runner import RuntimeConfig
-from marketplace_panel import existing_signal, installed_module, signal_frames
+from marketplace_panel import (
+    bluetooth_frames,
+    existing_signal,
+    installed_module,
+    signal_frames,
+)
 from marketplace_smoke import (
     COMPONENT,
     DOMAIN,
@@ -247,6 +252,7 @@ async def first_use(hass, client, admin, ids):
     assert empty["ble"]["state"] == "not_setup"
     [cache] = [row for row in paths if row["kind"] == "wifi_cache"]
     assert cache["state"] == "no_interface"
+    bluetooth = await bluetooth_frames(hass, entry, admin, ids)
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.config_entries.async_remove(entry.entry_id)
     assert PANEL not in await ws_call(admin, next(ids), "get_panels")
@@ -267,7 +273,12 @@ async def first_use(hass, client, admin, ids):
     print(
         "PASS: Marketplace defaults followed an existing signal through loss and recovery"
     )
-    return {"panel_sha256": digest, "empty": empty, "frames": frames}
+    return {
+        "panel_sha256": digest,
+        "empty": empty,
+        "frames": frames,
+        "bluetooth": bluetooth,
+    }
 
 
 async def exercise(config, replay, session, origin):

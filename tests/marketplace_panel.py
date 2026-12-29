@@ -1,11 +1,20 @@
-"""Follow the installed module and one synthetic report through real Core."""
+"""Follow the installed module and synthetic readings through real Core."""
 
 import asyncio
 import gzip
 import json
 from hashlib import sha256
 
+from ha_bluetooth import (
+    BEACON,
+    advertise,
+    isolated_scanners,
+    read_only_cache,
+    scanner_rows,
+)
 from ha_fixture import DOMAIN, ORIGIN, ws_call
+from ha_lifecycle import count_entity
+from habluetooth import BaseHaRemoteScanner, BluetoothScanningMode
 from homeassistant.helpers import entity_registry
 from marketplace_smoke import PANEL
 
@@ -63,6 +72,77 @@ async def installed_module(client, admin, ids):
         assert response.status == 200 and "Content-Encoding" not in response.headers
         assert await response.read() == source
     return digest
+
+
+async def bluetooth_frames(hass, entry, admin, ids):
+    """Distinguish a valid zero, a saved report and a missing scanner."""
+    runtime = entry.runtime_data
+    entity = count_entity(entry, "ble_advertisers")
+    source = "02:00:00:00:01:01"
+    frames = []
+
+    async def record(state, count, scanning=None):
+        await runtime.async_refresh()
+        frame = await ws_call(admin, next(ids), DOMAIN + "/snapshot", view="summary")
+        ble = frame["ble"]
+        assert (ble["state"], ble["count"]) == (state, count)
+        expected = "unavailable" if count is None else str(count)
+        assert hass.states.get(entity.entity_id).state == expected
+        assert frame["trends"][-1]["ble"] == count
+        assert frame["alarm"] is None and not frame["power_sources"]
+        rows = scanner_rows(frame)
+        if scanning is None:
+            assert not rows and ble["scanners"] == 0
+        else:
+            [row] = rows
+            assert row["source"] == "BLE scanner 1"
+            assert row["scan_state"] == ("scanning" if scanning else "not_scanning")
+            assert row["mode"] == "passive"
+            assert row["state"] == ("reported" if count else "no_selected")
+        payload = json.dumps(frame)
+        assert all(
+            value not in payload for value in (source, BEACON, "Synthetic beacon")
+        )
+        frames.append(frame)
+        return ble
+
+    def register(manager, registrations):
+        scanner = BaseHaRemoteScanner(
+            source,
+            source,
+            current_mode=BluetoothScanningMode.PASSIVE,
+            requested_mode=BluetoothScanningMode.PASSIVE,
+        )
+        registrations.append(manager.async_register_scanner(scanner))
+        return scanner
+
+    with (
+        isolated_scanners(hass, runtime) as (manager, registrations),
+        read_only_cache(hass),
+    ):
+        scanner = register(manager, registrations)
+        zero = await record("waiting", 0, True)
+        assert zero["signal_count"] == 0 and zero["median_dbm"] is None
+        advertise(scanner, -42)
+        reading = await record("fresh", 1, True)
+        assert reading["median_dbm"] == -42 and reading["advertiser_tx"]["min_dbm"] == 0
+        scanner.scanning = False
+        paused = await record("fresh", 1, False)
+        assert paused["strongest_dbm"] == -42
+        registrations.pop()()
+        missing = await record("no_scanner", None)
+        assert missing.get("median_dbm") is None
+        replacement = register(manager, registrations)
+        advertise(replacement, -55)
+        recovered = await record("fresh", 1, True)
+        assert (
+            recovered["strongest_dbm"] == -55
+            and recovered["advertiser_tx"]["min_dbm"] == 8
+        )
+    print(
+        "PASS: Bluetooth zero, reading, pause, removal and return agreed with the entity"
+    )
+    return frames
 
 
 async def signal_frames(hass, entry, admin, ids, key):

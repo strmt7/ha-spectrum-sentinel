@@ -1038,6 +1038,7 @@ each direction and follow it. Save the failing screen before stopping.
 | Journey | Check at 360 and 1360 CSS pixels |
 | --- | --- |
 | Fresh install | Without adapters, check the visible link to Devices & services, then open Source status. Count entries, including inactive ones. Keep explanations of interface counts and saved mesh data off screen when neither is present. |
+| Bluetooth only | Open a zero address count. Confirm one address, a pause with a saved report, the adapter link on removal and new values after return. Go back to the same control. |
 | One signal sensor, fresh install and upgrade | Show the reading once. Open About these readings, follow the measurement and return to it. Verify that View signal sensors filters the list and Back restores it. Open the count, lose the reading, restore it and return. Check focus after each trip. |
 | New tab before restart | Replay the released server’s rejected request and full response. Disconnect, replace the socket and check that scoped summaries resume. Verify both opt-outs and the same sensor journey. |
 | Open v0.16.0 tab | Keep the released JavaScript loaded. Verify that unscoped requests show the new sensor value after restart, that the earlier event disappears and that a new power rise is visible. |
@@ -1046,3 +1047,22 @@ This tests Chrome with a simulated Home Assistant shell and transport.
 It does not exercise the companion apps, a live account, a real store
 download or a participant’s understanding. Never connect this test
 to a home or launch it locally.
+
+### Bluetooth on first use
+
+The [isolated scanner fixture](../tests/ha_bluetooth.py) is shared by
+the general Core checks and the [installed panel](../tests/marketplace_panel.py).
+Core [2026.12.2](https://github.com/home-assistant/core/blob/2026.12.2/homeassistant/components/bluetooth/manifest.json)
+and [2026.12.4](https://github.com/home-assistant/core/blob/2026.12.4/homeassistant/components/bluetooth/manifest.json)
+both pin `habluetooth` 7.2.1. Its [manager](https://github.com/Bluetooth-Devices/habluetooth/blob/v7.2.1/src/habluetooth/manager.py#L1721-L1726)
+selects records from synthetic advertisements. Only the fixture sets up
+a scanner. The integration uses [Core’s read-only API](https://contributors.home-assistant.io/core/integrations/bluetooth/#inspect-scanners).
+Reject calls to get a scanner, subscribe or look up individual devices.
+
+Compare the entity, snapshot and last activity count at each step.
+Expect 0, 1, 1, unavailable and 1. The first report has −42 dBm
+received strength and 0 dBm advertised transmit power. Neither value
+survives removal. The replacement reports −55 dBm and 8 dBm respectively.
+No address or device name should appear in the response. A paused
+scanner can still have a recent report. The test does not use a physical
+proxy, assess received power accuracy or change any scan settings.

@@ -7292,6 +7292,15 @@
 
   const rebuildingBluetooth = ble => ble.window_reset === true && ['fresh', 'waiting'].includes(ble.state);
 
+  function bluetoothAddressCount(ble) {
+    // Core calls an empty, checked minute "waiting". A monitor that
+    // just restarted its window, or has lost its scanner, has no total.
+    if (ble.state === 'fresh' && boundedInt(ble.count, 1, 2048)) return ble.count;
+    if (ble.count === 0 && ['fresh', 'waiting'].includes(ble.state) && !rebuildingBluetooth(ble) &&
+        Number.isSafeInteger(ble.scanners) && ble.scanners > 0) return 0;
+    return null;
+  }
+
   const missingBluetoothStrength = ble => ble.state === 'fresh' &&
     boundedInt(ble.count, 1, 2048) && ble.signal_count === 0;
 
@@ -7308,7 +7317,9 @@
     if (rebuildingBluetooth(ble)) return 'The one-minute count restarted after a gap.';
     switch (ble.state) {
       case 'fresh': return 'Each address counts once, even if several scanners hear it. A device can change its address.';
-      case 'waiting': return 'Waiting for a new Bluetooth report from Home Assistant.';
+      case 'waiting': return bluetoothAddressCount(ble) === 0
+        ? 'Home Assistant hasn’t reported any Bluetooth addresses in the last minute.'
+        : 'Waiting for a new Bluetooth report from Home Assistant.';
       case 'disabled': return 'To see readings, turn on Nearby Bluetooth in Spectrum Observatory settings.';
       case 'not_setup': return 'Set up Bluetooth in Home Assistant. In Devices & services, choose Add integration and search for Bluetooth.';
       case 'no_scanner': return 'No scanners found. Check whether your Bluetooth adapters or proxies are connected.';
@@ -7474,7 +7485,8 @@
         new Set(rows.map(row => row.source)).size !== rows.length) return { selection: 'Scanner check incomplete' };
     const selected = rows.filter(row => row.state === 'reported').length;
     const total = fmt.num(rows.length) + (rows.length === 1 ? ' scanner' : ' scanners');
-    const selection = 'Home Assistant used reports from ' + fmt.num(selected) + ' of ' + total;
+    const selection = !selected && !ble.count ? ''
+      : 'Home Assistant used reports from ' + fmt.num(selected) + ' of ' + total;
     // A complete registration list can still contain different capabilities.
     // Keep individual readings reachable without inferring any missing flags.
     const activity = rows.filter(scannerActivity);
@@ -7691,7 +7703,7 @@
     const mesh = meshReports(fmt, paths);
     const setup = setupReports(fmt, paths);
     const wifiCount = wifi.reduce((sum, row) => sum + row.count, 0);
-    const bleCount = data.ble.state === 'fresh' ? data.ble.count : null;
+    const bleCount = bluetoothAddressCount(data.ble);
     const receivers = data.receivers ?? data.power_sources;
     const power = preferredPower(receivers);
     const hasPower = Boolean(power);
@@ -7846,7 +7858,7 @@
   function activitySummary(fmt, data, model) {
     const { sensors, mesh, setup } = model;
     const sensorCount = sensors.length;
-    if (model.wifi.length || Number.isFinite(model.bleCount)) return nearbySummary(fmt, data, model);
+    if (model.wifi.length || model.bleCount > 0) return nearbySummary(fmt, data, model);
     if (recordedSurvey(data)) return surveyStatus;
     if (sensorCount) {
       const summary = sensorCount === 1 ? '1 signal sensor is reporting' : fmt.num(sensorCount) + ' signal sensors are reporting';
@@ -7890,6 +7902,7 @@
         : failures.size ? 'Check ' + failures.values().next().value : 'No recent mesh readings';
       return [title, '', 'quiet'];
     }
+    if (model.bleCount === 0) return nearbySummary(fmt, data, model);
     if (model.scanners.noneScanning) return ['No Bluetooth scanning at last check', model.scanners.pause || 'Scanning may have paused briefly. Check the next update.', 'quiet'];
     if (model.observers.queueSource) return ['Wi-Fi transmit queue', 'Open Wi-Fi to see what the driver reported about outgoing traffic.', 'quiet'];
     if (model.inventory.primary === 'queues') return ['Wi-Fi transmit queues', 'Your driver reported queue details without a list of channels.', 'quiet'];
@@ -12789,14 +12802,14 @@
         this.$('strip').dataset.tone = 'quiet';
       }
       const [label, target] = wifi.length || hasSurvey || model.observers.settingsSource || model.observers.queueSource ? ['View Wi-Fi', 'wifi-title']
-        : Number.isFinite(bleCount) ? ['View Bluetooth', 'ble-title']
+        : bleCount > 0 ? ['View Bluetooth', 'ble-title']
         : sensors.length ? ['View signal sensors', 'paths-table']
         : model.linkSignal ? [model.linkSignal.relay ? 'View relay signal' : 'View link signal', 'wifi-link-table']
         : model.station.detail ? ['View Wi-Fi link', 'wifi-link-detail']
         : model.radio.length ? ['View radio details', 'radio-table']
         : mesh.length ? ['View diagnostics', 'mesh-report']
         : setup.length ? ['Check setup', 'mesh-setup']
-        : model.scanners.noneScanning ? ['View Bluetooth', 'ble-title']
+        : bleCount === 0 || model.scanners.noneScanning ? ['View Bluetooth', 'ble-title']
         : model.signalGaps ? ['Check signal sensors', 'sensor-gap']
         : model.inventory.primary === 'queues' ? ['View adapter queues', 'wifi-adapter-queue-title']
         : model.inventory.primary === 'radios' ? ['View Wi-Fi radios', 'wifi-hardware-title']
@@ -15523,9 +15536,10 @@
       const current = ble.state === 'fresh';
       const waiting = ble.state === 'waiting';
       const showScanners = current || waiting || ble.state === 'partial';
-      const hasSignal = current && !missingBluetoothStrength(ble);
+      const count = bluetoothAddressCount(ble);
+      const hasSignal = current && count > 0 && !missingBluetoothStrength(ble);
       const readings = [
-        ['ble-count', current || (waiting && ble.count === 0) ? ble.count : null],
+        ['ble-count', count],
         ['ble-scanners', showScanners ? ble.scanners : null],
         ['ble-median', hasSignal ? ble.median_dbm : null, ' dBm'],
         ['ble-peak', hasSignal ? ble.strongest_dbm : null, ' dBm'],

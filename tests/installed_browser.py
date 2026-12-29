@@ -54,6 +54,7 @@ async function callWS({type, view, ...extra}) {
     return structuredClone(recording.pending.frame);
   }
   const reply = mode === 'old' ? recording.full[state.index]
+    : mode === 'bluetooth' ? recording.bluetooth[state.index]
     : mode === 'empty' ? recording.empty : recording.frames[state.index];
   if (!reply || view !== reply.view) reject('Wrong snapshot after setup or reconnect');
   return structuredClone(reply);
@@ -79,6 +80,31 @@ CHECK = (
 const [step, done] = arguments;
 const {panel, calls, errors} = window.replay;
 const root = panel.shadowRoot, get = id => root.getElementById(id);
+function bluetooth(step) {
+  const link = get('ble-count-link'), stats = get('ble-stats');
+  const count = get('ble-count').textContent, peak = get('ble-peak').textContent;
+  if (step === 'ble-start') return link.checkVisibility() &&
+    link.textContent === '0 addresses seen in the last minute' &&
+    get('go-sources').textContent === 'View Bluetooth';
+  if (step === 'ble-back') return root.activeElement === link && link.checkVisibility() &&
+    link.textContent === '1 address seen in the last minute';
+  if (root.activeElement !== get('ble-title')) return 'Bluetooth heading lost focus';
+  if (step === 'ble-removed') {
+    const setup = get('ble-setup').querySelector('a:not([hidden])');
+    return !stats.checkVisibility() && count === '—' && peak === '—' &&
+      !get('ble-tx-summary').checkVisibility() && !get('ble-history').checkVisibility() &&
+      setup?.getAttribute('href') === '/config/bluetooth/adapter-info' && setup.checkVisibility();
+  }
+  if (!stats.checkVisibility() || get('ble-scanners').textContent !== '1') return 'Missing scanner count';
+  if (step === 'ble-zero') return count === '0' && peak === '—' && !get('ble-peak').checkVisibility() &&
+    !get('ble-tx-summary').checkVisibility() && get('ble-status').textContent.includes('last minute');
+  const paused = step === 'ble-paused';
+  if (get('signal-detail').textContent.includes('Saved reports stay visible') !== paused)
+    return 'Unexpected scanner pause status';
+  return count === '1' && peak === (step === 'ble-returned' ? '-55 dBm' : '-42 dBm') &&
+    get('ble-tx-value').textContent === (step === 'ble-returned' ? '8 dBm' : '0 dBm') &&
+    get('ble-peak').checkVisibility() && get('ble-tx-summary').checkVisibility();
+}
 async function verify() {
   await document.fonts.ready;
   if (!await waitForStillPanel(root)) return 'Panel still moving';
@@ -102,6 +128,7 @@ async function verify() {
   if (step === 'pending') return meter?.value === -72 &&
     calls[0] === 'summary' && calls[1] === 'full';
   if (calls.at(-1) !== 'summary') return 'Scoped requests did not resume';
+  if (step.startsWith('ble-')) return bluetooth(step);
   if (step === 'empty') {
     const setup = get('overview-ble-setup').querySelector('a:not([hidden])');
     return !meter && get('page-overview').hasAttribute('data-adapter-help') &&
@@ -176,7 +203,7 @@ def exercise(origin, session, output, *, recording):
             """
             const root = window.replay.panel.shadowRoot;
             const id = arguments[0], target = root.getElementById(id);
-            const control = id === 'coverage-title' ? target.nextElementSibling :
+            const control = id === 'coverage-title' || id === 'ble-title' ? target.nextElementSibling :
               id === 'sensor-guide' ? target.querySelector('summary') :
               id === 'measure-signal' ? target.querySelector('button') :
               id === 'sensor-back' ? root.querySelector('.sensor-back') : target;
@@ -263,6 +290,17 @@ def exercise(origin, session, output, *, recording):
                 check("empty")
                 activate("go-sources")
                 check("empty-reports")
+                start(current, "bluetooth")
+                check("ble-start")
+                activate("ble-count-link")
+                check("ble-zero")
+                for index, state in enumerate(
+                    ("reading", "paused", "removed", "returned"), 1
+                ):
+                    advance(index)
+                    check(f"ble-{state}")
+                activate("ble-title")
+                check("ble-back", capture=False)
                 start(current, "current")
                 check("installed")
 

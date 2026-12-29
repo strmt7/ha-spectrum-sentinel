@@ -3250,6 +3250,41 @@ test('Bluetooth shows only available statistics and keeps a measured zero distin
   assert.doesNotMatch(get('ble-stats').textContent, /dBm/);
 });
 
+test('Overview and Sources agree on an empty Bluetooth minute without concealing a signal sensor', async t => {
+  const timers = controlTimers(t);
+  const checked = { state: 'waiting', scanners: 1, count: 0, signal_count: 0 };
+  const data = { ...empty, ble: checked, receiver_paths: pathView(signalPair(1, -64, -70)) };
+  const { root } = mount(t, () => data);
+  const get = id => root.getElementById(id);
+  await tick();
+  assert.equal(get('signal-status').textContent, '1 signal sensor is reporting');
+  assert.equal(get('go-sources').textContent, 'View signal sensors');
+  const link = get('ble-count-link');
+  assert.equal(link.hidden, false);
+  assert.equal(link.textContent, '0 addresses seen in the last minute');
+  link.click();
+  assert.equal(root.activeElement, get('ble-title'));
+  assert.match(get('ble-status').textContent, /hasn’t reported any Bluetooth addresses/);
+  assert.equal(get('ble-count').textContent, '0');
+  get('ble-title').nextElementSibling.click();
+  assert.equal(root.activeElement, link);
+  data.receiver_paths = pathView();
+  for (const change of [{ count: null }, { count: 1 }, { scanners: 0 }, { scanners: null }, { window_reset: true },
+    { state: 'partial' }, { state: 'stale' }, { state: 'disabled' }, { state: 'no_scanner' }]) {
+    data.ble = { ...checked, ...change };
+    await timers.advance(1);
+    assert.equal(link.hidden, true);
+    assert.equal(get('ble-count').textContent, '—');
+    assert.doesNotMatch(get('overview-ble').textContent, /0 addresses/);
+    assert.doesNotMatch(get('signal-detail').textContent, /0 addresses/);
+  }
+  data.ble = checked;
+  await timers.advance(1);
+  assert.equal(link.hidden, false);
+  assert.equal(get('go-sources').textContent, 'View Bluetooth');
+  assert.equal(get('ble-count').textContent, '0');
+});
+
 test('a stale Bluetooth source cannot show cached strengths, counts or an old chart as current', async t => {
   const data = { ...empty, ble: { ...live.ble, state: 'stale', strongest_dbm: -28 }, ble_signal_history: [{ at: empty.at, count: 1, median_dbm: -56, strongest_dbm: -56 }] };
   const { root } = mount(t, () => data);
