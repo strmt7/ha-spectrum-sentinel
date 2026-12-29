@@ -12,6 +12,7 @@ from datetime import timedelta
 from uuid import uuid4
 
 from homeassistant.components import frontend, panel_custom
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import Platform
 from homeassistant.core import callback
 from homeassistant.exceptions import ConfigEntryNotReady
@@ -92,6 +93,7 @@ class Runtime:
         self.hass = hass
         self.entry = entry
         self.options = preferences(entry)
+        self.resources = ExitStack()
         self.ready = False
         self._reload_pending = False
         expected = self.options.get(EXPECTED_RECEIVERS, ())
@@ -165,7 +167,7 @@ class Runtime:
     def digest(self):
         # Core replaces the immutable options mapping before the reload listener
         # runs. Don't accept reports against a previous configuration epoch.
-        if not self.current_options:
+        if not self.active:
             return ""
         return self.options.get(DIGEST, "")
 
@@ -554,9 +556,14 @@ class Runtime:
         return self.ready and self._owns_observations()
 
     def _owns_observations(self):
-        # A manual unload can be refused. Retain sensor continuity until it
-        # succeeds, unless the user has already changed the settings.
-        return self.current_options and self.hass.data.get(DOMAIN) is self
+        # A direct request can be declined while the entry stays loaded.
+        # Core's own unload has already committed to stopping the entry.
+        return (
+            self.entry.disabled_by is None
+            and self.entry.state is not ConfigEntryState.UNLOAD_IN_PROGRESS
+            and self.current_options
+            and self.hass.data.get(DOMAIN) is self
+        )
 
     @property
     def current_options(self):
@@ -585,7 +592,7 @@ async def async_add_entry(hass, entry):
         return False
     runtime = Runtime(hass, entry)
     hass.data[DOMAIN] = entry.runtime_data = runtime
-    resources = ExitStack()
+    resources = runtime.resources
     registered = False
     try:
         await panel_custom.async_register_panel(
@@ -641,7 +648,7 @@ async def async_add_entry(hass, entry):
             if getattr(entry, "runtime_data", None) is runtime:
                 del entry.runtime_data
         raise
-    entry.async_on_unload(resources.pop_all().close)
+    entry.async_on_unload(resources.close)
     return True
 
 
@@ -654,12 +661,23 @@ async def async_remove_entry(hass, entry):
     try:
         unloaded = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     finally:
-        if not unloaded and hass.data.get(DOMAIN) is runtime:
+        # A local refusal can roll back only while the same entry is still
+        # loaded. During Core unload a refusal becomes FAILED_UNLOAD. Core
+        # skips async_on_unload and may delete the entry immediately.
+        if (
+            not unloaded
+            and entry.state is ConfigEntryState.LOADED
+            and runtime._owns_observations()
+        ):
             runtime.ready = was_ready
             runtime.async_schedule_receiver_timer()
             runtime.async_publish()
-    if not unloaded:
-        return False
-    hass.data.pop(DOMAIN, None)
-    frontend.async_remove_panel(hass, PANEL)
-    return True
+        elif hass.data.get(DOMAIN) is runtime:
+            hass.data.pop(DOMAIN)
+            try:
+                if not unloaded:
+                    runtime.async_cancel_reads()
+                    runtime.resources.close()
+            finally:
+                frontend.async_remove_panel(hass, PANEL)
+    return unloaded

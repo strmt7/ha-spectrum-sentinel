@@ -997,6 +997,28 @@ result. Unload and reload make the old evidence ID unavailable. DOM tests
 verify the local JSON blob, a separate save action, keyboard focus, and
 discarding an obsolete response. They do not validate browser download UX.
 
+### Failed shutdown
+
+The [Core entry manager](https://github.com/home-assistant/core/blob/2026.12.4/homeassistant/config_entries.py#L1159-L1203)
+marks an unload failure as `FAILED_UNLOAD`. The usual unload callbacks
+do not run. [Removal](https://github.com/home-assistant/core/blob/2026.12.4/homeassistant/config_entries.py#L2421-L2438)
+can still delete the entry. See the [config entry lifecycle](https://contributors.home-assistant.io/core/integrations/config-entries/).
+
+Run the [lifecycle cases](../tests/ha_lifecycle.py) in separate disposable
+Core processes. Keep the successful install and removal tests first.
+
+- In the archive fixture, disable the entry while both platforms refuse
+  to unload. In the custom-link fixture, remove the entry after unloading
+  the binary sensors and declining the rest. Hold three Wi-Fi tasks
+  open with five available entities and three active expiry timers.
+- Check that observation stops before the platform returns. The panel
+  and runtime must disappear, all three reads and timers must stop,
+  and no entity may keep a reading. The previous admin connection
+  must receive `not_loaded`. Core still requires a restart.
+- The direct refusal test in the integration smoke covers a different
+  outcome. If Core still has the same enabled entry in `LOADED`, all
+  five readings, the existing sensor subscription and timers must resume.
+
 ### First-use screens
 
 The [hosted replay](../tests/installed_browser.py) uses the same Core

@@ -25,6 +25,9 @@ the integration or saving unchanged settings keeps your events.
   A driver request already in progress can finish. The integration
   discards its reply and skips follow-up requests. All five automation
   entities report **unavailable** until they have current readings.
+- Disabling or removing Spectrum Observatory stops its observers even
+  if a Home Assistant platform fails to unload. If Home Assistant asks
+  you to restart, do so before setting up the integration again.
 
 - **Radio sources** is now **Sources**, and **Live spectrum** is now
   **Spectrum**. Use **All views** on a narrow screen. The panel uses a

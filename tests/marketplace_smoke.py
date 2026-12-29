@@ -15,6 +15,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from aiohttp import ClientSession
 from core_target import require_core
+from ha_lifecycle import check_failed_stop
 from homeassistant import bootstrap, config_entries, loader
 from homeassistant.components import frontend
 from homeassistant.components.marketplace import base as marketplace
@@ -290,6 +291,7 @@ async def run(work, session):
         assert component_files(root) == component, (
             "Reinstalled bytes differ from source"
         )
+        await check_failed_stop(hass, disable=True)
         await repo.uninstall()
         assert not repo.data.installed and not (root / COMPONENT).exists()
         print(

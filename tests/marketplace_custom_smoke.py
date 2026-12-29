@@ -22,6 +22,7 @@ from zipfile import ZipFile
 from aiohttp import ClientSession, web
 from core_target import require_core
 from ha_fixture import login_ws, ws_call
+from ha_lifecycle import check_failed_stop
 from homeassistant import config_entries, loader
 from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
 from homeassistant.bootstrap import async_setup_hass
@@ -367,6 +368,15 @@ async def exercise(config, replay, session, origin):
                 assert component_files(config) == component_files(SRC)
                 recording = await first_use(hass, client, admin, ids)
                 await check_entry(hass, config, json.loads(replay.files[MANIFEST]))
+                await check_failed_stop(hass, disable=False)
+                assert PANEL not in await ws_call(admin, next(ids), "get_panels")
+                await ws_call(
+                    admin,
+                    next(ids),
+                    DOMAIN + "/snapshot",
+                    view="summary",
+                    error="not_loaded",
+                )
                 await ws_call(
                     admin,
                     next(ids),

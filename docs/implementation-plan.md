@@ -79,6 +79,14 @@ can resume only after the release containing the requested changes.
 
 ### CORE-1: Lifecycle and privacy
 
+**Failed shutdown.** A direct unload refusal left the entry loaded in
+the original test. Through Core’s entry manager a refusal instead left
+the observers running after disablement or removal. Both failures were
+reproduced on isolated Core 2026.12.2. The [new cases](verification.md#failed-shutdown)
+passed locally with three pending reads and a partial platform unload.
+The existing refusal case and ordinary reloads still passed. Keep the
+restart requirement when Core cannot finish unloading a platform.
+
 Keep the existing [lifecycle cases](../tests/ha_lifecycle.py) and
 [Core harness](../tests/ha_smoke.py). Follow a no-op settings save, a
 sensor reorder, a feed key change, an opt-out during a delayed read, an
@@ -222,8 +230,13 @@ no adapters and both directions of the restart. In the local Core
 2026.12.2 rehearsal a waiting sensor row had no source, time or value.
 The installed panel offered setup help. The released panel read the
 new server’s full responses, dropped the old event and showed the next
-rise. These local checks used a simulated DOM. Inspect the hosted
-captures for misleading actions, hidden readings and loss of focus.
+rise. These local checks used a simulated DOM. The [hosted replay at
+552775b](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52561183719/job/162628542104)
+passed at 360 and 1360 CSS pixels with 32 captures. Review showed
+that a home without readings still counted 11 “reports”. A single
+signal sensor appeared twice on desktop, with unused space below
+the main reading. Prioritize a truthful count, direct access to
+the relevant reading and an Overview that adapts to sparse data.
 
 1. Follow the [custom link](marketplace-install.md) in isolated Core.
    Record the offered version, first setup title and sidebar registration.

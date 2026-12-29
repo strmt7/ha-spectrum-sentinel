@@ -12,6 +12,9 @@ from unittest.mock import patch
 
 import probatio
 from ha_fixture import ABSENT_EVIDENCE, DOMAIN, EVIDENCE_COMMAND, ORIGIN, ws_call
+from homeassistant import config_entries
+from homeassistant.components import frontend
+from homeassistant.const import Platform
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry
 
@@ -475,6 +478,107 @@ async def check_refused_unload(hass, entry, integration, entities):
     print("PASS: declined unload restored five readings and three expiry timers")
 
 
+def pending_reads(runtime):
+    return runtime.refresh_task, runtime.wifi_hardware_task, runtime.wifi_link_task
+
+
+@asynccontextmanager
+async def hold_observations(runtime, integration):
+    """Wait for all three real background tasks to reach their fixture reads."""
+    await asyncio.wait_for(asyncio.gather(*pending_reads(runtime)), 9)
+    waiting = asyncio.Event()
+    started = set()
+
+    async def hold_read(*args, **kwargs):
+        started.add(asyncio.current_task())
+        if len(started) == 3:
+            waiting.set()
+        await asyncio.Event().wait()
+
+    with (
+        patch.object(integration, "read_wifi_cache", hold_read),
+        patch.object(runtime.wifi_hardware, "async_refresh", hold_read),
+        patch.object(runtime.wifi_link, "async_refresh", hold_read),
+    ):
+        runtime.async_tick()
+        await asyncio.wait_for(waiting.wait(), 2)
+        assert started == set(pending_reads(runtime)) and runtime._wifi_pending
+        yield started
+
+
+async def check_failed_stop(hass, *, disable):
+    """Run last in a disposable Core. A failed platform needs a restart."""
+    manager = hass.config_entries
+    flow = await manager.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    fields = flow["data_schema"]({})
+    fields["external_receivers"].update(
+        collector_enabled=True,
+        collector_key=secrets.token_hex(32),
+        expected_receivers="fixture",
+    )
+    result = await manager.flow.async_configure(flow["flow_id"], fields)
+    entry = result["result"]
+    assert entry.state is config_entries.ConfigEntryState.LOADED
+    runtime = entry.runtime_data
+    integration = sys.modules[f"custom_components.{DOMAIN}.integration"]
+    original = manager.async_unload_platforms
+    observed = []
+
+    async def decline(_manager, target, platforms):
+        assert target is entry and platforms == integration.PLATFORMS
+        # Core converts exceptions here into FAILED_UNLOAD too. Check the
+        # observations outside the callback so a failed assertion can't pass.
+        if not disable:
+            assert await original(entry, [Platform.BINARY_SENSOR])
+        observed.append(
+            (runtime.managed_signals.active, runtime.active, len(runtime.listeners))
+        )
+        return False
+
+    async with hold_observations(runtime, integration) as reads:
+        entities = seed_automation_readings(hass, entry, integration)
+        timers = reading_timers(entry)
+        assert all(timer and not timer.cancelled() for timer in timers)
+        assert runtime.managed_signals.active and runtime.digest
+        assert frontend.async_panel_exists(hass, integration.PANEL)
+        with patch.object(type(manager), "async_unload_platforms", decline):
+            if disable:
+                assert not await manager.async_set_disabled_by(
+                    entry.entry_id, config_entries.ConfigEntryDisabler.USER
+                )
+                assert (
+                    manager.async_get_entry(entry.entry_id) is entry
+                    and entry.disabled_by
+                )
+            else:
+                outcome = await manager.async_remove(entry.entry_id)
+                assert outcome["require_restart"]
+                assert manager.async_get_entry(entry.entry_id) is None
+    assert observed == [(False, False, 5 if disable else 3)], observed
+    assert entry.state is config_entries.ConfigEntryState.FAILED_UNLOAD
+    assert not runtime.active and not runtime.digest, "Terminal entry still running"
+    await asyncio.wait_for(hass.async_block_till_done(), 5)
+    assert all(task.cancelled() for task in reads)
+    assert not runtime._wifi_pending and reads == set(pending_reads(runtime))
+    assert not frontend.async_panel_exists(hass, integration.PANEL)
+    assert DOMAIN not in hass.data
+    assert not runtime.managed_signals.active and not runtime.managed_signals.revision
+    assert not runtime.ble.signal_history(time.monotonic())
+    assert runtime.receiver_timer is None and all(timer.cancelled() for timer in timers)
+    for entity_id in entities.values():
+        state = hass.states.get(entity_id)
+        assert state is None or state.state == "unavailable"
+    tick = runtime._tick
+    runtime.async_tick()
+    assert runtime._tick == tick
+    if disable:
+        assert (await manager.async_remove(entry.entry_id))["require_restart"]
+    action = "disable" if disable else "removal"
+    print(f"PASS: {action} retired observations despite a failed platform unload")
+
+
 @asynccontextmanager
 async def hold_reload(hass, entry):
     """Stop one options reload before Core has begun unloading platforms."""
@@ -596,27 +700,7 @@ async def check_observation_opt_out(hass, entry, integration, signal_fixture):
         initial, use_ha_signal_strength=False, use_local_wifi=False, use_bluetooth=False
     )
 
-    def readers():
-        return old.refresh_task, old.wifi_hardware_task, old.wifi_link_task
-
-    await asyncio.wait_for(asyncio.gather(*readers()), 9)
-    waiting = asyncio.Event()
-    started = set()
-
-    async def hold_read(*args, **kwargs):
-        started.add(asyncio.current_task())
-        if len(started) == 3:
-            waiting.set()
-        await asyncio.Event().wait()
-
-    with (
-        patch.object(integration, "read_wifi_cache", hold_read),
-        patch.object(old.wifi_hardware, "async_refresh", hold_read),
-        patch.object(old.wifi_link, "async_refresh", hold_read),
-    ):
-        old.async_tick()
-        await asyncio.wait_for(waiting.wait(), 2)
-        assert started == set(readers()) and old._wifi_pending
+    async with hold_observations(old, integration) as started:
         reports = source._reports
         reports.clear()
         source._watch_tracked()
@@ -649,7 +733,7 @@ async def check_observation_opt_out(hass, entry, integration, signal_fixture):
                 )
                 assert counts == (0, 0, 0), counts
                 assert all(task.cancelled() for task in started)
-                assert not old._wifi_pending and started == set(readers())
+                assert not old._wifi_pending and started == set(pending_reads(old))
                 assert (
                     not source.active and source.revision is source._is_current is None
                 )
