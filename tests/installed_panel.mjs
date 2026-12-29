@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { adminViewer } from './panel/fixtures.mjs';
 import { controlTimers, mount, tick } from './panel/harness.mjs';
 
-const { panel_sha256, frames, pending, empty, bluetooth } = JSON.parse(readFileSync(0, 'utf8'));
+const { panel_sha256, frames, pending, empty, bluetooth, wifi } = JSON.parse(readFileSync(0, 'utf8'));
 assert.equal(Boolean(pending), process.argv.includes('--upgrade'));
 const file = new URL('../custom_components/spectrum_observatory/panel.js', import.meta.url);
 assert.equal(createHash('sha256').update(readFileSync(file)).digest('hex'), panel_sha256);
@@ -70,6 +70,63 @@ if (!pending) test('a scanner with no recent addresses stays reachable through l
   assert.equal(root.activeElement, link);
   assert.equal(link.textContent, '1 address seen in the last minute');
   assert.deepEqual(requests, Array(5).fill({ type: 'spectrum_observatory/snapshot', view: 'summary' }));
+});
+
+if (!pending) test('Wi-Fi with no saved networks separates settings, busy time and gaps', async t => {
+  const timers = controlTimers(t);
+  let index = 0;
+  const { root, requests } = mount(t, () => wifi[index++]);
+  const get = id => root.getElementById(id);
+  await tick();
+  assert.equal(get('signal-status').textContent, '5 Wi-Fi adapters found');
+  assert.equal(get('trend-title').textContent, 'Wi-Fi bands');
+  assert.equal(get('overview-wifi').textContent, 'Transmit power setting');
+  assert.equal(get('measure-power').textContent, 'No report');
+  assert.equal(get('go-sources').textContent, 'View Wi-Fi');
+  get('go-sources').click();
+  const picker = get('wifi-select');
+  const select = name => {
+    picker.value = 'Home Assistant:' + name;
+    picker.dispatchEvent(new picker.ownerDocument.defaultView.Event('change'));
+  };
+  assert.equal(picker.options.length, 4);
+  assert.match(get('wifi-method').textContent, /4 of 5 interfaces/);
+  assert.equal(get('wifi-tx-levels').textContent, '20 dBm');
+  assert.match(get('wifi-queue-readings').textContent, /Packets waiting0Bytes waiting0/);
+  select('radio-3');
+  assert.match(picker.selectedOptions[0].textContent, /Power setting/);
+  assert.equal(get('wifi-tx-levels').textContent, '0 dBm');
+  assert.match(get('wifi-tx-note').textContent, /radio is idle/);
+  assert.equal(get('wifi-busy-viz').hidden, true);
+  select('radio-2');
+  assert.equal(requests.length, 1);
+  picker.focus();
+  for (const [step, busy] of [null, 0, 24, undefined, null, 37].entries()) {
+    await timers.advance(1);
+    assert.equal(root.activeElement, picker);
+    assert.equal(picker.value, 'Home Assistant:radio-2');
+    assert.equal(get('wifi-tx-levels').textContent, '20 dBm');
+    assert.equal(get('wifi-channel-viz').hidden, true);
+    assert.equal(get('wifi-busy-viz').hidden, busy == null);
+    assert.equal(get('wifi-busy-value').textContent, busy == null ? '' : busy + '%');
+    assert.equal(get('wifi-noise-value').textContent, busy === undefined ? '' : '-96 dBm');
+    if (busy === null) assert.equal(get('wifi-interval').textContent, 'Waiting for a second reading.');
+    if (busy == null) {
+      assert.equal(get('wifi-busy-meter').getAttribute('aria-valuetext'), null);
+    } else {
+      assert.equal(get('wifi-busy-meter').value, busy);
+      assert.match(get('wifi-busy-meter').getAttribute('aria-valuetext'), new RegExp('^' + busy + '% busy'));
+      assert.match(get('wifi-frequency').textContent, /5,180 MHz/);
+      assert.match(get('wifi-survey-limits').textContent, /23 dBm/);
+      assert.ok(get('wifi-survey').compareDocumentPosition(get('wifi-tx')) & 4);
+    }
+    assert.equal(requests.length, step + 2);
+  }
+  get('wifi-title').nextElementSibling.click();
+  assert.equal(root.activeElement, get('go-sources'));
+  assert.equal(get('trend-title').textContent, 'Adapter busy time');
+  assert.equal(get('overview-wifi-plot').querySelector('meter').value, 37);
+  assert.deepEqual(requests, Array(7).fill({ type:'spectrum_observatory/snapshot', view:'summary' }));
 });
 
 test('the installed panel follows the first signal through a gap and back to Overview', async t => {

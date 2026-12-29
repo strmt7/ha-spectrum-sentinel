@@ -266,8 +266,18 @@ for a zero in a waiting window. Keep a live sensor ahead of an empty
 Bluetooth count. [581e19b](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52570240603/job/162660119928)
 passed the replay at both widths. The screenshots distinguish a quiet
 scanner from a disconnected one and show the replacement’s new values.
-Next check Wi-Fi with live counters but no saved networks, then partial
-mesh coverage.
+
+**Wi-Fi without saved networks.** Both readers passed the [AMD64 guest test](evidence/device-compatibility/hwsim.md).
+The portable replay passed [on both architectures](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52574678869).
+[4be7d17](https://github.com/strmt7/ha-spectrum-sentinel/commit/4be7d173d31c0f453cddfd863f9aa93342e5fb7f)
+had 795 Python and 765 panel cases, with matching 342-file archives.
+The [installed Core rehearsal](verification.md#wi-fi-on-first-use)
+then exposed conflicting first actions. The headline described a queue,
+the chart showed adapter bands and the shortcut offered transmit power.
+The local rerun now starts with the adapters, labels power as a setting
+and keeps current readings ahead of settings. Seven updates covered
+0%, 24%, a gap and 37% after recovery. Next review those screens in
+Chrome, then check partial mesh coverage and a settings change.
 
 1. Follow the [custom link](marketplace-install.md) in isolated Core.
    Record the offered version, first setup title and sidebar registration.

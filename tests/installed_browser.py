@@ -55,6 +55,7 @@ async function callWS({type, view, ...extra}) {
   }
   const reply = mode === 'old' ? recording.full[state.index]
     : mode === 'bluetooth' ? recording.bluetooth[state.index]
+    : mode === 'wifi' ? recording.wifi[state.index]
     : mode === 'empty' ? recording.empty : recording.frames[state.index];
   if (!reply || view !== reply.view) reject('Wrong snapshot after setup or reconnect');
   return structuredClone(reply);
@@ -105,6 +106,41 @@ function bluetooth(step) {
     get('ble-tx-value').textContent === (step === 'ble-returned' ? '8 dBm' : '0 dBm') &&
     get('ble-peak').checkVisibility() && get('ble-tx-summary').checkVisibility();
 }
+function wifi(step) {
+  const action = get('go-sources');
+  if (step === 'wifi-start') return get('signal-status').textContent === '5 Wi-Fi adapters found' &&
+    get('trend-title').textContent === 'Wi-Fi bands' && get('overview-wifi').textContent === 'Transmit power setting' &&
+    get('measure-power').textContent === 'No report' && action.textContent === 'View Wi-Fi' &&
+    action.checkVisibility() && action.offsetWidth >= 44 && action.offsetHeight >= 44;
+  if (step === 'wifi-back') return root.activeElement === action && action.checkVisibility() &&
+    get('trend-title').textContent === 'Adapter busy time' &&
+    get('overview-wifi-plot').querySelector('meter')?.value === 37;
+  if (root.activeElement !== get('wifi-title') || get('wifi-select').value !== 'Home Assistant:radio-2' ||
+      get('wifi-select').options.length !== 4 || !get('wifi-method').textContent.includes('4 of 5 interfaces'))
+    return 'Lost the selected interface or its coverage';
+  const tx = get('wifi-tx'), survey = get('wifi-survey');
+  if (!tx.checkVisibility() || get('wifi-tx-levels').textContent !== '20 dBm' ||
+      !get('wifi-tx-note').textContent.includes('radio is idle') ||
+      !get('wifi-queue-readings').textContent.includes('Packets waiting0Bytes waiting0') ||
+      get('wifi-channel-viz').checkVisibility()) return 'Missing setting or queue, or false channel list';
+  const meter = get('wifi-busy-meter'), busy = get('wifi-busy-value'), noise = get('wifi-noise-value');
+  if (step === 'wifi-settings' || step === 'wifi-gap') {
+    return get('wifi-select').selectedOptions[0].textContent.includes('Power setting') &&
+      !busy.checkVisibility() && !noise.checkVisibility() && !busy.textContent && !noise.textContent &&
+      !meter.hasAttribute('aria-valuetext') && !get('wifi-survey-limits').checkVisibility();
+  }
+  if (!survey.checkVisibility() || !noise.checkVisibility() || noise.textContent !== '-96 dBm' ||
+      !get('wifi-frequency').textContent.includes('5,180 MHz') ||
+      survey.getBoundingClientRect().bottom > tx.getBoundingClientRect().top + 1)
+    return 'Expected channel measurements before the driver setting';
+  if (step === 'wifi-first' || step === 'wifi-resumed')
+    return !busy.checkVisibility() && !meter.hasAttribute('aria-valuetext') &&
+      get('wifi-interval').textContent === 'Waiting for a second reading.';
+  const percent = {'wifi-zero':0, 'wifi-busy':24, 'wifi-returned':37}[step];
+  return meter.checkVisibility() && busy.checkVisibility() && meter.value === percent &&
+    busy.textContent === percent + '%' && meter.getAttribute('aria-valuetext')?.startsWith(percent + '% busy') &&
+    get('wifi-survey-limits').textContent.includes('23 dBm') && get('wifi-survey-limits').checkVisibility();
+}
 async function verify() {
   await document.fonts.ready;
   if (!await waitForStillPanel(root)) return 'Panel still moving';
@@ -129,6 +165,7 @@ async function verify() {
     calls[0] === 'summary' && calls[1] === 'full';
   if (calls.at(-1) !== 'summary') return 'Scoped requests did not resume';
   if (step.startsWith('ble-')) return bluetooth(step);
+  if (step.startsWith('wifi-')) return wifi(step);
   if (step === 'empty') {
     const setup = get('overview-ble-setup').querySelector('a:not([hidden])');
     return !meter && get('page-overview').hasAttribute('data-adapter-help') &&
@@ -203,7 +240,7 @@ def exercise(origin, session, output, *, recording):
             """
             const root = window.replay.panel.shadowRoot;
             const id = arguments[0], target = root.getElementById(id);
-            const control = id === 'coverage-title' || id === 'ble-title' ? target.nextElementSibling :
+            const control = ['coverage-title', 'ble-title', 'wifi-title'].includes(id) ? target.nextElementSibling :
               id === 'sensor-guide' ? target.querySelector('summary') :
               id === 'measure-signal' ? target.querySelector('button') :
               id === 'sensor-back' ? root.querySelector('.sensor-back') : target;
@@ -301,6 +338,17 @@ def exercise(origin, session, output, *, recording):
                     check(f"ble-{state}")
                 activate("ble-title")
                 check("ble-back", capture=False)
+                start(current, "wifi")
+                check("wifi-start")
+                activate("go-sources")
+                check("wifi-settings")
+                for index, state in enumerate(
+                    ("first", "zero", "busy", "gap", "resumed", "returned"), 1
+                ):
+                    advance(index)
+                    check(f"wifi-{state}", capture=state != "resumed")
+                activate("wifi-title")
+                check("wifi-back")
                 start(current, "current")
                 check("installed")
 

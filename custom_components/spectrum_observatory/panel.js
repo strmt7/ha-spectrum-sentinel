@@ -3521,12 +3521,6 @@
           <p id="wifi-match-note" class="muted capture-note" hidden></p>
           <p id="wifi-allowed" class="muted capture-note" hidden></p>
           <button type="button" id="wifi-view-phy" aria-describedby="wifi-allowed" aria-controls="wifi-hardware" hidden></button>
-          <section id="wifi-tx" class="channel-plot" aria-labelledby="wifi-tx-title" hidden>
-            <h3 id="wifi-tx-title">Wi-Fi transmit power</h3>
-            <div id="wifi-tx-levels"></div>
-            <p id="wifi-links-missing" hidden></p>
-            <p class="muted subtle" id="wifi-tx-note"></p>
-          </section>
           <div id="wifi-survey" class="channel-plot" hidden>
             <section id="wifi-channel-busy" aria-labelledby="wifi-channel-busy-title" hidden>
               <h3 id="wifi-channel-busy-title"></h3>
@@ -3565,6 +3559,12 @@
             <figcaption><div><h3 id="wifi-radio-title"></h3><p class="muted" id="wifi-radio-note"></p></div></figcaption>
             <ul id="wifi-radio-bars" class="bar-list"></ul>
           </figure>
+          <section id="wifi-tx" class="channel-plot" aria-labelledby="wifi-tx-title" hidden>
+            <h3 id="wifi-tx-title">Transmit power setting</h3>
+            <div id="wifi-tx-levels"></div>
+            <p id="wifi-links-missing" hidden></p>
+            <p class="muted subtle" id="wifi-tx-note"></p>
+          </section>
           <section id="wifi-queue" class="channel-plot queue" aria-labelledby="wifi-queue-title" hidden>
             <h3 id="wifi-queue-title">Transmit queue</h3>
             <div id="wifi-queue-readings"></div>
@@ -7098,7 +7098,7 @@
       : item.measuredBusy || item.channelBusy?.length ? 'Busy time'
       : item.airtime ? 'Airtime'
       : item.noiseLabel ? 'Noise'
-      : item.settings?.power ? 'TX power'
+      : item.settings?.power ? 'Power setting'
       : item.settings?.channels ? 'Channel'
       : item.queue ? 'Queue'
       : item.settings?.missing ? 'Links'
@@ -7106,7 +7106,7 @@
     const label = reading ? item.name + ' · ' + reading : item.name;
     const detail = [
       item.state === 'unavailable' && 'Access point list unavailable',
-      item.settings?.power && reading !== 'TX power' && 'TX power',
+      item.settings?.power && reading !== 'Power setting' && 'Power setting',
       item.airtime && reading !== 'Airtime' && 'Airtime',
       item.radioTiming && reading !== 'Timing' && 'Radio timing',
       item.queue && reading !== 'Queue' && 'Transmit queue',
@@ -7906,18 +7906,21 @@
     }
     if (model.bleCount === 0) return nearbySummary(fmt, data, model);
     if (model.scanners.noneScanning) return ['No Bluetooth scanning at last check', model.scanners.pause || 'Scanning may have paused briefly. Check the next update.', 'quiet'];
-    if (model.observers.queueSource) return ['Wi-Fi transmit queue', 'Open Wi-Fi to see what the driver reported about outgoing traffic.', 'quiet'];
-    if (model.inventory.primary === 'queues') return ['Wi-Fi transmit queues', 'Your driver reported queue details without a list of channels.', 'quiet'];
     const count = model.inventory.ids.size;
     const adapterTitle = count > 1 ? fmt.num(count) + ' Wi-Fi adapters found'
       : count === 1 ? 'Wi-Fi adapter found' : 'Wi-Fi settings available';
+    if (model.inventory.primary === 'bands' && (model.observers.settingsSource || model.observers.queueSource)) {
+      return [adapterTitle, 'No recent channel readings. You can still check the adapter settings.', 'quiet'];
+    }
+    if (model.inventory.primary === 'queues') return ['Wi-Fi transmit queues', 'Your driver reported queue details without a list of channels.', 'quiet'];
     if (model.inventory.primary === 'radios') return [adapterTitle, 'The driver listed individual radios without a channel list.', 'quiet'];
     if (model.inventory.primary === 'antennas') return [adapterTitle, 'The driver reported antenna settings but didn’t list any frequencies.', 'quiet'];
     if (model.inventory.primary === 'roles') return [adapterTitle, 'The driver listed supported Wi-Fi roles but didn’t report any channels.', 'quiet'];
     if (model.observers.settingsSource && !model.observers.settingsSource.settings.power) {
       return ['Wi-Fi channel settings available', 'The driver reports which channel the adapter is using.', 'quiet'];
     }
-    if (model.observers.settingsSource) return ['Wi-Fi transmit power available', 'The driver reports a transmit setting. It doesn’t measure nearby signals.', 'quiet'];
+    if (model.observers.settingsSource) return ['Wi-Fi transmit power setting', 'The driver can report this setting even when the radio is idle.', 'quiet'];
+    if (model.observers.queueSource) return ['Wi-Fi transmit queue', 'Open Wi-Fi to see what the driver reported about outgoing traffic.', 'quiet'];
     if (model.inventory.primary) return [adapterTitle, 'These settings don’t show channel activity or tell you where you can transmit.', 'quiet'];
     if (model.selectedGaps.length) return ['No recent signal readings', 'Readings return when Home Assistant receives a fresh report.', 'quiet'];
     if (data.receiver_health?.state === 'disabled') {
@@ -12803,7 +12806,7 @@
         this.#summaryStatus = undefined;
         this.$('strip').dataset.tone = 'quiet';
       }
-      const [label, target] = wifi.length || hasSurvey || model.observers.settingsSource || model.observers.queueSource ? ['View Wi-Fi', 'wifi-title']
+      const [label, target] = wifi.length || hasSurvey ? ['View Wi-Fi', 'wifi-title']
         : bleCount > 0 ? ['View Bluetooth', 'ble-title']
         : sensors.length ? ['View signal sensors', 'paths-table']
         : model.linkSignal ? [model.linkSignal.relay ? 'View relay signal' : 'View link signal', 'wifi-link-table']
@@ -12812,6 +12815,7 @@
         : mesh.length ? ['View diagnostics', 'mesh-report']
         : setup.length ? ['Check setup', 'mesh-setup']
         : bleCount === 0 || model.scanners.noneScanning ? ['View Bluetooth', 'ble-title']
+        : model.observers.settingsSource || model.observers.queueSource ? ['View Wi-Fi', 'wifi-title']
         : model.signalGaps ? ['Check signal sensors', 'sensor-gap']
         : model.inventory.primary === 'queues' ? ['View adapter queues', 'wifi-adapter-queue-title']
         : model.inventory.primary === 'radios' ? ['View Wi-Fi radios', 'wifi-hardware-title']
@@ -12850,10 +12854,10 @@
         : model.surveySource?.noiseChannels ? 'Noise by channel'
         : model.surveySource?.busyChannels ? 'Waiting for busy time'
         : hasSurvey ? 'Operating channel only'
-        : model.observers.settingsSource ? (model.observers.settingsSource.settings.power ? 'Transmit power available' : 'Channel settings available')
-        : model.observers.queueSource ? 'Transmit queue available'
         : model.linkSignal ? (model.linkSignal.relay ? 'Relayed link signal' : 'Local link signal')
         : model.station.detail ? (model.station.detail.relay ? 'Link reported by a relay' : 'Local link reported')
+        : model.observers.settingsSource ? (model.observers.settingsSource.settings.power ? 'Transmit power setting' : 'Channel settings available')
+        : model.observers.queueSource ? 'Transmit queue available'
         : cache === 'no_recent' ? 'No recent saved results'
         : cache === 'waiting' ? 'Waiting for first check'
         : cache === 'disabled' ? 'Local monitoring is off'
@@ -12873,12 +12877,12 @@
         channelSource && 'View channels for ' + channelSource.label);
       this.#showWifiLimits(omitted ? model : null);
       this.#wifiCounts(online ? model.contributions : []);
-      const secondary = online ? adapters.filter(item => item !== primary) : [];
+      const secondary = online ? adapters.filter(item => item !== observer) : [];
       const showPower = model.observers.settingsSource?.settings.power;
       const tx = this.#wifiTarget('wifi-tx-link', online
         ? adapters.filter(item => showPower ? item.settings?.power : item.settings?.channels) : [],
         item => JSON.stringify([wifiInterfaceKey(item), showPower ? 'power' : 'channels']));
-      const action = tx?.settings.power ? 'View transmit power for ' : 'View channel settings for ';
+      const action = tx?.settings.power ? 'View power setting for ' : 'View channel settings for ';
       this.#text('wifi-tx-link', tx ? action + tx.label : '');
       const otherQueue = this.#wifiTarget('wifi-queue-link', secondary.filter(item => item.queue));
       this.#text('wifi-queue-link', otherQueue ? 'View transmit queue for ' + otherQueue.label : '');
@@ -13192,8 +13196,8 @@
       const settings = observed?.settings;
       this.$('wifi-tx').hidden = !settings;
       this.#text('wifi-tx-title', settings?.channels
-        ? settings.power ? 'Channel and transmit power' : 'Wi-Fi channel settings'
-        : settings?.power ? 'Wi-Fi transmit power' : 'Wi-Fi links');
+        ? settings.power ? 'Channel and power settings' : 'Wi-Fi channel settings'
+        : settings?.power ? 'Transmit power setting' : 'Wi-Fi links');
       this.$('wifi-links-missing').replaceChildren(...(settings?.missing
         ? [element('strong', settings.missing), element('br', ''), element('span', 'No settings reported')]
         : []));
@@ -13203,7 +13207,7 @@
       if (limits) {
         notes.push('Adapter ' + observed.local_phy + ' · ' + age(this.#data.wifi_hardware.checked_at, this.#data.at, 'Checked') + '.',
           'Limits apply at the control frequency. Actual output can vary.');
-      } else if (settings?.power) notes.push('The driver reports the transmit setting. Actual output can vary.');
+      } else if (settings?.power) notes.push('The driver can report this setting even when the radio is idle. Actual output can vary.');
       if (settings?.channels && observed.backend === 'iw') notes.push('iw shows whole MHz only.');
       this.#text('wifi-tx-note', notes.join(' '));
       this.$('wifi-tx-note').hidden = !notes.length;

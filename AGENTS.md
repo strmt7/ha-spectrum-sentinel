@@ -62,6 +62,10 @@ Check local CPU and memory availability before intensive work. On a
 shared host, run one local workload at a time at low priority. Defer it
 under pressure. Use hosted jobs for the platform matrix and avoid repeating
 an identical full run with the same inputs on the same host.
+Use temporary directories for fresh test environments and dependency
+installs. Keep receipts and requested evidence separately. At the end
+of each run check that its child processes and containers have exited.
+Leave shared services, other projects and existing checkouts alone.
 Review the complete change and run every required gate. Never reduce
 implementation, test coverage or documentation quality to save tokens.
 

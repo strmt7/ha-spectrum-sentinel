@@ -52,6 +52,10 @@ the integration or saving unchanged settings keeps your events.
 - Compare Wi-Fi channels and adapter reports where the driver provides
   them. Saved results, link readings and radio settings stay separate.
   Refreshing the panel does not start a scan.
+- When there are no saved networks, **View Wi-Fi** still shows current
+  busy time and noise before the transmit power setting. If only settings
+  and queue details are available, the main shortcut gives priority to
+  readings from other sources.
 - On systems that use `iw` for local Wi-Fi, **Sources → Wi-Fi channels**
   can also show packets waiting and changes in queue counters when
   the driver supplies them.

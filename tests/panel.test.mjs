@@ -6743,6 +6743,49 @@ test('Wi-Fi settings pair sparse links by ID and keep control frequency separate
   assert.deepEqual(rows(), []);
 });
 
+test('Wi-Fi settings leave the first action to actual readings and stay reachable', async t => {
+  const timers = controlTimers(t);
+  const iface = { name:'radio-2', state:'waiting', channels:[], survey:[],
+    tx_levels:[{mbm:0}], tx_queue:{backlog_packets:0} };
+  const source = {id:'Home Assistant', backend:'nl80211', state:'waiting', interfaces:[iface]};
+  const data = {...empty, wifi_sources:[source], receiver_paths:pathView(signalPair(1, -64, -70))};
+  const {root, requests} = mount(t, () => data);
+  const get = id => root.getElementById(id);
+  await tick();
+  assert.equal(get('signal-status').textContent, '1 signal sensor is reporting');
+  assert.equal(get('go-sources').textContent, 'View signal sensors');
+  assert.equal(get('wifi-queue-link').hidden, false);
+  assert.equal(get('wifi-tx-link').hidden, false);
+  get('wifi-tx-link').click();
+  assert.equal(root.activeElement, get('wifi-title'));
+  assert.equal(get('wifi-tx-title').textContent, 'Transmit power setting');
+  assert.equal(get('wifi-tx-levels').textContent, '0 dBm');
+  assert.match(get('wifi-tx-note').textContent, /radio is idle/);
+  assert.equal(get('wifi-busy-viz').hidden, true);
+  get('wifi-title').nextElementSibling.click();
+  assert.equal(root.activeElement, get('wifi-tx-link'));
+  assert.equal(requests.length, 1);
+  data.receiver_paths = pathView();
+  data.ble = {state:'fresh', count:1};
+  await timers.advance(1);
+  assert.equal(get('go-sources').textContent, 'View Bluetooth');
+  data.ble = {state:'waiting', scanners:1, count:0};
+  await timers.advance(1);
+  assert.equal(get('go-sources').textContent, 'View Bluetooth');
+  data.ble = {state:'no_scanner', count:null};
+  data.wifi_link = {state:'checked',links:[{id:'radio-2',state:'reported',signal_dbm:-55}]};
+  await timers.advance(1);
+  assert.equal(get('go-sources').textContent, 'View link signal');
+  assert.equal(get('overview-wifi').textContent, 'Local link signal');
+  assert.match(get('link-preview').textContent, /-55 dBm/);
+  get('wifi-queue-link').focus();
+  delete data.wifi_link;
+  await timers.advance(1);
+  assert.equal(get('go-sources').textContent, 'View Wi-Fi');
+  assert.equal(root.activeElement, get('go-sources'));
+  assert.equal(get('wifi-queue-link').hidden, true);
+});
+
 test('Wi-Fi transmit levels remain driver settings even without a cache or survey', async t => {
   const iface = { name: 'wifi0', state: 'unavailable', channels: [], survey: [], tx_levels: [{ mbm: -125 }] };
   const relay = { id: 'relay', state: 'unavailable', backend: 'iw', interfaces: [iface] };
@@ -6752,10 +6795,10 @@ test('Wi-Fi transmit levels remain driver settings even without a cache or surve
   const refresh = async () => { get('refresh').click(); await tick(); };
   await tick();
   let link = get('wifi-tx-link');
-  assert.equal(get('signal-status').textContent, 'Wi-Fi transmit power available');
+  assert.equal(get('signal-status').textContent, 'Wi-Fi transmit power setting');
   assert.equal(get('measure-power').textContent, 'No report');
   assert.equal(get('measure-signal').textContent, 'No report');
-  assert.equal(get('overview-wifi').textContent, 'Transmit power available');
+  assert.equal(get('overview-wifi').textContent, 'Transmit power setting');
   assert.equal(get('go-sources').dataset.observer, 'relay:wifi0');
   assert.equal(get('wifi-tx-levels').textContent, '-1.25 dBm');
   assert.equal(get('wifi-tx').hidden, false);
@@ -6771,7 +6814,7 @@ test('Wi-Fi transmit levels remain driver settings even without a cache or surve
   assert.deepEqual([...get('wifi-tx-levels').children].map(el => el.textContent), ['Control frequency 2,412 MHz']);
   assert.equal(link.isConnected, false);
   link = get('wifi-tx-link');
-  assert.equal(link.textContent, 'View transmit power for relay / wifi0');
+  assert.equal(link.textContent, 'View power setting for relay / wifi0');
   delete local.interfaces[0].operating_channels;
   const before = requests.length;
   link.click();

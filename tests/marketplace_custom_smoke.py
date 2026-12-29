@@ -36,6 +36,7 @@ from marketplace_panel import (
     existing_signal,
     installed_module,
     signal_frames,
+    wifi_frames,
 )
 from marketplace_smoke import (
     COMPONENT,
@@ -230,8 +231,8 @@ async def setup_defaults(hass):
     return entry
 
 
-async def first_use(hass, client, admin, ids):
-    """Try a home with no sources first, then one with a signal sensor."""
+async def ready_entry(hass):
+    """Wait for the first independent checks before changing simulated inputs."""
     entry = await setup_defaults(hass)
     runtime = entry.runtime_data
     await asyncio.wait_for(
@@ -240,6 +241,18 @@ async def first_use(hass, client, admin, ids):
         ),
         10,
     )
+    return entry
+
+
+async def remove_entry(hass, entry, admin, ids):
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.config_entries.async_remove(entry.entry_id)
+    assert PANEL not in await ws_call(admin, next(ids), "get_panels")
+
+
+async def first_use(hass, client, admin, ids):
+    """Keep the first checks for different installations independent."""
+    entry = await ready_entry(hass)
     digest = await installed_module(client, admin, ids)
     empty = await ws_call(admin, next(ids), DOMAIN + "/snapshot", view="summary")
     assert empty["alarm"] is None and not empty["feed_enabled"]
@@ -253,21 +266,21 @@ async def first_use(hass, client, admin, ids):
     [cache] = [row for row in paths if row["kind"] == "wifi_cache"]
     assert cache["state"] == "no_interface"
     bluetooth = await bluetooth_frames(hass, entry, admin, ids)
-    assert await hass.config_entries.async_unload(entry.entry_id)
-    await hass.config_entries.async_remove(entry.entry_id)
-    assert PANEL not in await ws_call(admin, next(ids), "get_panels")
+    await remove_entry(hass, entry, admin, ids)
     print(
         "PASS: Marketplace defaults without adapters had no measured power or signals"
     )
+
+    entry = await ready_entry(hass)
+    wifi = await wifi_frames(hass, entry, admin, ids)
+    await remove_entry(hass, entry, admin, ids)
 
     key = existing_signal(hass)
     entry = await setup_defaults(hass)
     assert await installed_module(client, admin, ids) == digest
     frames = await signal_frames(hass, entry, admin, ids, key)
 
-    assert await hass.config_entries.async_unload(entry.entry_id)
-    await hass.config_entries.async_remove(entry.entry_id)
-    assert PANEL not in await ws_call(admin, next(ids), "get_panels")
+    await remove_entry(hass, entry, admin, ids)
     hass.states.async_remove(key)
     entity_registry.async_get(hass).async_remove(key)
     print(
@@ -278,6 +291,7 @@ async def first_use(hass, client, admin, ids):
         "empty": empty,
         "frames": frames,
         "bluetooth": bluetooth,
+        "wifi": wifi,
     }
 
 

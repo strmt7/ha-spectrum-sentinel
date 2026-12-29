@@ -3,8 +3,12 @@
 import asyncio
 import gzip
 import json
+import sys
+from functools import partial
 from hashlib import sha256
+from unittest.mock import patch
 
+import wifi_hwsim
 from ha_bluetooth import (
     BEACON,
     advertise,
@@ -17,6 +21,7 @@ from ha_lifecycle import count_entity
 from habluetooth import BaseHaRemoteScanner, BluetoothScanningMode
 from homeassistant.helpers import entity_registry
 from marketplace_smoke import PANEL
+from wifi_station_fixture import attr, message, n
 
 ATTRIBUTES = {
     "device_class": "signal_strength",
@@ -141,6 +146,115 @@ async def bluetooth_frames(hass, entry, admin, ids):
         )
     print(
         "PASS: Bluetooth zero, reading, pause, removal and return agreed with the entity"
+    )
+    return frames
+
+
+async def wifi_frames(hass, entry, admin, ids):
+    """No APs. Pair independent in-use survey counters on the first interface."""
+    runtime = entry.runtime_data
+    integration = sys.modules[type(runtime).__module__]
+    kernel = sys.modules[f"custom_components.{DOMAIN}.nl80211"]
+    flags = sys.modules[f"custom_components.{DOMAIN}.wifi_interface_flags"]
+    entity = count_entity(entry, "wifi_observations")
+    frames = []
+    inventory = kernel.PhyInventory(
+        channels=tuple(
+            kernel.PhyChannel(phy, 1, 5180000, False, tx_limit_mbm=2300)
+            for _, _, phy, _, _ in wifi_hwsim.RADIOS
+        )
+    )
+    counts = {"up": 3, "down": 2, "unknown": 0}
+
+    def dump(family, command, index, deadline, *, wdev=None):
+        reply = wifi_hwsim.dump(family, command, index, deadline, wdev=wdev)
+        if command != 50 or index != 2 or sample is None:
+            return reply
+        # mac80211_hwsim supplied no survey. These counters and noise
+        # values are a separate simulation of a driver with that feature.
+        active, busy = sample
+        info = (
+            n(1, 5180) + n(2, -96, "b") + attr(3) + n(4, active, "Q") + n(5, busy, "Q")
+        )
+        return [message(51, n(3, index), n(153, wdev, "Q"), attr(84, info))]
+
+    with (
+        patch.object(
+            kernel,
+            "read_snapshot",
+            side_effect=partial(kernel.read_snapshot, dump=dump),
+        ) as read,
+        patch.object(
+            kernel,
+            "read_station_snapshot",
+            new=partial(kernel.read_station_snapshot, dump=wifi_hwsim.dump),
+        ),
+        patch.object(kernel, "read_phy_inventory", return_value=inventory),
+        patch.object(
+            flags, "read_flags", return_value={"state": "reported", "counts": counts}
+        ),
+    ):
+        for at, (sample, percent) in enumerate(
+            (
+                (None, None),
+                ((100, 25), None),
+                ((200, 25), 0),
+                ((300, 49), 24),
+                (None, None),
+                ((500, 60), None),
+                ((600, 97), 37),
+            )
+        ):
+            await runtime.async_refresh()
+            if not at:
+                runtime.wifi_hardware._next_due = runtime.wifi_link._next_due = None
+                await runtime.wifi_hardware.async_refresh()
+                await runtime.wifi_link.async_refresh()
+            frame = await ws_call(
+                admin, next(ids), DOMAIN + "/snapshot", view="summary"
+            )
+            assert read.call_count == at + 1
+            [wifi] = frame["wifi_sources"]
+            assert wifi["backend"] == "nl80211" and wifi["state"] == "waiting"
+            assert wifi["count"] is frame["trends"][-1]["wifi"] is None
+            assert hass.states.get(entity.entity_id).state == "unavailable"
+            assert frame["alarm"] is None and not frame["power_sources"]
+            assert frame["wifi_hardware"]["interfaces"]["counts"] == counts
+            assert wifi["interface_total"] == 5 and len(wifi["interfaces"]) == 4
+            for row in wifi["interfaces"]:
+                assert not row["channels"] and row["tx_queue"]["backlog_packets"] == 0
+                assert row["tx_levels"] == [
+                    {"mbm": 0 if row["local_phy"] % 2 else 2000}
+                ]
+                if row["name"] != "radio-2" or sample is None:
+                    assert not row["survey"]
+            primary = next(
+                row for row in wifi["interfaces"] if row["name"] == "radio-2"
+            )
+            if sample:
+                [reading] = primary["survey"]
+                assert reading["frequency_mhz"] == 5180 and reading["noise_dbm"] == -96
+                assert reading["busy_pct"] == percent
+                if percent is None:
+                    assert reading["busy_issue"] == "baseline"
+                else:
+                    assert reading["busy_ms"] == percent and reading["active_ms"] == 100
+            frames.append(frame)
+
+    # Same VM's iw listing with no survey. Exercise the local fallback in
+    # Core, without calling an OS command or changing the relay contract.
+    with patch.object(integration, "run_iw", new=wifi_hwsim.iw):
+        await runtime.async_refresh()
+        fallback = await ws_call(admin, next(ids), DOMAIN + "/snapshot", view="summary")
+        [wifi] = fallback["wifi_sources"]
+        assert wifi["backend"] == "iw" and wifi["state"] == "waiting"
+        assert len(wifi["interfaces"]) == 4 and wifi["count"] is None
+        assert all(
+            row["tx_queue"] == {"backlog_bytes": 0, "backlog_packets": 0}
+            for row in wifi["interfaces"]
+        )
+    print(
+        "PASS: empty Wi-Fi cache kept zero, busy, missing and resumed surveys separate from settings"
     )
     return frames
 

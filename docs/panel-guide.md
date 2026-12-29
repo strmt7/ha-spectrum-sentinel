@@ -192,10 +192,16 @@ for each frequency in use. **Transmit** is the driver’s power limit.
 much power the adapter is sending. **Unknown** means Home Assistant
 couldn’t confirm a value for that frequency.
 
-Some adapters report their settings even when they can’t measure
-channel activity. Look under **Wi-Fi channel settings** or **Channel
-and transmit power** for the limit at each link’s control frequency.
-For example, a 12.5 dBm setting and a 17.5 dBm limit can both be correct.
+**0% busy** means the adapter reported no busy time during the interval
+shown. A missing percentage means there’s no comparable interval yet.
+After a gap, wait for a second reading. An adapter can report noise
+and busy time even when there are no saved networks.
+
+The driver may also show a **Transmit power setting** while the radio
+is idle. A 0 dBm setting tells you nothing about channel activity.
+Look under **Wi-Fi channel settings** or **Channel and power settings**
+for the limit at each link’s control frequency. A 12.5 dBm setting
+and a 17.5 dBm limit can both be correct.
 
 With one Wi-Fi source, **Sources** shows its name without a menu.
 If the selected source disappears, its readings disappear too. Choose

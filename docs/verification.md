@@ -1039,6 +1039,7 @@ each direction and follow it. Save the failing screen before stopping.
 | --- | --- |
 | Fresh install | Without adapters, check the visible link to Devices & services, then open Source status. Count entries, including inactive ones. Keep explanations of interface counts and saved mesh data off screen when neither is present. |
 | Bluetooth only | Open a zero address count. Confirm one address, a pause with a saved report, the adapter link on removal and new values after return. Go back to the same control. |
+| Wi-Fi without saved networks | Start with adapter settings and an empty queue. Check 0%, then 24% busy. Clear both noise and busy time when the survey disappears. Wait for a second reading before showing 37%. Return to the updated Overview meter. |
 | One signal sensor, fresh install and upgrade | Show the reading once. Open About these readings, follow the measurement and return to it. Verify that View signal sensors filters the list and Back restores it. Open the count, lose the reading, restore it and return. Check focus after each trip. |
 | New tab before restart | Replay the released server’s rejected request and full response. Disconnect, replace the socket and check that scoped summaries resume. Verify both opt-outs and the same sensor journey. |
 | Open v0.16.0 tab | Keep the released JavaScript loaded. Verify that unscoped requests show the new sensor value after restart, that the earlier event disappears and that a new power rise is visible. |
@@ -1066,3 +1067,26 @@ survives removal. The replacement reports −55 dBm and 8 dBm respectively.
 No address or device name should appear in the response. A paused
 scanner can still have a recent report. The test does not use a physical
 proxy, assess received power accuracy or change any scan settings.
+
+### Wi-Fi on first use
+
+The [installed integration fixture](../tests/marketplace_panel.py)
+replays the [five simulated interfaces](evidence/device-compatibility/hwsim.md)
+after a fresh setup. It adds a **synthetic** inventory with a single
+5,180 MHz channel per adapter and a 23 dBm limit. The operating channel
+data on the first interface is also synthetic. The VM supplied no survey.
+Use the real Netlink parser and WebSocket projection. Check that opening
+the summary never triggers another read.
+
+Keep the access point count unavailable in the history and the entity
+throughout. Retain the selected interface as the group rotates. With
+the first usable survey, expect −96 dBm noise and no busy percentage.
+Two equal busy counters over 100 ms of active time give a valid 0%.
+After losing a survey, clear the visible readings and accessible meter
+value. Check the power **setting**, the **limit** and the **noise floor**
+independently. None supplies a live spectrum reading or an alarm.
+
+The [DOM replay](../tests/installed_panel.mjs) also selects the second
+interface and checks its 0 dBm setting. The Core test independently
+switches to the simulated local `iw` listing and requires the same
+empty backlog without retaining an interval from another reader.
