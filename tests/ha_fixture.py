@@ -2,6 +2,7 @@
 
 import probatio
 from aiohttp import ClientWSTimeout
+from homeassistant import config_entries
 from homeassistant.helpers import config_validation as cv
 
 DOMAIN = "spectrum_observatory"
@@ -9,6 +10,20 @@ RF_EVENT = f"{DOMAIN}_power_rise"
 EVIDENCE_COMMAND = f"{DOMAIN}/export_rise"
 ABSENT_EVIDENCE = "0" * 32
 ORIGIN = "http://127.0.0.1:8123"
+
+
+async def check_single_entry(hass, entry):
+    """Core should decline a second setup without disturbing the current one."""
+    runtime = entry.runtime_data
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    assert result["type"] == "abort"
+    assert result["reason"] == "single_instance_allowed", result["reason"]
+    assert result["translation_domain"] == "homeassistant"
+    assert entry.unique_id == DOMAIN
+    assert hass.config_entries.async_entries(DOMAIN) == [entry]
+    assert entry.runtime_data is runtime
 
 
 def form_values(flow):

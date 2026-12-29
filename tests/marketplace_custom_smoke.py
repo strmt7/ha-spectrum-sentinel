@@ -21,7 +21,7 @@ from zipfile import ZipFile
 
 from aiohttp import ClientSession, web
 from core_target import require_core
-from ha_fixture import form_values, login_ws, ws_call
+from ha_fixture import check_single_entry, form_values, login_ws, ws_call
 from ha_lifecycle import check_failed_stop
 from homeassistant import config_entries, loader
 from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
@@ -254,6 +254,7 @@ async def remove_entry(hass, entry, admin, ids):
 async def first_use(hass, client, admin, ids):
     """Keep the first checks for different installations independent."""
     entry = await ready_entry(hass)
+    await check_single_entry(hass, entry)
     digest = await installed_module(client, admin, ids)
     empty = await ws_call(admin, next(ids), DOMAIN + "/snapshot", view="summary")
     assert empty["alarm"] is None and not empty["feed_enabled"]

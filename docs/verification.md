@@ -1104,7 +1104,13 @@ and [options flow](https://github.com/home-assistant/frontend/blob/20261125.7/sr
    covered the panel. Check that the only pending change is the new
    test home's listener going from unset to IPv4 loopback. Confirm that
    change in the dialog. Stop on any other configuration.
-2. Open Settings and Configure. Check the history warning,
+2. Open Settings. Require the existing entry's **Configure** button
+   and no **Add hub** action. Home Assistant uses
+   [`single_config_entry`](https://contributors.home-assistant.io/blog/2024/02/26/single-instance-only-manifest-option/)
+   to hide the extra action. The [Core check](../tests/ha_fixture.py)
+   also tries a second setup after a fresh install and after upgrade.
+   Expect `single_instance_allowed` from Core and the same running entry.
+   Open Configure. Check the history warning,
    expand both sections and verify the saved fields. Submit unchanged
    settings. Require the same runtime, event and five entity identities.
    Return to Overview through Home Assistant's sidebar.

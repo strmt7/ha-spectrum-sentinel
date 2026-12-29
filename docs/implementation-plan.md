@@ -318,7 +318,13 @@ dialog, expanded sensor and receiver fields and return from Settings.
 Inspect the saved values in Core independently of the visible form.
 The [first attempt](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52589203993/job/162725967456)
 reached the installed panel but Home Assistant asked to confirm the
-test home's loopback address. Check the exact change before proceeding.
+test home's loopback address. After confirming that exact change, the
+[next run](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52591129770/job/162732641517)
+showed an **Add hub** button that could never succeed. The integration
+now declares its single entry to Home Assistant. Fresh install and
+upgrade tests check Core refuses a second entry without replacing the
+running one. The browser test must also find the gear inside the row's
+own shadow root and reach the saved options.
 
 **Opening a source.** The 80cc2f2 phone capture showed Bluetooth setup
 above the requested signal. Its desktop counterpart put a working

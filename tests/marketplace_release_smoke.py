@@ -28,6 +28,7 @@ from core_target import require_core
 from ha_fixture import (
     EVIDENCE_COMMAND,
     ORIGIN,
+    check_single_entry,
     fixture_access_token,
     form_values,
     login_ws,
@@ -646,6 +647,7 @@ async def restart(root, release, key):
         signal = existing_signal(hass)
         assert await hass.config_entries.async_setup(entry.entry_id)
         assert entry.state is config_entries.ConfigEntryState.LOADED
+        await check_single_entry(hass, entry)
         runtime = entry.runtime_data
         assert runtime.wifi_hardware is None and runtime.wifi_link is None
         check_automation(hass, entry, has_rise=False)

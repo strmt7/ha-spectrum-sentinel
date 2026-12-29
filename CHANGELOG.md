@@ -7,6 +7,8 @@ Assistant when prompted. A restart or a change to data sources clears
 the panel’s in-memory history and restarts baseline learning. Renaming
 the integration or saving unchanged settings keeps your events.
 
+- After setup, Home Assistant no longer offers to add a second hub.
+  Use the gear next to Spectrum Observatory to change its settings.
 - When you reopen settings, **External receivers** and **Signal sensors**
   show the saved choices. A collapsed section could previously look empty
   even when the integration was using your settings.

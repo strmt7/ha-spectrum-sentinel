@@ -2,6 +2,7 @@
  * WebDriver in one page at a time. Never read credentials or change form data. */
 function frontendControl(step, action) {
   function* elements(root, selector) {
+    if (root.shadowRoot) yield* elements(root.shadowRoot, selector);
     for (const element of root.querySelectorAll("*")) {
       if (element.matches(selector)) yield element;
       if (element.shadowRoot) yield* elements(element.shadowRoot, selector);
@@ -19,7 +20,7 @@ function frontendControl(step, action) {
   function visible(element) {
     return element?.checkVisibility({ visibilityProperty: true, opacityProperty: true });
   }
-  const inside = (parent, selector) => find(selector, visible, parent);
+  const inside = (parent, selector) => parent ? find(selector, visible, parent) : null;
   const field = (tag, name) => find(tag, el => el.schema?.name === name);
   const section = name => inside(field("ha-form-expandable", name), "#summary");
   const checkbox = name => inside(field("ha-form-boolean", name), "ha-checkbox");
@@ -81,9 +82,19 @@ function frontendControl(step, action) {
         return find("#sidebar-panel-spectrum-observatory", visible);
       case "settings":
         return settings();
-      case "configure":
-        return inside(find("ha-config-entry-row", row => row.data?.entry?.domain === "spectrum_observatory"),
-          'ha-icon-button[slot="end"]');
+      case "configure": {
+        const page = find("ha-config-integration-page");
+        if (!page) return null;
+        const entry = find("ha-config-entry-row",
+          row => row.data?.entry?.domain === "spectrum_observatory", page);
+        if (!entry?.manifest) return null;
+        if (!entry.manifest.single_config_entry || find("ha-button",
+          el => visible(el) && el.textContent.trim() === "Add hub", page)) {
+          throw Error("Home Assistant still offers to add another hub");
+        }
+        const button = inside(entry, 'ha-icon-button[slot="end"]');
+        return button?.label === "Configure" ? button : null;
+      }
       case "warning":
         return find("p", el => visible(el) && el.textContent.includes("Save any events") &&
           el.textContent.includes("history") && el.textContent.includes("baseline"));
