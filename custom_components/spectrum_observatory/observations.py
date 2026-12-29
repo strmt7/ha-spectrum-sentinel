@@ -1107,6 +1107,15 @@ class _ScannerStatus:
 
 
 @dataclass(frozen=True, slots=True)
+class _ScannerAlias:
+    """Keep the last known transport even when a check omits optional details."""
+
+    slot: int
+    after: float | None
+    scanner_type: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
 class _Scanner:
     slot: int
     after: float | None
@@ -1498,7 +1507,7 @@ class BluetoothCache:
         self._confirmed_sources: set[bytes] = set()
         self._scanner_revision: str | None = None
         self._next_group = 0
-        self._aliases: dict[bytes, tuple[int, float | None]] = {}
+        self._aliases: dict[bytes, _ScannerAlias] = {}
         self._scanners: list[tuple[_Scanner, _Selection | None]] = []
         self._scanner_state: str | None = None
         self._unidentified_at: float | None = None
@@ -1550,24 +1559,23 @@ class BluetoothCache:
         aliases = {
             key: alias for key, alias in self._aliases.items() if partial or key in keys
         }
-        occupied = {slot for slot, _ in aliases.values()}
+        occupied = {alias.slot for alias in aliases.values()}
         capacity = MAX_BLE_ROSTER if rotate and partial else limit
         slots = iter(slot for slot in range(1, capacity + 1) if slot not in occupied)
         members = {}
-        for source, (key, index) in candidates.items():
+        for source, (key, _) in candidates.items():
             if key not in aliases:
                 slot = next(slots, None)
                 if slot is None:
                     continue
-                aliases[key] = (slot, self._roster_checked)
-            slot, after = aliases[key]
-            members[source] = (slot, after, index)
+                aliases[key] = _ScannerAlias(slot, self._roster_checked)
+            members[source] = aliases[key]
 
         group = {}
         next_group = 0
         if rotate and members:
             # Sort by anonymous slot, not the manager's enumeration order.
-            ordered = sorted(members, key=lambda source: members[source][0])
+            ordered = sorted(members, key=lambda source: members[source].slot)
             groups = (len(ordered) + MAX_BLE_SCANNERS - 1) // MAX_BLE_SCANNERS
             number = self._next_group % groups
             start = number * MAX_BLE_SCANNERS
@@ -1582,19 +1590,33 @@ class BluetoothCache:
                     "scanner_identified": len(ordered),
                 }
             for source in ordered[start : start + MAX_BLE_SCANNERS]:
-                statuses[source] = _scanner_status(inventory[members[source][2]])
+                statuses[source] = _scanner_status(inventory[candidates[source][1]])
 
         # Off-page identities still participate in signal continuity and
         # replacement checks, without retaining any scanner object.
-        registered = {
-            source: _Scanner(slot, after, statuses.get(source))
-            for source, (slot, after, _) in members.items()
-        }
+        registered = {}
+        for source, alias in members.items():
+            status = statuses.get(source)
+            kind = status.scanner_type if status else None
+            if kind is not None and kind != alias.scanner_type:
+                key = candidates[source][0]
+                after = alias.after
+                if alias.scanner_type is not None:
+                    # The cache and registration list have no shared generation.
+                    # A different transport makes even this check's records
+                    # ambiguous. Keep the aggregate, but wait for a later report.
+                    after = steady if after is None else max(after, steady)
+                    if key in self._confirmed_sources:
+                        # A partial roster cannot publish a revision. Remember
+                        # the break even if this type is absent on the next pass.
+                        self._scanner_revision = None
+                alias = aliases[key] = _ScannerAlias(alias.slot, after, kind)
+            registered[source] = _Scanner(alias.slot, alias.after, status)
         self._aliases = aliases
         if not partial:
             # One random label for the whole registration set. Keep the existing
             # bounded keys private, even when a slot is reused between polls.
-            if keys != self._confirmed_sources:
+            if keys != self._confirmed_sources or self._scanner_revision is None:
                 self._confirmed_sources = keys
                 self._scanner_revision = token_bytes(8).hex()
             group["scanner_revision"] = self._scanner_revision

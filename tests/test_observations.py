@@ -653,6 +653,158 @@ class BluetoothCheckTests(unittest.TestCase):
         cache.record([new], scanners=2, at=1007, steady=107, scanner_inventory=[a, b])
         self.assertEqual(cache.scanner_paths(107)[0]["selected_age_s"], 1)
 
+    def test_scanner_type_change_quarantines_only_ambiguous_cache_records(self):
+        cache = BluetoothCache(enabled=True)
+        local = SimpleNamespace(
+            source="private-local", details=SimpleNamespace(scanner_type="uart")
+        )
+        proxy = SimpleNamespace(
+            source="private-proxy", details=SimpleNamespace(scanner_type="remote")
+        )
+        records = [
+            SimpleNamespace(source=local.source, time=99, rssi=-38, tx_power=0),
+            SimpleNamespace(source=proxy.source, time=99, rssi=-62, tx_power=-10),
+        ]
+
+        def read(now, *inventory):
+            cache.record(
+                records,
+                scanners=2,
+                at=900 + now,
+                steady=now,
+                scanner_inventory=inventory,
+            )
+            return cache.snapshot(now), cache.scanner_paths(now)
+
+        initial, rows = read(100, local, proxy)
+        self.assertEqual(rows[1]["selected_dbm"], -62)
+        # A proxy update can change capabilities and temporarily hide the type.
+        proxy.current_mode = "active"
+        proxy.connectable = True
+        proxy.details.scanner_type = "unknown"
+        unchanged, (_, earlier) = read(110, proxy, local)
+        self.assertEqual(unchanged["scanner_revision"], initial["scanner_revision"])
+        self.assertNotIn("scanner_type", earlier)
+        self.assertEqual(earlier["cached_tx_dbm"], -10)
+
+        # The same source now identifies a different transport. Even a record
+        # at the exact check time cannot be assigned across that boundary.
+        usb = SimpleNamespace(
+            source=proxy.source, details=SimpleNamespace(scanner_type="usb")
+        )
+        records.append(
+            SimpleNamespace(source=usb.source, time=120, rssi=-51, tx_power=8)
+        )
+        changed, (sibling, replacement) = read(120, usb, local)
+        self.assertEqual(replacement["scanner_type"], "usb")
+        self.assertEqual(replacement["state"], "no_selected")
+        self.assertEqual(replacement["selected_count"], 0)
+        self.assertFalse(
+            {"selected_dbm", "earlier_signal_dbm", "cached_tx_dbm"} & replacement.keys()
+        )
+        self.assertEqual((sibling["selected_dbm"], sibling["cached_tx_dbm"]), (-38, 0))
+        self.assertEqual((changed["count"], changed["unmatched_count"]), (3, 2))
+        self.assertNotEqual(changed["scanner_revision"], initial["scanner_revision"])
+        self.assertEqual(cache.signal_history(120)[-1]["unmatched_reports"], 1)
+
+        records.append(
+            SimpleNamespace(source=usb.source, time=121, rssi=-74, tx_power=0)
+        )
+        fresh, (_, current) = read(130, local, usb)
+        self.assertEqual(fresh["scanner_revision"], changed["scanner_revision"])
+        self.assertEqual((fresh["count"], fresh["unmatched_count"]), (4, 2))
+        self.assertEqual(
+            (
+                current["selected_count"],
+                current["selected_dbm"],
+                current["cached_tx_dbm"],
+            ),
+            (1, -74, 0),
+        )
+        self.assertEqual(cache.signal_history(130)[-1]["contributing_scanners"], 1)
+        self.assertNotIn("private-", repr(cache.__dict__))
+        self.assertEqual(cache.snapshot(159)["unmatched_count"], 2)
+        self.assertEqual(cache.snapshot(159.01)["unmatched_count"], 1)
+
+    def test_partial_scanner_type_conflict_survives_missing_details_until_confirmation(
+        self,
+    ):
+        cache = BluetoothCache(enabled=True)
+        scanner = SimpleNamespace(
+            source="private-a", details=SimpleNamespace(scanner_type="usb")
+        )
+        other = SimpleNamespace(
+            source="private-b", details=SimpleNamespace(scanner_type="remote")
+        )
+        record = SimpleNamespace(time=99, rssi=-56, source=scanner.source)
+
+        def read(now, *inventory):
+            cache.record(
+                [record],
+                scanners=2,
+                at=900 + now,
+                steady=now,
+                scanner_inventory=inventory,
+            )
+            return cache.snapshot(now), cache.scanner_paths(now)[0]
+
+        before, _ = read(100, scanner, other)
+        scanner.details.scanner_type = "uart"
+        partial, row = read(110, scanner)
+        self.assertNotIn("scanner_revision", partial)
+        self.assertNotIn("selected_dbm", row)
+        scanner.details = None
+        restored, row = read(120, other, scanner)
+        self.assertNotEqual(before["scanner_revision"], restored["scanner_revision"])
+        self.assertEqual(restored["unmatched_count"], 1)
+        self.assertEqual(row["selected_count"], 0)
+        scanner.details = SimpleNamespace(scanner_type="uart")
+        record.time = 121
+        current, row = read(130, scanner, other)
+        self.assertEqual(restored["scanner_revision"], current["scanner_revision"])
+        self.assertEqual(row["selected_dbm"], -56)
+        self.assertNotIn("unmatched_count", current)
+
+    def test_rotating_scanner_type_checks_keep_the_existing_detail_budget(self):
+        cache = BluetoothCache(enabled=True)
+        reads = []
+
+        class Adapter:
+            def __init__(self, number):
+                self.source = f"private-{number}"
+                self.kind = "remote"
+
+            @property
+            def details(self):
+                reads.append(self.source)
+                return SimpleNamespace(scanner_type=self.kind)
+
+        roster = [Adapter(i) for i in range(17)]
+        record = SimpleNamespace(time=99, rssi=-55, source=roster[-1].source)
+
+        def read(now, size):
+            reads.clear()
+            cache.record(
+                [record],
+                scanners=17,
+                at=900 + now,
+                steady=now,
+                scanner_inventory=roster if now % 20 == 0 else roster[::-1],
+            )
+            self.assertEqual(len(reads), size)
+            return cache.snapshot(now)
+
+        first = read(100, 16)["scanner_revision"]
+        self.assertEqual(read(110, 1)["scanner_revision"], first)
+        self.assertEqual(cache.scanner_paths(110)[0]["selected_dbm"], -55)
+        roster[-1].kind = "usb"
+        self.assertEqual(read(120, 16)["scanner_revision"], first)
+        changed = read(130, 1)
+        self.assertNotEqual(changed["scanner_revision"], first)
+        self.assertEqual(changed["unmatched_count"], 1)
+        self.assertEqual(cache.scanner_paths(130)[0]["selected_count"], 0)
+        self.assertEqual(read(140, 16)["unmatched_count"], 1)
+
     def test_scanner_revision_tracks_confirmed_registrations_only(self):
         cache = BluetoothCache(enabled=True)
         a, b, replacement = (SimpleNamespace(source=f"private-{i}") for i in range(3))

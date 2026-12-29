@@ -146,13 +146,30 @@ The notice describes the first confirmed change. It stays even if the
 count returns to 18. Scanner numbers can be reused, so check the adapter
 type when you return to live reports. The panel can also flag a different
 registration under the same number and adapter type. A hardware swap
-that keeps the same registration can go unnoticed.
+that keeps both the source ID and the reported type can go unnoticed.
 
 Choose **Back to live reports** or press Escape to return to the latest
 group with your filter intact. If your scanner is in another group, the
 search will keep checking as the groups change. Live updates continue
 throughout. The review stays in this panel only. Leaving the workspace,
 hiding the page, losing access or losing the scanner list clears it.
+
+### When a scanner changes type
+
+If Home Assistant changes a scanner from **Remote** to **USB**, for
+example, a saved reading could belong to either adapter. The address
+still counts in **Bluetooth nearby**. The scanner row waits for a new
+report before showing signal strength or advertiser transmit power.
+When both checks are complete, older records count toward **Reports
+with no scanner match** until they expire or Home Assistant replaces
+them. This count stays hidden during a window reset.
+
+The check compares the last two known [scanner types](https://github.com/Bluetooth-Devices/habluetooth/blob/v7.2.1/src/habluetooth/models.py)
+for the same source. Only USB, UART and remote are comparable. A missing
+type, a change in scan mode or a different number of free slots alone
+doesn't establish a change. For a rotating list, the integration can
+detect a type change only when it next reads that scanner's details.
+It cannot establish exactly when the hardware changed.
 
 ### Incomplete groups
 
@@ -199,10 +216,13 @@ A change of group alone does not break the signal chart.
 A complete, nonempty list includes `ble.scanner_revision` in the
 administrator snapshot. These 16 random hexadecimal characters refer to
 the entire list. They contain no device information. The value changes
-when a check confirms different registrations or the cache starts over.
+when a check confirms different registrations, a known scanner changes
+type or the cache starts over.
 Reordering the same list, rotating groups and receiving new advertisements
 leave it unchanged. An incomplete list omits the field and keeps the last
-confirmed set for the next comparison. Nothing is written to disk.
+confirmed set for the next comparison. If a scanner on that set changes
+type during a partial check, the next complete list gets a new revision.
+Nothing is written to disk.
 
 The administrator overview summarizes how many registered scanners supplied
 selected records only when attribution is complete. A missing selection

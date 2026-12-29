@@ -1580,6 +1580,55 @@ async def check_scanner_selection(hass, admin, ids, entry):
                 print(
                     "PASS: Bluetooth scanner handoff split signal history and preserved the address count"
                 )
+
+            # Retain the manager's two discoveries and its count. Change only
+            # the reported transport under the same registration source.
+            usb = SimpleNamespace(
+                source=newcomer_id, details=SimpleNamespace(scanner_type="usb")
+            )
+            with patch.object(bluetooth, "async_current_scanners", return_value=[usb]):
+                runtime._read_bluetooth_cache()
+                runtime.async_publish()
+                changed = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+            [local] = scanner_rows(changed)
+            assert local["scanner_type"] == "usb" and local["state"] == "no_selected"
+            assert local["selected_count"] == 0
+            assert (
+                not {"selected_dbm", "cached_tx_dbm", "earlier_signal_dbm"}
+                & local.keys()
+            )
+            assert (
+                changed["ble"]["scanner_revision"] != handoff["ble"]["scanner_revision"]
+            )
+            assert changed["ble"]["count"] == changed["ble"]["unmatched_count"] == 2
+            assert hass.states.get(sensor).state == "2"
+            runtime._read_bluetooth_cache()
+            returned = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+            [remote] = scanner_rows(returned)
+            assert remote["scanner_type"] == "remote" and remote["selected_count"] == 0
+            assert (
+                returned["ble"]["scanner_revision"]
+                != changed["ble"]["scanner_revision"]
+            )
+            advertise(replacement, -53, beacon_address=rotated)
+            runtime._read_bluetooth_cache()
+            recovered = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+            [fresh] = scanner_rows(recovered)
+            assert fresh["selected_count"] == 1 and fresh["selected_dbm"] == -53
+            assert (
+                recovered["ble"]["count"] == 2
+                and recovered["ble"]["unmatched_count"] == 1
+            )
+            assert (
+                recovered["ble"]["scanner_revision"]
+                == returned["ble"]["scanner_revision"]
+            )
+            for snapshot in (changed, returned, recovered):
+                assert snapshot["alarm"] is None
+                assert "02:00:00:00:" not in json.dumps(snapshot)
+            print(
+                "PASS: scanner transport changes retained addresses and required new source readings"
+            )
             extra_ids = []
             for i in range(17 - len(bluetooth.async_current_scanners(hass))):
                 ident = f"02:00:00:00:03:{i:02X}"

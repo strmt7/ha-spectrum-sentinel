@@ -8,9 +8,9 @@ reviewed support profile for a physical spectrum receiver.
 
 **Next engineering change**
 
-Verify the [UI-3 report changes](#ui-3-receiver-reports) against both
-controls. After parity, review [Wi-Fi and scanner continuity](#obs-1-wi-fi-and-bluetooth-continuity)
-across incomplete updates and adapter replacement. Start the
+Continue [Wi-Fi and scanner continuity](#obs-1-wi-fi-and-bluetooth-continuity)
+with Wi-Fi identity and counter resets across incomplete interface
+listings. Keep the Bluetooth transport check in the native matrix. Start the
 [usability study](#ux-1-first-use-and-accessibility) as soon as a consenting
 new user is available. If a session reveals a misleading reading, fix it
 ahead of structural work. Do not wait for hardware to improve the passive
@@ -134,13 +134,17 @@ All 53 focused filter, refresh and warning cases passed after extraction.
 
 **Row updates.** The filter change is isolated at
 [1111910](https://github.com/strmt7/ha-spectrum-sentinel/commit/1111910d76037b53d826b429764f57f57021ba4e).
-The next change moves row creation, keys, ordering and expanded times
-to `ReportRows`. Each table considers only its own mounted rows for reuse.
-All 53 focused cases passed again. Before closing UI-3, compare the
-complete test names with 6582472 and check [both workloads](verification.md#comparing-hosted-runners)
-on both architectures. Require the 66 later rows and open sensor times
-to survive the scanner group leaving and returning. Review the search
-and settings links in the hosted phone and desktop captures.
+[4bcbaeb](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52542209531)
+moved row creation, keys, ordering and expanded times to `ReportRows`.
+All 753 earlier panel tests and both new cases passed. All 66 later
+rows and the open sensor times survived scanner removal and return
+on both architectures. The search and settings captures matched the
+previous revision. Of 263 captures, four others differed by seven or
+eight pixels each. The [paired workloads](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52542209575)
+showed search edit p95 down 8.3% on AMD64 and 6.9% on ARM64 against
+6582472. Reopening warnings took 0.48 and 0.27 ms longer at p95,
+respectively. Peak RSS stayed within 1% of that control. This closes
+the extraction checks below. First-use observation remains open.
 
 1. Capture the current warning behavior. Move the related tests to a
    focused mesh suite imported by the existing entry point. Compare test
@@ -217,6 +221,18 @@ new profile describe the installation mode, visible provider, driver API,
 units, timestamp source, limits and failure states. Distinguish documented,
 synthetic, replayed, isolated Core and observed hardware evidence. No
 vendor count or kernel listing proves device coverage.
+
+**Bluetooth transport changes.** At 4bcbaeb the same source ID could
+carry an old signal and advertiser TX power from a proxy into a USB
+scanner row. Three [regression cases](../tests/test_observations.py)
+failed before the fix and passed afterward. They cover missing metadata,
+partial registration lists, a local sibling, reordered groups and the
+16-scanner detail limit. [Attribution now waits for a newer record](bluetooth-scanner-paths.md#when-a-scanner-changes-type)
+when the reported transport changes. The [Core fixture](../tests/ha_smoke.py)
+keeps the manager's selected advertisements and substitutes USB details
+for one check. This simulates a change in classification. Physical
+firmware updates and swaps retaining the same source and type remain
+unqualified.
 
 - **Wi-Fi.** Trace `nl80211.py`, `observations.py`, `wifi_hardware.py`,
   `wifi_link.py`, `wifi_worker.py` and `remote_wifi.py`. Add an independent,

@@ -33,6 +33,9 @@ the integration or saving unchanged settings keeps your events.
 - **Sources** shows how Bluetooth signal strength changes over time.
   Addresses without a usable signal still count. The chart leaves a gap
   when a check is missed or no new reports arrive.
+- When a Bluetooth scanner changes type, its row waits for a new report.
+  Older readings still count toward nearby activity and won’t appear
+  under the replacement adapter.
 - Compare Wi-Fi channels and adapter reports where the driver provides
   them. Saved results, link readings and radio settings stay separate.
   Refreshing the panel does not start a scan.
