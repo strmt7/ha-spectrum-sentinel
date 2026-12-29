@@ -686,7 +686,18 @@ all 24 events. Hold the reload open across two edits and check the five
 [entity states](https://github.com/home-assistant/core/blob/2026.12.3/homeassistant/helpers/entity.py#L1161-L1170)
 in Home Assistant. All must be unavailable and all three expiry timers
 must stop. A separate test simulates a platform refusing a manual unload
-and checks that the readings and timers return.
+and checks that the readings and timers return with the same sensor
+subscription.
+
+For the opt-out test, pause the Wi-Fi cache, inventory and link tasks.
+Queue a new sensor, save the change, then change and remove a tracked
+sensor before yielding to the event loop. Add another sensor while
+Core is waiting to reload. Require zero changes, removals or registry
+lookups by the previous observer. All three tasks must be cancelled
+before platform unload. A worker thread already reading a driver may
+finish its bounded call. The test checks cancellation of the waiting
+tasks and rejection of late results. Re-enable observation and check
+that only the new sensor subscription is active.
 
 For both power and telemetry, the test holds back the last byte of a
 local upload. It changes the key or disables input, then finishes the

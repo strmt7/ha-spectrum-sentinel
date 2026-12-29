@@ -171,6 +171,21 @@ the two-column rule. Check [selector precedence](https://developer.mozilla.org/e
 and verify actual cell positions. Keep the time, channel and each
 measurement together where space permits. Recheck the SNR example in
 `external-help-phone`, wide and narrow tables, search and keyboard return.
+At [aa84dca](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52498778264)
+all 723 panel tests and four Core jobs passed. The focused report at
+320 pixels with enlarged text took 272 pixels of height, down from 384.
+The 328 archive files matched the public ZIP.
+
+**Stopping observation when settings change.** Home Assistant
+[schedules update listeners](https://github.com/home-assistant/core/blob/2026.12.4/homeassistant/config_entries.py#L2897-L2907)
+and [runs cleanup on successful unload](https://contributors.home-assistant.io/core/quality-scale/config-entry-unloading/).
+With the reload held open on isolated Core 2026.12.2, the old observer
+processed one change, one removal and two registry lookups after opt-out.
+The [lifecycle test](../tests/ha_lifecycle.py) now sees zero of each.
+All three waiting Wi-Fi tasks cancel before unload. Re-enabling creates
+a fresh subscription. A refused manual unload retains the existing one
+and a rename keeps all 24 events. The [test limits](verification.md)
+distinguish task cancellation from stopping a running driver call.
 
 Keep release and upstream review separate.
 The next work is a quality review of the app and repository. Use the

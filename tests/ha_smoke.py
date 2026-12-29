@@ -32,6 +32,7 @@ from ha_fixture import (
 from ha_lifecycle import (
     check_collector_rotation,
     check_entry_rename,
+    check_observation_opt_out,
     check_rapid_options,
     check_rise_retention,
     count_entity,
@@ -186,7 +187,7 @@ async def check_managed_budgets(hass, observer):
     registry = entity_registry.async_get(hass)
     with patch.object(probe, "_registry", wraps=registry) as watched:
         lookup = watched.async_get
-        probe.async_start()
+        probe.async_start(is_current=lambda: True)
         try:
             for event in events:
                 probe._async_added(event)
@@ -217,7 +218,7 @@ async def check_managed_budgets(hass, observer):
             probe.async_stop()
 
         lookup.reset_mock()
-        probe.async_start()
+        probe.async_start(is_current=lambda: True)
         try:
             probe._async_added(events[0])
             probe._async_added(SimpleNamespace(data=dict(events[0].data)))
@@ -241,7 +242,7 @@ async def check_managed_change_scope(hass, observer_type):
     registry = entity_registry.async_get(hass)
     probe = observer_type(hass)
     fixtures = []
-    probe.async_start()
+    probe.async_start(is_current=lambda: True)
     try:
         for i in range(9):
             fixtures.append(signal_fixture(hass, f"fixture_change_scope_{i}"))
@@ -283,7 +284,7 @@ async def check_managed_change_scope(hass, observer_type):
             changed.assert_called_once()
             assert changed.call_args.args == (replacement,)
             probe.async_stop()
-            probe.async_start()
+            probe.async_start(is_current=lambda: True)
             changed.reset_mock()
             hass.states.async_set(replacement, "-51", HA_SIGNAL_ATTRS)
             await hass.async_block_till_done()
@@ -429,7 +430,7 @@ async def check_managed_registry_reassignment(hass, observer_type):
     cached = hass.states.get(entity_id)
     old = registry.async_get(entity_id)
     observer = observer_type(hass)
-    observer.async_start()
+    observer.async_start(is_current=lambda: True)
     try:
         observer.async_tick()
         [initial] = observer.summary(time.monotonic())
@@ -1710,7 +1711,7 @@ async def check_disabled_signal_hint(hass, runtime, admin, ids):
     sensor = items[-1]
     hint = [{"state": "waiting", "disabled_signal": True}]
     probe = type(runtime.managed_signals)(hass)
-    probe.async_start()
+    probe.async_start(is_current=lambda: True)
     try:
         # Isolate a registry page from the other fixtures. All entries and
         # subsequent registry lookups still use Core's real entity registry.
@@ -5212,6 +5213,9 @@ async def run(config_dir):
                     await check_entry_rename(hass, entry)
                     await check_collector_rotation(
                         hass, client, entry, key, admin, admin_ids
+                    )
+                    await check_observation_opt_out(
+                        hass, entry, integration, signal_fixture
                     )
                     await check_rapid_options(
                         hass, entry, integration, admin, admin_ids

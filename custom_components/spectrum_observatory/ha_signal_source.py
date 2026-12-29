@@ -1,6 +1,7 @@
 """Observe signal reports already in Home Assistant's in-memory state machine."""
 
 from asyncio import Handle, get_running_loop
+from collections.abc import Callable
 from contextlib import ExitStack
 from itertools import islice
 from secrets import token_hex
@@ -43,6 +44,7 @@ class ManagedSignalSource:
         if len(selected) > MAX_TRACKED or len(set(selected)) != len(selected):
             raise ValueError("Invalid signal sensor selection")
         self._selected = tuple(selected)
+        self._is_current: Callable[[], bool] | None = None
         self._waiting: dict[str, str] = {}
         self._disabled_id: str | None = None
         self._hass = hass
@@ -61,11 +63,12 @@ class ManagedSignalSource:
 
     @property
     def active(self):
-        return self._listeners is not None
+        # A queued addition can run before Core dispatches the options listener.
+        return self._is_current is not None and self._is_current()
 
     @callback
-    def async_start(self):
-        if self.active:
+    def async_start(self, *, is_current: Callable[[], bool]):
+        if self._listeners is not None:
             return
         with ExitStack() as listeners:
             if not self._selected:
@@ -87,14 +90,14 @@ class ManagedSignalSource:
             # in this temporary marker is derived from the registry or host.
             self.revision = token_hex(8)
             self._listeners = listeners.pop_all()
+            self._is_current = is_current
 
     @callback
     def async_stop(self):
+        self._is_current = None
         listeners, self._listeners = self._listeners, None
         self.revision = None
         self._changes = None
-        if listeners is not None:
-            listeners.close()
         if self._drain is not None:
             self._drain.cancel()
             self._drain = None
@@ -106,6 +109,8 @@ class ManagedSignalSource:
         self._entries = None
         self._examined = 0
         self._added_budget = ADDED_PER_TICK
+        if listeners is not None:
+            listeners.close()
 
     def _check_resume(self):
         epoch = observation_clock.suspend_epoch()
@@ -118,15 +123,16 @@ class ManagedSignalSource:
             self._epoch = epoch
 
     def summary(self, steady, *, now=None):
-        if self.active:
-            self._check_resume()
+        if not self.active:
+            return []
+        self._check_resume()
         rows = self._reports.summary(
             steady,
             now=time() if now is None else now,
-            selected=self._selected if self.active else (),
+            selected=self._selected,
             waiting=self._waiting,
         )
-        if self.active and not rows and self._disabled_id is not None:
+        if not rows and self._disabled_id is not None:
             return [{"state": "waiting", "disabled_signal": True}]
         return rows
 
@@ -194,6 +200,8 @@ class ManagedSignalSource:
     def _read_additions(self):
         self._drain = None
         pending, self._pending = self._pending, {}
+        if not self.active:
+            return
         self._check_resume()
         now, steady = time(), monotonic()
         for key in pending:

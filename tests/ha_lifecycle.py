@@ -452,13 +452,16 @@ def reading_timers(entry):
 async def check_refused_unload(hass, entry, integration, entities):
     """Keep the original runtime usable if platforms decline a manual unload."""
     runtime = entry.runtime_data
+    source = runtime.managed_signals
+    revision = source.revision
+    assert source.active and revision
     before = {eid: hass.states.get(eid).state for eid in entities.values()}
     timers = reading_timers(entry)
     assert all(timer and not timer.cancelled() for timer in timers)
 
     async def refuse(manager, target, platforms):
         assert target is entry and platforms == integration.PLATFORMS
-        assert not runtime.active
+        assert not runtime.active and source.active
         assert all(hass.states.get(eid).state == "unavailable" for eid in before)
         assert all(timer.cancelled() for timer in timers)
         return False
@@ -466,9 +469,116 @@ async def check_refused_unload(hass, entry, integration, entities):
     with patch.object(type(hass.config_entries), "async_unload_platforms", refuse):
         assert not await integration.async_remove_entry(hass, entry)
     assert entry.runtime_data is runtime and runtime.active
+    assert source.active and source.revision == revision
     assert {eid: hass.states.get(eid).state for eid in before} == before
     assert all(timer and not timer.cancelled() for timer in reading_timers(entry))
     print("PASS: declined unload restored five readings and three expiry timers")
+
+
+@asynccontextmanager
+async def hold_reload(hass, entry):
+    """Stop one options reload before Core has begun unloading platforms."""
+    reload_started = asyncio.Event()
+    allow_reload = asyncio.Event()
+    reloads = 0
+    reload_entry = type(hass.config_entries).async_reload
+
+    async def delayed_reload(manager, entry_id, *args, **kwargs):
+        nonlocal reloads
+        if entry_id == entry.entry_id:
+            reloads += 1
+            reload_started.set()
+            await allow_reload.wait()
+        return await reload_entry(manager, entry_id, *args, **kwargs)
+
+    with patch.object(type(hass.config_entries), "async_reload", delayed_reload):
+        try:
+            yield reload_started
+        finally:
+            allow_reload.set()
+            await asyncio.wait_for(hass.async_block_till_done(), 12)
+    assert reloads == 1, reloads
+
+
+async def check_observation_opt_out(hass, entry, integration, signal_fixture):
+    """Neither queued events nor pending reads can outlive an opt-out."""
+    old = entry.runtime_data
+    source = old.managed_signals
+    revision = source.revision
+    initial = dict(entry.options)
+    disabled = dict(
+        initial, use_ha_signal_strength=False, use_local_wifi=False, use_bluetooth=False
+    )
+
+    def readers():
+        return old.refresh_task, old.wifi_hardware_task, old.wifi_link_task
+
+    await asyncio.wait_for(asyncio.gather(*readers()), 9)
+    waiting = asyncio.Event()
+    started = set()
+
+    async def hold_read(*args, **kwargs):
+        started.add(asyncio.current_task())
+        if len(started) == 3:
+            waiting.set()
+        await asyncio.Event().wait()
+
+    with (
+        patch.object(integration, "read_wifi_cache", hold_read),
+        patch.object(old.wifi_hardware, "async_refresh", hold_read),
+        patch.object(old.wifi_link, "async_refresh", hold_read),
+    ):
+        old.async_tick()
+        await asyncio.wait_for(waiting.wait(), 2)
+        assert started == set(readers()) and old._wifi_pending
+        reports = source._reports
+        reports.clear()
+        source._watch_tracked()
+        tracked = signal_fixture(hass, "tracked_at_opt_out")
+        await asyncio.sleep(0)
+        assert tracked in reports.ids()
+        async with hold_reload(hass, entry) as reload_started:
+            with (
+                patch.object(source, "_registry", wraps=source._registry) as registry,
+                patch.object(
+                    reports, "observe_change", wraps=reports.observe_change
+                ) as changed,
+                patch.object(reports, "forget", wraps=reports.forget) as removed,
+            ):
+                queued = signal_fixture(hass, "queued_at_opt_out")
+                assert queued in source._pending and source._drain is not None
+                assert hass.config_entries.async_update_entry(entry, options=disabled)
+                # Same turn as Save, before Core dispatches the update listener.
+                assert not source.summary(time.monotonic())
+                hass.states.async_set(tracked, "unavailable")
+                hass.states.async_remove(tracked)
+                await asyncio.wait_for(reload_started.wait(), 2)
+                late = signal_fixture(hass, "after_opt_out")
+                old.async_tick()
+                await asyncio.sleep(0)
+                counts = (
+                    changed.call_count,
+                    removed.call_count,
+                    registry.async_get.call_count,
+                )
+                assert counts == (0, 0, 0), counts
+                assert all(task.cancelled() for task in started)
+                assert not old._wifi_pending and started == set(readers())
+                assert (
+                    not source.active and source.revision is source._is_current is None
+                )
+                assert source._drain is source._changes is source._listeners is None
+                assert not source._pending and not reports.ids()
+            for key in (tracked, queued, late):
+                hass.states.async_remove(key)
+                entity_registry.async_get(hass).async_remove(key)
+    assert entry.runtime_data.managed_signals is None
+    assert hass.config_entries.async_update_entry(entry, options=initial)
+    await asyncio.wait_for(hass.async_block_till_done(), 12)
+    fresh = entry.runtime_data.managed_signals
+    assert fresh.active and fresh.revision and fresh.revision != revision
+    assert not source.active and not reports.ids()
+    print("PASS: opt-out stopped sensor events and three pending reads before unload")
 
 
 async def check_rapid_options(hass, entry, integration, admin, ids):
@@ -504,20 +614,7 @@ async def check_rapid_options(hass, entry, integration, admin, ids):
             "backend": "nl80211",
         }
 
-    reload_started = asyncio.Event()
-    allow_reload = asyncio.Event()
-    reloads = 0
-    reload_entry = type(hass.config_entries).async_reload
-
-    async def delayed_reload(manager, entry_id, *args, **kwargs):
-        nonlocal reloads
-        if entry_id == entry.entry_id:
-            reloads += 1
-            reload_started.set()
-            await allow_reload.wait()
-        return await reload_entry(manager, entry_id, *args, **kwargs)
-
-    with patch.object(type(hass.config_entries), "async_reload", delayed_reload):
+    async with hold_reload(hass, entry) as reload_started:
         try:
             assert old.wifi_hardware is not None
             with (
@@ -538,7 +635,7 @@ async def check_rapid_options(hass, entry, integration, admin, ids):
             states = {
                 name: hass.states.get(eid).state for name, eid in entities.items()
             }
-            assert set(states.values()) == {"unavailable"}, (states, reloads)
+            assert set(states.values()) == {"unavailable"}, states
             assert all(timer.cancelled() for timer in timers)
             watch = hass.states.get(entities["expected_receiver_not_reporting"])
             assert "not_reporting" not in watch.attributes
@@ -557,10 +654,7 @@ async def check_rapid_options(hass, entry, integration, admin, ids):
                 error="not_loaded",
             )
         finally:
-            allow_reload.set()
             unsubscribe()
-            await asyncio.wait_for(hass.async_block_till_done(), 12)
-    assert reloads == 1, reloads
     current = entry.runtime_data
     assert current is not old and current is hass.data[DOMAIN]
     assert current.ready and current.current_options and dict(current.options) == final

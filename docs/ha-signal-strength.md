@@ -89,7 +89,9 @@ my list and choose automatically**. That option is also how to return
 to automatic selection at any time.
 
 To pause observation and keep your choices, turn off **Signal strength
-sensors**. The list alone won't turn it back on.
+sensors** and save. Spectrum Observatory ignores queued sensor updates
+as soon as Home Assistant saves the change. The sensors themselves keep
+working. Your list is ready when you turn observation back on.
 
 ## Why did a reading disappear?
 

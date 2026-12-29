@@ -144,9 +144,22 @@ class Runtime:
         self.async_withdraw_readings()
         self._reload_pending = True
         try:
+            self.async_cancel_reads()
+            if self.managed_signals is not None:
+                try:
+                    self.managed_signals.async_stop()
+                except Exception:
+                    _LOGGER.exception("Could not remove a signal sensor subscription")
             await hass.config_entries.async_reload(entry.entry_id)
         finally:
             self._reload_pending = False
+
+    @callback
+    def async_cancel_reads(self):
+        """Stop pending reads without waiting for Core to unload the platforms."""
+        for task in (self.refresh_task, self.wifi_hardware_task, self.wifi_link_task):
+            if task is not None and not task.done():
+                task.cancel()
 
     @property
     def digest(self):
@@ -542,9 +555,12 @@ class Runtime:
     @property
     def active(self):
         """Fence callbacks even while Core is waiting to start an options reload."""
-        return (
-            self.ready and self.current_options and self.hass.data.get(DOMAIN) is self
-        )
+        return self.ready and self._owns_observations()
+
+    def _owns_observations(self):
+        # A manual unload can be refused. Retain sensor continuity until it
+        # succeeds, unless the user has already changed the settings.
+        return self.current_options and self.hass.data.get(DOMAIN) is self
 
     @property
     def current_options(self):
@@ -605,7 +621,7 @@ async def async_add_entry(hass, entry):
             )
         if runtime.managed_signals is not None:
             resources.callback(runtime.managed_signals.async_stop)
-            runtime.managed_signals.async_start()
+            runtime.managed_signals.async_start(is_current=runtime._owns_observations)
         resources.callback(runtime.ble.clear)
         resources.callback(entry.add_update_listener(runtime.async_options_updated))
         resources.callback(runtime.async_cancel_receiver_timer)
@@ -616,13 +632,7 @@ async def async_add_entry(hass, entry):
         runtime.async_tick()
     except (Exception, asyncio.CancelledError):
         runtime.ready = False
-        for task in (
-            runtime.refresh_task,
-            runtime.wifi_hardware_task,
-            runtime.wifi_link_task,
-        ):
-            if task is not None:
-                task.cancel()
+        runtime.async_cancel_reads()
         try:
             resources.close()
         except Exception:
