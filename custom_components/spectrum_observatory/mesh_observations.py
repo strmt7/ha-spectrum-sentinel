@@ -36,10 +36,13 @@ ENTRY_STATES = (
 MAX_COUNT = (1 << 53) - 1  # Exact integers on the sidebar wire.
 _ACCESS_ERRORS = (
     AttributeError,
+    ConnectionError,
     ImportError,
     IndexError,
     KeyError,
+    ReferenceError,
     RuntimeError,
+    TimeoutError,
     TypeError,
     ValueError,
 )
@@ -501,6 +504,7 @@ def _zwave_roots(registry, devices, entry_id):
 def _zwave_client(hass, entry):
     """Resolve the controller via HA's device registry and Z-Wave helpers."""
     from homeassistant.components.zwave_js.helpers import (
+        DriverNotReadyError,
         async_get_config_entry_from_node,
         async_get_node_from_device_id,
     )
@@ -517,6 +521,9 @@ def _zwave_client(hass, entry):
                 and node.client.driver.controller.own_node is node
             ):
                 return node.client, False
+        except DriverNotReadyError:
+            # Every device of this entry shares the same missing driver.
+            return None, False
         except (ValueError, KeyError, IndexError, StopIteration):
             # A device may have left the driver since registration.
             continue

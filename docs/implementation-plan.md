@@ -316,6 +316,23 @@ loss and recovery. The [reverse case](observation-continuity.md#what-changed)
 replaced the Bluetooth provider during a single Wi-Fi read. The
 advertiser sensor recovered and the late Wi-Fi result left the last
 trend point intact. Both passed in the isolated local Core fixture.
+The [four native jobs at 7b5b047](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52524447045)
+also passed.
+
+**Controller recovery.** Home Assistant distinguishes a
+[driver still starting](https://github.com/home-assistant/core/blob/2026.12.4/homeassistant/components/zwave_js/helpers.py#L410-L463)
+from a single device that has left. Count device lookups during driver loss
+with a full registry. Stop at the first driver error for that entry, keep
+looking after a missing node and check the next controller. Follow a lost
+cache reference and an interrupted Matter list through the admin snapshot
+and recovery. Keep working readings and history, remove old values for
+the failed source and disclose a closed connection only when confirmed.
+On isolated Core 2026.12.2, the [fixture](../tests/mesh_ha_smoke.py)
+counted 256 lookups at 7b5b047 and one after the change. A simulated
+loss of the Z-Wave connection object originally stopped the refresh.
+The admin summary now drops that controller’s readings and an interrupted
+Matter list together, preserves the second controller and Thread router,
+and shows both recoveries at the next check. All 25 mesh cases passed.
 
 Keep release and upstream review separate.
 The next work is a quality review of the app and repository. Use the

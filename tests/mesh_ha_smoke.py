@@ -11,6 +11,7 @@ from itertools import count
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
+from weakref import proxy
 
 import bellows.types as bellows_types
 import zigpy_deconz.types as deconz_types
@@ -23,6 +24,7 @@ from homeassistant.bootstrap import async_setup_hass
 from homeassistant.components.matter import MatterEntryData
 from homeassistant.components.zha.const import DATA_ZHA
 from homeassistant.components.zha.helpers import HAZHAData
+from homeassistant.components.zwave_js import helpers as zwave_helpers
 from homeassistant.helpers import device_registry as dr
 from homeassistant.runner import RuntimeConfig
 from marketplace_smoke import COMPONENT, DOMAIN, SRC
@@ -295,6 +297,50 @@ def check_otbr_states(hass, module, router):
     )
 
 
+def check_driver_startup(hass, entry, client, module):
+    """A missing node is local to one device. A missing driver affects the entry."""
+    registry = dr.async_get(hass)
+    home = client.driver.controller.home_id
+    missing, root = (
+        registry.async_get_or_create(
+            config_entry_id=entry.entry_id,
+            identifiers={("zwave_js", f"{home}-{node_id}")},
+        )
+        for node_id in (2, 1)
+    )
+    devices = [missing]
+    devices.extend(
+        SimpleNamespace(
+            id=f"gone-{i}",
+            config_entry_id=entry.entry_id,
+            via_device_id=None,
+            disabled_by=None,
+        )
+        for i in range(module.MAX_NODES - 1)
+    )
+    devices.append(root)
+    with (
+        patch.object(dr, "async_entries_for_config_entry", return_value=devices),
+        patch.object(
+            zwave_helpers,
+            "async_get_node_from_device_id",
+            wraps=zwave_helpers.async_get_node_from_device_id,
+        ) as resolve,
+    ):
+        with patch.object(client, "driver", None):
+            result = module._zwave_client(hass, entry)
+            assert resolve.call_count == 1, resolve.call_count
+            assert result == (None, False)
+        devices[:] = [missing, root]
+        resolve.reset_mock()
+        assert module._zwave_client(hass, entry) == (client, False)
+        assert [call.args[1] for call in resolve.call_args_list] == [
+            missing.id,
+            root.id,
+        ]
+    print("PASS: one lookup while Z-Wave starts and recovery past a missing node")
+
+
 async def check_models(hass, entries, module):
     """Probe only the native caches already constructed in this harness."""
     zha, zwave, matter, router = entries
@@ -313,8 +359,7 @@ async def check_models(hass, entries, module):
     assert module._zwave_client(hass, zwave) == (client, False)
     with patch.object(controller.own_node, "is_controller_node", False):
         assert module._zwave_client(hass, zwave) == (None, False)
-    with patch.object(client, "driver", None):
-        assert module._zwave_client(hass, zwave) == (None, False)
+    check_driver_startup(hass, zwave, client, module)
     registry = dr.async_get(hass)
     root = registry.async_get_or_create(
         config_entry_id=zwave.entry_id,
@@ -498,6 +543,72 @@ async def check_models(hass, entries, module):
     print(
         "PASS: native Z-Wave replacement, Matter limits, missing fields and counter resets"
     )
+
+
+async def check_cache_loss(hass, session, admin, ids, runtime, module):
+    """Lose two caches in one pass without losing the other controller."""
+    first = hass.config_entries.async_loaded_entries("zwave_js")[0].runtime_data.client
+    [server] = hass.config_entries.async_loaded_entries("matter")
+    matter = server.runtime_data.adapter.matter_client
+    second = seed_zwave(hass, session)
+    cache = runtime.mesh = module.MeshCache(hass)
+    start = time.monotonic() - 2 * module.CHECK_INTERVAL
+
+    async def read(step):
+        elapsed = step * module.CHECK_INTERVAL
+        cache.refresh(at=1800000000 + elapsed, steady=start + elapsed)
+        data = await ws_call(admin, next(ids), f"{DOMAIN}/snapshot", view="summary")
+        assert "private detail" not in json.dumps(data)
+        rows = [r for r in data["receiver_paths"]["rows"] if r["kind"] == "mesh_cache"]
+        assert any(
+            r["family"] == "thread_router" and r["state"] == "loaded" for r in rows
+        )
+        controllers = {r["source"]: r for r in rows if r["family"] == "zwave"}
+        assert controllers["Controller 2"]["background_dbm"] == [[0, -95]]
+        return (
+            controllers["Controller 1"],
+            [r for r in rows if r["family"].startswith("matter")],
+            data["mesh_history"],
+        )
+
+    try:
+        before, original, _ = await read(0)
+        assert before["rx"] == 0 and len(original) == 3
+
+        class Socket:
+            closed = False
+
+        socket = Socket()
+        with (
+            patch.object(first, "_client", proxy(socket)),
+            patch.object(
+                matter, "get_nodes", side_effect=ConnectionResetError("private detail")
+            ),
+        ):
+            del socket
+            failed, [inventory], _ = await read(1)
+            assert inventory["node_list_unavailable"] is True
+            for row in (failed, inventory):
+                assert row["state"] == "unavailable"
+                assert (
+                    not {"rx", "background_dbm", "channels", "server_connected"}
+                    & row.keys()
+                )
+        after, restored, history = await read(2)
+        assert after["background_dbm"] == before["background_dbm"]
+        assert len(restored) == 3 and all(r["state"] == "reported" for r in restored)
+        assert history["zwave"] == [[0, "reported"], [1, "partial"], [2, "reported"]]
+        assert history["matter"] == [
+            [0, "reported"],
+            [1, "unavailable"],
+            [2, "reported"],
+        ]
+        print(
+            "PASS: lost Z-Wave and Matter caches spared sibling readings and recovered"
+        )
+    finally:
+        del hass.config_entries._entries[second.entry_id]
+        runtime.mesh = module.MeshCache(hass)
 
 
 async def check_matter_inventory(hass, client, admin, ids, runtime, module):
@@ -913,6 +1024,7 @@ async def exercise(hass):
                 )
                 await check_mixed_matter(hass, client, admin, ids, runtime, module)
                 await check_reused_slots(hass, client, admin, ids, runtime, module)
+                await check_cache_loss(hass, client, admin, ids, runtime, module)
                 matter_client = fixture_entries[2].runtime_data.adapter.matter_client
                 zwave_client = fixture_entries[1].runtime_data.client
                 sockets = (matter_client.connection._ws_client, zwave_client._client)

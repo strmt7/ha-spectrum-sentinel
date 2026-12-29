@@ -144,6 +144,11 @@ The first means Home Assistant reported a closed connection. The second
 means Spectrum Observatory couldn’t read the saved diagnostics. Neither
 warning tells you whether a physical device has stopped working.
 
+While a Z-Wave driver starts, Spectrum Observatory skips the rest of that
+controller’s devices and tries again at the next 30-second check. Other
+controllers keep their own reports. A single missing device won’t stop the
+search for a controller.
+
 **Device list unavailable** means the Matter server was connected, but
 Spectrum Observatory couldn't verify the list of devices. Readings from
 that server stay hidden until a complete list is available. Use **View

@@ -1,5 +1,6 @@
 """Contracts for the passive companion-integration cache readers."""
 
+import asyncio
 import unittest
 from types import SimpleNamespace as Obj
 from unittest.mock import Mock, patch
@@ -1049,6 +1050,59 @@ class MeshObservationTests(unittest.TestCase):
         [restored] = read()
         self.assertIn("channel_rssi_dbm", restored)
         self.assertNotIn("node_list_unavailable", restored)
+
+    def test_interrupted_matter_list_expires_and_retries_only_when_due(self):
+        class Client:
+            connection = Obj(connected=True)
+            _nodes = {1: endpoint_record({"0/54/3": 11, "0/54/4": -67})}
+
+        class Entry:
+            state = "loaded"
+            client = Client()
+
+        entry = Entry()
+        self.helper_clients(lambda: entry)
+        nodes = list(entry.client._nodes.values())
+        entry.client.get_nodes = Mock(
+            side_effect=[
+                nodes,
+                TimeoutError("private"),
+                ConnectionResetError("private"),
+                nodes,
+            ]
+        )
+
+        def lookup(domain, **kwargs):
+            return [entry] if domain == "matter" else []
+
+        cache = MeshCache(Obj(config_entries=Obj(async_entries=lookup)))
+
+        def read(t):
+            cache.refresh(at=1000 + t, steady=t)
+            rows, history = cache.snapshot(t)
+            self.assertNotIn("private", repr((rows, history)))
+            [row] = [r for r in rows if r.get("source")]
+            return row
+
+        before = read(0)
+        failed = read(30)
+        self.assertIs(failed["node_list_unavailable"], True)
+        self.assertNotIn("server_connected", failed)
+        self.assertNotIn("channel_rssi_dbm", failed)
+        self.assertEqual(read(59)["check_age_s"], 29)
+        self.assertEqual(entry.client.get_nodes.call_count, 2)
+        self.assertEqual(read(60)["outage_revision"], failed["outage_revision"])
+        restored = read(90)
+        self.assertEqual(restored["channel_rssi_dbm"], before["channel_rssi_dbm"])
+        self.assertNotIn("outage_revision", restored)
+        self.assertEqual(
+            cache.history(90)["matter"],
+            ((0, "reported"), (1, "unavailable"), (3, "reported")),
+        )
+        for error in (asyncio.CancelledError, AssertionError, MemoryError):
+            entry.client.get_nodes.side_effect = error
+            with self.assertRaises(error):
+                read(120)
 
     def test_matter_list_growth_cannot_extend_the_node_walk(self):
         class Changing:
