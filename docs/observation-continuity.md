@@ -414,7 +414,7 @@ as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).
 
 ## Adapter airtime
 
-**Sources → Wi-Fi channel observations** shows receive and transmit
+**Sources → Wi-Fi channels** shows receive and transmit
 time when reported by the selected adapter. Each bar uses the same
 driver-reported active time on the operating channel. An interval can
 include 0 ms of reception. An absent direction has no bar. When there
@@ -469,8 +469,17 @@ also selects its adapter, even if it was the only one listed. A missing
 reading clears the bars. If that frequency drops out of the list, you
 can choose another one or wait for it to return. The panel keeps the
 [selection and keyboard focus](https://www.w3.org/WAI/WCAG22/Understanding/on-input.html)
-when the adapters or frequencies change order. A stale report, a
-replacement adapter or a change of viewer resets the frequency.
+when the adapters or frequencies change order. If a partial list leaves
+out the adapter, the bars disappear until the same adapter returns.
+A complete list without that adapter, a stale report, a replacement
+adapter or a change of viewer resets the frequency.
+
+If only one other channel still reports airtime, select it under
+**Frequency** to see its readings. The chart then shows the frequency
+next to the active time. You can also follow **View airtime at …**
+from Overview. If the frequency changes while you press that shortcut,
+[release it](https://www.w3.org/WAI/WCAG22/Understanding/pointer-cancellation.html)
+and select the new reading.
 
 [Linux sends each timer separately](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/wireless/nl80211.c#L13203-L13229).
 For example, [mt76](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/drivers/net/wireless/mediatek/mt76/mac80211.c#L1266-L1285)

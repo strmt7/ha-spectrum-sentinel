@@ -263,6 +263,24 @@ the default jumping from 2,437 to 2,412 MHz as a new timer arrived.
 Keep the visible choice stable. Only wait for a missing frequency if
 the reader picked it. Check the [phone fixture](../tests/sidebar_browser.py)
 with 425 ms on the selected radio and 1 ms on the other.
+[Chrome at 0fabff9](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52517729968/job/162479069795)
+kept focus through the gap and restored 425 ms. The 320 px capture
+at 125% text showed the missing frequency and no old bars.
+
+**Changes during a Wi-Fi reading.** Select a frequency and omit that
+adapter from a partial report. Bring it back with the same identity,
+then with a new revision. Change a group to one operating channel.
+Keep the chosen frequency distinct from the one still reporting.
+On Overview, hold a shortcut while its frequency or purpose changes.
+Check the release and the next press with touch and mouse, then return
+from Sources. Keep focus when only the counters or their order change.
+Five [selection](../tests/panel/selection.mjs) and
+[shortcut](../tests/panel/wifi-shortcuts.mjs) cases failed on 0fabff9.
+They passed after separating the frequency choice from the chart and
+checking the destination of each shortcut. A sixth case checks that a
+new press on a named frequency overrides an earlier selection. Inspect
+`wifi-airtime-single-phone.png` after choosing the remaining 915.005 MHz
+channel with the keyboard. Its reported receive time is zero.
 
 Keep release and upstream review separate.
 The next work is a quality review of the app and repository. Use the

@@ -892,6 +892,8 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
     return done(field.value === '5955' && bars.querySelector('meter')?.value === 425
       ? 'ok' : 'Returning frequency did not restore the chosen radio');
   }
+  if (step === 'single' && (field.options.length !== 2 || field.options[1].value !== '915.005'))
+    return done('The remaining channel is not available in the picker');
   const plot = get('wifi-airtime');
   const note = get('wifi-airtime-note');
   plot.scrollIntoView({block:'center', behavior:'instant'});
@@ -3648,13 +3650,13 @@ return !get('page-sources').hidden && root.activeElement === title &&
     )
 
 
-def check_radio_swap(post, width):
-    """Release on the same spot after another radio takes over timing."""
+def check_radio_swap(post, width, *, retune=False):
+    """Release on the same spot after the named radio or frequency changes."""
     position = post(
         "/execute/async",
         {
             "script": """
-const done = arguments[0], scenario = {};
+const [retune, done] = arguments, scenario = {};
 const root = loadFixture('radio-secondary', true, scenario).shadowRoot;
 const position = button => {
   button.scrollIntoView({block:'center', behavior:'instant'});
@@ -3664,15 +3666,16 @@ const position = button => {
     button.scrollWidth <= button.clientWidth + 1 && root.elementFromPoint(x,y) === button ? [x,y] : null;
 };
 requestAnimationFrame(() => {
-  const first = root.getElementById('wifi-radio-link');
-  window.radioSwap = {root, scenario, first, position};
+  const id = retune ? 'wifi-airtime-link' : 'wifi-radio-link';
+  const first = root.getElementById(id);
+  window.radioSwap = {root, scenario, first, position, id, retune};
   first.addEventListener('pointerdown', event => {
     if (event.isTrusted) scenario.pointer = event.pointerType;
   }, {once:true});
-  done(first.textContent.endsWith('Radio 2') && position(first));
+  done(first.textContent.endsWith(retune ? '5,180 MHz' : 'Radio 2') && position(first));
 });
 """,
-            "args": [],
+            "args": [retune],
         },
     )
     if not position:
@@ -3691,8 +3694,8 @@ requestAnimationFrame(() => {
             "/execute/async",
             {
                 "script": """
-const done = arguments[0], {root, scenario} = window.radioSwap;
-scenario.swap = true;
+const done = arguments[0], {root, scenario, retune} = window.radioSwap;
+scenario[retune ? 'retune' : 'swap'] = true;
 root.getElementById('refresh').click();
 requestAnimationFrame(() => requestAnimationFrame(() => done(true)));
 """,
@@ -3706,11 +3709,11 @@ requestAnimationFrame(() => requestAnimationFrame(() => done(true)));
         {
             "script": """
 const [pointer, done] = arguments;
-const {root, scenario, first, position} = window.radioSwap;
+const {root, scenario, first, position, id, retune} = window.radioSwap;
 requestAnimationFrame(() => {
-  const button = root.getElementById('wifi-radio-link');
+  const button = root.getElementById(id);
   if (scenario.pointer !== pointer || first.isConnected || !root.getElementById('page-sources').hidden ||
-      !button.textContent.endsWith('Radio 1'))
+      !button.textContent.endsWith(retune ? '5,955 MHz' : 'Radio 1'))
     return done({pointer:scenario.pointer, first:first.isConnected, focus:root.activeElement?.id, text:button.textContent});
   done(position(button));
 });
@@ -3727,13 +3730,15 @@ requestAnimationFrame(() => {
         "/execute/async",
         {
             "script": """
-const done = arguments[0], {root, scenario} = window.radioSwap;
+const done = arguments[0], {root, scenario, retune} = window.radioSwap;
 delete window.radioSwap;
 const get = id => root.getElementById(id);
 requestAnimationFrame(() => {
-  if (root.activeElement !== get('wifi-title') || get('wifi-select').value !== 'Home Assistant:Radio 1' ||
-      get('wifi-radio').hidden) return done(false);
-  scenario.swap = false;
+  const radio = retune ? 'Home Assistant:Radio 3' : 'Home Assistant:Radio 1';
+  const chart = retune ? !get('wifi-airtime').hidden && get('wifi-airtime-note').textContent.includes('5,955 MHz') &&
+    get('wifi-airtime-bars').querySelector('meter')?.value === 421 : !get('wifi-radio').hidden;
+  if (root.activeElement !== get('wifi-title') || get('wifi-select').value !== radio || !chart) return done(false);
+  scenario[retune ? 'retune' : 'swap'] = false;
   get('refresh').click();
   requestAnimationFrame(() => {
     get('wifi-title').nextElementSibling.click();
@@ -3750,7 +3755,8 @@ requestAnimationFrame(() => {
         raise AssertionError(
             f"Wrong adapter or return after {pointer} input at {width}px"
         )
-    print(f"PASS: {pointer} release during a Wi-Fi radio swap at {width}px")
+    change = "frequency change" if retune else "radio swap"
+    print(f"PASS: {pointer} release during a Wi-Fi {change} at {width}px")
 
 
 def check_link_navigation(post, width, capture=None):
@@ -9228,6 +9234,7 @@ def exercise(root, session, output):
             check_radio_return(post, width)
             check_overview_shortcut(post, width)
             check_radio_swap(post, width)
+            check_radio_swap(post, width, retune=True)
             check_adapter_press(post, width)
             check_link_navigation(post, width)
             check_measurement_return(post, width)
@@ -10885,7 +10892,7 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
     ):
         raise AssertionError("Could not choose airtime on the default radio")
     press_key(post, "\ue010")
-    for step in ("missing", "back"):
+    for step in ("missing", "back", "single"):
         result = post(
             "/execute/async", {"script": WIFI_AIRTIME_REFRESH, "args": [step]}
         )
@@ -10896,7 +10903,35 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
                 output / "wifi-airtime-missing-phone.png",
                 screenshot(root, session, 320, 1080),
             )
-    print("PASS: Wi-Fi airtime kept the chosen adapter and recovered its frequency")
+    press_key(post, "\ue010")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+          const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+          const get = id => root.getElementById(id);
+          const title = get('wifi-airtime-title'), note = get('wifi-airtime-note');
+          get('wifi-airtime').scrollIntoView({block:'center', behavior:'instant'});
+          const style = getComputedStyle(title);
+          const ring = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
+          return root.activeElement === title && get('wifi-airtime-control').hidden &&
+            get('wifi-airtime-bars').querySelector('meter')?.value === 0 &&
+            /915[.,]005 MHz/.test(note.textContent) && ring > 0 &&
+            title.getBoundingClientRect().bottom + ring < note.getBoundingClientRect().top &&
+            document.documentElement.scrollWidth <= innerWidth + 1;
+        """,
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Choosing the last remaining channel lost focus or displayed the wrong reading"
+        )
+    save_capture(
+        output / "wifi-airtime-single-phone.png", screenshot(root, session, 320, 1080)
+    )
+    print(
+        "PASS: Wi-Fi airtime recovered its frequency and accepted a single channel by keyboard"
+    )
     result = post("/execute/async", {"script": WIFI_COUNTS, "args": []})
     if result != "ok":
         raise AssertionError(result)
@@ -11378,6 +11413,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
     check_radio_return(post, 320)
     check_overview_shortcut(post, 320)
     check_radio_swap(post, 320)
+    check_radio_swap(post, 320, retune=True)
     check_adapter_press(post, 320)
     check_link_navigation(
         post,

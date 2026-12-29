@@ -1276,7 +1276,8 @@
         const other = { ...radio, name: 'radio-2', airtime_by_channel: [
           rows[0], { frequency_mhz: 5955, airtime_ms: { active: 500, rx: 1 } },
         ] };
-        const chosen = scenario.step === 'missing' ? { ...radio, airtime_by_channel: rows.slice(0, 2) } : radio;
+        const chosen = scenario.step === 'single' ? { ...radio, airtime_by_channel: undefined, survey: [rows[0]] }
+          : scenario.step === 'missing' ? { ...radio, airtime_by_channel: rows.slice(0, 2) } : radio;
         scoped.wifi_sources = [{ ...source, interfaces: [other, chosen] }];
       }
       if (mode === 'channel-search' && scenario.revision) {
@@ -1297,6 +1298,13 @@
         scoped.wifi_sources = [{ ...source, interface_total: 6, interfaces: [...source.interfaces, ...interfaces] }];
       }
       if (mode === 'radio-secondary' && scenario.removeSecondary) scoped.wifi_sources = overview.wifi_sources;
+      if (mode === 'radio-secondary' && scenario.retune) {
+        const [source] = data.wifi_sources;
+        const [primary, timing, channel] = source.interfaces;
+        scoped.wifi_sources = [{ ...source, interfaces: [primary, timing, { ...channel,
+          survey: [{ frequency_mhz: 5955, airtime_ms: { active: 500, rx: 421 } }],
+        }] }];
+      }
       if (mode === 'radio-secondary' && scenario.swap) {
         const [source] = data.wifi_sources;
         const [primary, timing, channel] = source.interfaces;

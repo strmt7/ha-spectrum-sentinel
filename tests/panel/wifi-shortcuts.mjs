@@ -135,6 +135,49 @@ test('a missing band shortcut cannot be reused after the selected adapter recove
   assert.equal(root.activeElement, band);
 });
 
+for (const kind of ['single frequency', 'channel group', 'settings']) {
+  test('a Wi-Fi shortcut retires when its target changes on the same interface — ' + kind, async t => {
+    const data = structuredClone(live.wifi_sources[0]);
+    data.id = 'office';
+    data.backend = 'nl80211';
+    const sample = frequency_mhz => ({ frequency_mhz, airtime_ms: { active: 500, rx: 120 } });
+    const radio = { name: 'secondary', state: 'waiting', channels: [], survey: [] };
+    const grouped = kind === 'channel group', settings = kind === 'settings';
+    if (grouped) radio.airtime_by_channel = [sample(2412), sample(5180)];
+    else if (settings) radio.operating_channels = [{ frequency_mhz: 2412 }];
+    else radio.survey = [sample(5180)];
+    data.interfaces.push(radio);
+    const { advance } = controlTimers(t);
+    const { root } = mount(t, () => ({ ...empty, wifi_sources: [data] }));
+    const get = id => root.getElementById(id);
+    const id = settings ? 'wifi-tx-link' : 'wifi-airtime-link';
+    await tick();
+    const first = get(id);
+    assert.ok(!first.hidden);
+    first.focus();
+    if (grouped) radio.airtime_by_channel.reverse();
+    else if (settings) radio.operating_channels[0].frequency_mhz = 2437;
+    else radio.survey[0].airtime_ms.rx = 0;
+    await advance(1);
+    assert.equal(root.activeElement, first);
+    if (settings) radio.tx_levels = [{ mbm: 0 }];
+    else (grouped ? radio.airtime_by_channel : radio.survey)[0].frequency_mhz = 5955;
+    await advance(1);
+    assert.equal(root.activeElement, get('go-sources'));
+    assert.ok(!first.isConnected);
+    first.click();
+    assert.ok(get('page-sources').hidden);
+    get(id).click();
+    assert.equal(get('wifi-select').value, 'office:secondary');
+    assert.equal(root.activeElement, get('wifi-title'));
+    if (settings) delete radio.tx_levels;
+    else (grouped ? radio.airtime_by_channel : radio.survey)[0].frequency_mhz = 5180;
+    await advance(1);
+    get('wifi-title').nextElementSibling.click();
+    assert.equal(root.activeElement, get('go-sources'));
+  });
+}
+
 test('Wi-Fi continuity moves focus off shortcuts when the same names report a different interface', async t => {
   const {poll} = controlTimers(t);
   const source = structuredClone(live.wifi_sources[0]);

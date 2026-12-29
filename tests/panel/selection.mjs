@@ -185,6 +185,98 @@ test('airtime keeps a visible default but a new choice supersedes a missing one'
   assert.equal(root.activeElement, field);
 });
 
+test('a partial Wi-Fi list can restore a pinned frequency only on the same adapter', async t => {
+  const data = wifiFixture();
+  const [source] = data.wifi_sources;
+  const [radio, other] = source.interfaces;
+  radio.interface_revision = 1;
+  const { advance } = controlTimers(t);
+  const { root } = mount(t, () => data, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  const field = get('wifi-airtime-frequency');
+  await tick();
+  for (const [gap, expected] of [['partial', '2437'], ['replacement', '2412'], ['removed', '2412']]) {
+    if (field.value !== '2437') change(field, '2437');
+    source.interface_total = gap === 'removed' ? undefined : 5;
+    source.interfaces = [1, 2, 3, 4].map(i => ({ ...other, name: 'wifi' + i }));
+    await advance(1);
+    assert.equal(get('wifi-select').value, '');
+    assert.ok(get('wifi-airtime').hidden && !get('wifi-airtime-bars').childElementCount);
+    source.interfaces = [other, radio];
+    delete source.interface_total;
+    if (gap === 'replacement') radio.interface_revision++;
+    await advance(1);
+    assert.equal(get('wifi-select').value, 'office:wifi0');
+    assert.equal(field.value, expected, gap);
+  }
+});
+
+test('a single channel cannot take over a different pinned airtime frequency', async t => {
+  const data = wifiFixture();
+  const [radio] = data.wifi_sources[0].interfaces;
+  const channels = radio.airtime_by_channel;
+  const { advance } = controlTimers(t);
+  const { root, requests } = mount(t, () => data, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  const field = get('wifi-airtime-frequency');
+  const bars = get('wifi-airtime-bars');
+  await tick();
+  field.focus();
+  change(field, '2437');
+  delete radio.airtime_by_channel;
+  radio.survey = [channels[0]];
+  await advance(1);
+  assert.equal(bars.childElementCount, 0);
+  assert.equal(root.activeElement, field);
+  assert.equal(field.value, '');
+  assert.deepEqual([...field.options].map(item => item.value), ['', '2412']);
+  assert.match(get('wifi-airtime-note').textContent, /2,?437 MHz/);
+  radio.survey = [channels[1]];
+  await advance(1);
+  assert.ok(get('wifi-airtime-control').hidden);
+  assert.match(get('wifi-airtime-note').textContent, /2,?437 MHz/);
+  assert.equal(bars.querySelector('meter').value, 101);
+  radio.survey = [channels[0]];
+  await advance(1);
+  field.focus();
+  const before = requests.length;
+  change(field, '2412');
+  assert.equal(requests.length, before);
+  assert.ok(get('wifi-airtime-control').hidden);
+  assert.equal(root.activeElement, get('wifi-airtime-title'));
+  assert.match(get('wifi-airtime-note').textContent, /2,?412 MHz/);
+  assert.equal(bars.querySelector('meter').value, 100);
+  radio.survey = [];
+  radio.airtime_by_channel = channels;
+  await advance(1);
+  assert.equal(field.value, '2412');
+  delete radio.airtime_by_channel;
+  await advance(1);
+  assert.equal(root.activeElement, get('wifi-title'));
+});
+
+test('a named Overview frequency replaces an earlier choice on that interface', async t => {
+  const data = wifiFixture();
+  const [radio] = data.wifi_sources[0].interfaces;
+  const { advance } = controlTimers(t);
+  const { root } = mount(t, () => data, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  await tick();
+  change(get('wifi-airtime-frequency'), '2437');
+  radio.survey = [radio.airtime_by_channel[0]];
+  delete radio.airtime_by_channel;
+  radio.channels = [];
+  await advance(1);
+  assert.equal(get('wifi-airtime-frequency').value, '');
+  get('tab-overview').click();
+  const action = get('wifi-airtime-link');
+  assert.match(action.textContent, /2,?412 MHz/);
+  action.click();
+  assert.equal(get('wifi-select').value, 'office:wifi0');
+  assert.equal(get('wifi-airtime-bars').querySelector('meter').value, 100);
+  assert.match(get('wifi-airtime-note').textContent, /2,?412 MHz/);
+});
+
 test('single-channel iw reports require an unambiguous frequency and supported timers', async t => {
   const data = wifiFixture();
   const [source] = data.wifi_sources;
