@@ -91,6 +91,20 @@ Keep unchanged controls connected, including keyboard focus and open
 times. Check duplicate reports, changed registrations, a new reader and
 the [fallback for browsers without moveBefore](https://developer.mozilla.org/en-US/docs/Web/API/Element/moveBefore).
 Verify that a removed row never returns from a previous snapshot.
+The [before and after checks](verification.md#receiver-report-refresh)
+retained 0 and 66 of the 66 later rows respectively. Across four
+alternating pairs, scanner removal took 52.6 and 37.1 ms, and return
+took 61.5 and 43.1 ms. Ordinary refreshes took about 38 ms on both.
+These are Windows jsdom medians and exclude layout and paint.
+
+**Event times.** The [desktop review at 948fde6](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52488358774/job/162379965622)
+shows a report ending half a second after detection. Its initial
+reason says the frequency range was incomplete. The [reader](../custom_components/spectrum_observatory/radio_telemetry.py)
+checks the end time first. Compare the browser example with an actual
+offline decision and export. Distinguish the radio’s window from when
+Home Assistant received the report. Check the original decision, the
+latest check, [timestamp labels](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/time)
+and UTC details after a locale change.
 
 Keep release and upstream review separate.
 The next work is a quality review of the app and repository. Use the

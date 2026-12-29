@@ -1,6 +1,8 @@
 """The history joins only explicitly reported time and frequency ranges."""
 
+import json
 import unittest
+from pathlib import Path
 
 from custom_components.spectrum_observatory import radio_telemetry
 
@@ -73,6 +75,49 @@ class RadioContextTests(unittest.TestCase):
         for row in review["at_export"]:
             self.assertEqual(set(row), {"reason", "received_later"})
             self.assertEqual(row["reason"], "expired")
+
+    def test_browser_review_matches_radio_decision_and_later_export(self):
+        html = (
+            Path(__file__).with_name("sidebar_preview.html").read_text(encoding="utf-8")
+        )
+        _, marker, tail = html.partition(
+            '<script type="application/json" id="review-example">'
+        )
+        self.assertTrue(marker)
+        example = json.loads(tail.partition("</script>")[0])
+        event = example["rise"]
+        self.assertRegex(event["source"], radio_telemetry.SOURCE_ID)
+        self.assertEqual(event["received_at"], NOW - 11.5)
+        self.assertEqual(example["exported_at"], NOW)
+        # This source is half a second ahead when HA detects the rise.
+        self.feed.accept(
+            packet(
+                source="Monitor",
+                measured_at=NOW - 11,
+                window_s=5,
+                center_hz=None,
+                bandwidth_hz=None,
+            ),
+            NOW - 12,
+            STEADY - 12,
+        )
+        decision = self.feed.decision(event, event["received_at"], STEADY - 11.5)
+        self.feed.accept(
+            packet(
+                source="Bridge-1",
+                medium="FSK",
+                measured_at=NOW - 8,
+                center_hz=2437000000,
+                metrics={"snr_db": 14},
+            ),
+            NOW - 7,
+            STEADY - 7,
+        )
+        matches, review = self.feed.review(
+            event, decision, example["exported_at"], STEADY
+        )
+        self.assertEqual(matches, example["radio_context"])
+        self.assertEqual(review, example["context_review"])
 
     def test_noisy_route_explains_latest_failure_without_losing_quiet_match(self):
         event = {"measured_at": NOW, "frequency_hz": CENTER}

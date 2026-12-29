@@ -1079,7 +1079,7 @@
   const contextReasons = new Map([
     ['matched', 'Time and frequency match'],
     ['expired', 'Report expired'],
-    ['future_end', 'Report ends after the review time'],
+    ['future_end', 'Reported end time is after this check'],
     ['unknown_window', 'No reported time window'],
     ['unknown_band', 'Incomplete frequency range'],
     ['outside_window', 'Rise outside the time window'],
@@ -13526,8 +13526,10 @@
       };
       const measured = timestamp('Measured', rise.measured_at);
       const counts = new Map();
-      for (const reason of review.at_detection.slice(0, 8)) {
-        const name = contextReasons.get(reason) ?? 'Unknown';
+      const original = review.at_detection.slice(0, 8);
+      for (const reason of original) {
+        const name = reason === 'future_end' ? 'Reported end time was after detection'
+          : contextReasons.get(reason) ?? 'Unknown';
         counts.set(name, (counts.get(name) ?? 0) + 1);
       }
       const detected = () => [...counts].map(([name, count]) => count === 1 ? name : name + ' (' + this.#fmt.num(count) + ' reports)').join(' · ');
@@ -13538,7 +13540,8 @@
       const received = timestamp('Received', rise.received_at, 'Received ', () => ' · ' + gap());
       const exported = timestamp('Last checked', file.exported_at, '');
       const list = element('ul', '');
-      for (const check of review.at_export.slice(0, 8)) {
+      const checks = review.at_export.slice(0, 8);
+      for (const check of checks) {
         if (!contextReasons.has(check?.reason)) continue;
         const item = element('li', '');
         const report = check.reason === 'matched' && boundedInt(check.context_index, 0, 7)
@@ -13573,7 +13576,11 @@
       reports.append(element('h4', 'At detection'), labelled('p', () => detected() || 'No saved radio reports.'),
         element('h4', 'Last checked'), exported);
       if (list.childElementCount) {
-        reports.append(element('p', 'Each source shows its shortest matching window. If none matched, you see its latest report. Sources can share a radio.'), list);
+        reports.append(element('p', 'Each source shows its shortest matching window. If none matched, you see its latest report. Sources can share a radio.'));
+        if (original.includes('future_end') || checks.some(check => check?.reason === 'future_end')) {
+          reports.append(element('p', 'Home Assistant records when reports arrive. Each source supplies its own end time.'));
+        }
+        reports.append(list);
       } else reports.append(element('p', 'No saved radio reports.'));
       if (exact.childElementCount > 1) reports.append(exact);
       comparison.append(reports);

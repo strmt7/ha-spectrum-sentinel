@@ -26,6 +26,13 @@ prepared the file currently available under **Save JSON**. The same
 time appears beside the download as **File prepared**. If a refresh
 times out, that time stays with the earlier file.
 
+**At detection** describes what Home Assistant could use when it
+detected the rise. **Received before detection** means the report had
+already arrived. The radio supplies its own end time. If its clock
+is ahead, that time can still be in the future. Once the end time
+passes, **Last checked** may show a match or another reason the
+report couldn’t be used. The original decision stays on screen.
+
 If opening a review fails, look under the event’s button for the next step.
 If a refresh times out or the request is interrupted, the earlier file
 remains available while the panel stays connected and the event and your

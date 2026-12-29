@@ -1116,6 +1116,37 @@ test('partial event reports keep a valid center and raw signals without inventin
   assert.match(second.textContent, /0[.,]99999999999 s window.*Busy 100%/);
 });
 
+test('a report can arrive before detection while its end time is ahead of both checks', async t => {
+  const rise = { ...exportRise, received_at: empty.at };
+  const file = { ...exportFile, rise, exported_at: empty.at + 1,
+    context_review: { at_detection: ['future_end'], at_export: [
+      { reason: 'future_end', measured_at: empty.at + 2, window_s: 5, received_later: false },
+    ] } };
+  const { root, setViewer, requests } = mount(t, request => request.type.endsWith('/snapshot')
+    ? { ...empty, recent_rises: [rise] } : file, {}, false, 'events');
+  dom.window.URL.createObjectURL = () => 'blob:early';
+  dom.window.URL.revokeObjectURL = () => {};
+  await tick();
+  root.querySelector('.prepare-evidence').click();
+  await tick();
+  const reports = root.querySelector('.review-reports');
+  const item = reports.querySelector('li');
+  const utc = reports.querySelector('details');
+  utc.open = true;
+  const exact = utc.textContent;
+  for (const time_zone of ['UTC', 'Asia/Kathmandu']) {
+    setViewer(adminViewer, true, { locale: { time_zone: 'server' }, config: { time_zone } });
+    assert.equal(reports.querySelector('h4 + p').textContent, 'Reported end time was after detection');
+    assert.equal(item.querySelector('strong').textContent, 'Reported end time is after this check');
+    assert.match(reports.textContent, /Home Assistant records when reports arrive/);
+    assert.match(item.textContent, /Received before detection.*5 s ending/);
+    assert.equal(item.querySelector('time').dateTime, new Date((empty.at + 2) * 1000).toISOString());
+    assert.ok(utc.open && utc.isConnected);
+    assert.equal(utc.textContent, exact);
+  }
+  assert.equal(requests.length, 2);
+});
+
 test('prepared review separates late telemetry, refuses unknown labels and clears with its export', async t => {
   const match = { id: '<img src=x>', metrics: { busy_pct: 0 } };
   const report = { measured_at: empty.at + 1, window_s: 2, center_hz: 2440000000, bandwidth_hz: 1 };
@@ -1139,6 +1170,7 @@ test('prepared review separates late telemetry, refuses unknown labels and clear
   assert.equal(requests.length, 2);
   assert.equal(review.hidden, false);
   assert.match(review.textContent, /-41 dBFS.*No gaps.*At detection.*Incomplete frequency range.*Last checked/);
+  assert.doesNotMatch(review.textContent, /Home Assistant records when reports arrive/);
   assert.match(review.textContent, /Received after detection.*GMT.*999[.,]5.*Busy 0%.*Timestamps in UTC/);
   assert.match(review.textContent, /Center .* MHz · Width unknown.*Report expired/);
   assert.equal(review.querySelectorAll('li').length, 3);

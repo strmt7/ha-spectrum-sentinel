@@ -149,6 +149,16 @@ when the server changes. The DOM suite also disables
 [`moveBefore`](https://developer.mozilla.org/en-US/docs/Web/API/Element/moveBefore)
 and reverses the order while a sensor button has focus.
 
+To repeat the scanner comparison between 31f63ae and 948fde6, use
+the second workload’s two snapshots with the same test harness and
+locked dependencies on each checkout. Alternate removal and return
+24 times in one mount. Time each `timers.advance(1)` through its
+completion, omitting the first four polls. Compare the last 66 nodes
+in order after each poll and check for exactly 25 requests. For
+the ordinary refresh comparison use the original 31f63ae driver.
+Run four pairs in AB, BA, AB, BA order and take the median of the
+per-process medians separately for each direction.
+
 For comparison, repeat the commands above with the driver and fixture
 from `5fbff60`, before the row identity assertions were added. Use that
 commit’s panel for A and Git blob `0b5f66d` for B. The local Windows

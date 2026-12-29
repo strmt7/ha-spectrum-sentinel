@@ -5575,12 +5575,20 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   section.querySelector('#event-trace').scrollIntoView({block:'center',behavior:'instant'});
   await frame();
   const box = section.getBoundingClientRect();
+  const [later, earlier] = section.querySelectorAll('.review-reports li');
+  if (section.querySelector('.review-reports h4 + p')?.textContent !== 'Reported end time was after detection' ||
+      !section.textContent.includes('Home Assistant records when reports arrive.') ||
+      !later?.textContent.includes('Received after detection') ||
+      !earlier?.textContent.includes('Incomplete frequency range') ||
+      !earlier.textContent.includes('Received before detection') ||
+      !earlier.querySelector('time')?.textContent.includes('13:44:49.000 GMT+5:45'))
+    return next('Incorrect arrival order or report end time');
   if (root.activeElement !== root.querySelector('#evidence-save') ||
       !section.querySelector('time').textContent.includes('2027-01-15, 13:44:48.000 GMT+5:45') ||
       !root.querySelector('#evidence-status').textContent.includes('2027-01-15, 13:44:48 GMT+5:45') ||
       !section.textContent.includes('shortest matching window') ||
       !section.textContent.includes('2.436 – 2.438 MHz') ||
-      !section.textContent.includes('Received after detection') || section.querySelectorAll('li').length !== 2 ||
+      section.querySelectorAll('li').length !== 2 ||
       box.left < 0 || box.right > innerWidth || section.scrollWidth > section.clientWidth + 1 ||
       document.documentElement.scrollWidth > innerWidth + 1) return next('Invalid review layout');
   next('ok');
@@ -5709,7 +5717,7 @@ def check_event_list(post, width, font):
         const cells = [...row.cells];
         const action = row.querySelector('button').getBoundingClientRect();
         next(innerWidth === width && cells.length === 7 &&
-          row.querySelector('details').open && row.textContent.includes('Bridge 1') &&
+          row.querySelector('details').open && row.textContent.includes('Bridge-1') &&
           row.textContent.includes('2.436 – 2.438 MHz') &&
           action.height >= 44 && action.left >= 0 && action.right <= width &&
           cells.every(cell => {
@@ -6024,7 +6032,7 @@ return root.activeElement === get('event-receiver') && !get('event-receiver').va
     print(
         "PASS: keyboard event filtering by exact receiver at 320px with enlarged text"
     )
-    press_key(post, "\ue015")  # Receiver 1 has a saved file in this fixture.
+    press_key(post, "\ue015")  # Receiver-1 has a saved file in this fixture.
     result = post(
         "/execute/async",
         {
@@ -6035,13 +6043,13 @@ const get = id => root.getElementById(id);
 const picker = get('event-receiver');
 const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 (async () => {
-  if (picker.value !== 'Receiver 1') return 'wrong initial receiver';
+  if (picker.value !== 'Receiver-1') return 'wrong initial receiver';
   get('rises-rows').querySelector('.prepare-evidence').click();
   await frame();
   const file = get('evidence-save').href;
   if (!file.startsWith('blob:')) return 'review did not open';
   const intact = () => get('evidence-save').href === file && !get('context-review').hidden &&
-    picker.value === 'Receiver 1' && picker.nextElementSibling.textContent === 'Receiver 1' &&
+    picker.value === 'Receiver-1' && picker.nextElementSibling.textContent === 'Receiver-1' &&
     get('rises-rows').children.length === 1 && get('event-count').textContent === '1 of 3 events';
   picker.selectedIndex = 2;
   get('refresh').click();
@@ -6187,7 +6195,7 @@ def check_review_actions(root, session, post, output):
         const status = get('evidence-status'), box = status.getBoundingClientRect();
         const available = root.activeElement === refresh && !refresh.hasAttribute('aria-disabled') &&
           status.textContent.includes('earlier file') && box.top >= 0 && box.bottom <= innerHeight &&
-          get('evidence-event').textContent === 'Receiver 1 · 2027-01-15, 13:44:48 GMT+5:45' &&
+          get('evidence-event').textContent === 'Receiver-1 · 2027-01-15, 13:44:48 GMT+5:45' &&
           get('evidence-prepared').textContent.includes('File prepared 2027-01-15, 13:45:00') &&
           box.left >= 0 && box.right <= innerWidth && save.isConnected && !save.hidden && save.href === url;
         if (!available) return done(false);
