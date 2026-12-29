@@ -889,9 +889,25 @@ focus returns to the same sensor in the expanded list after inspection.
 Only main pushes retain the HTML artifact. No
 browser test demonstrates participant comprehension.
 
-The Marketplace upgrade rehearsal
-starts from the released `v0.16.0` and verifies retained entry settings and
-credentials after restarting the new integration.
+The [upgrade rehearsal](../tests/marketplace_release_smoke.py) starts
+from the released v0.16.0. Use the same two archive mounts and isolated
+Core limits as the workflow. Pipe `--panel-replay` into
+`node --max-old-space-size=256 tests/installed_panel.mjs --upgrade` with
+shell failure propagation. The [panel checks](../tests/marketplace_panel.py)
+compare the JavaScript digest for gzip and identity responses and require
+an empty 304 on revalidation. Overwrite the panel file only in the
+disposable configuration and confirm the registered URL still serves
+the module that started with Core.
+
+Verify the [restart transition](scoped-snapshots.md#across-a-marketplace-update),
+including the real v0.16.0 rejection and the post-restart sensor gap.
+Compare the five registry and entity IDs and device associations with
+their pre-upgrade values. Check that a renamed entity keeps its new ID.
+Send a synthetic power rise before and after restart, with no panel
+connected. Expect a receiver count of zero and an unavailable rise sensor
+at startup, then one reporting receiver, a rise and a healthy watch.
+Local Wi-Fi and Bluetooth must remain disabled and their counts unavailable.
+The sender key goes only through a private pipe to the second Core process.
 
 The [Wi-Fi FFT importer](wifi-fft-recordings.md) is verified against pinned
 physical tone recordings and by a separate synthetic upload to isolated Core.

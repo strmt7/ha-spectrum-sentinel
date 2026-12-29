@@ -47,9 +47,20 @@ written manifest exercises the installer's restore path against the prior
 bytes. A successful update marks the running installation as needing a
 restart. A separate Core process loads the new version and checks that the
 existing configuration entry, persisted options, and credential digest
-survived. The admin panel URL is bound to the shipped JavaScript bytes.
+survived. Compare registry IDs and device links for all five automation
+entities, including a user-renamed entity ID. Check that the upgraded
+instance starts without the old power event. A fresh rise from the same
+synthetic sender must reach the entities with the sidebar closed. An
+unchanged settings save must keep that event.
 
-On a main push, both native verification jobs must succeed and report
+The old version reads its panel file by name until restart. A
+[pending update](scoped-snapshots.md#across-a-marketplace-update) can
+therefore serve new JavaScript with the old API. Development keeps one
+compressed copy of the running panel in memory. The URL and response
+come from the same read. Verify a later file replacement cannot switch
+the running module. A tab still running old code may need a page reload.
+
+On a main push, all four native verification jobs must succeed and report
 identical source ZIP SHA-256 digests. A separate retention job rebuilds
 the exact commit and checks the resulting ZIP against that agreed digest
 before retaining the candidate, receipt, and checksums for 14 days as an

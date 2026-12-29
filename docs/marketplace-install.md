@@ -34,6 +34,18 @@ sending measurements. An external receiver is not needed for the nearby
 activity charts. Nothing in Marketplace installs a receiver driver, retunes a
 radio or makes an unknown device into a spectrum analyzer.
 
+## Updating from v0.16.0
+
+Save any events you need before you update. Restart Home Assistant when
+Marketplace asks, then reload the page or reopen the app. If you see the
+new menus before you restart, Home Assistant is still running the older
+integration. Finish the restart before changing settings.
+
+Your saved sources and entity IDs should stay in place. The panel starts
+with empty history. A power receiver needs fresh reports to learn its
+baseline again. Check **Overview** for current readings before relying
+on an automation.
+
 ## Payload and compatibility
 
 - The standard `custom_components/spectrum_observatory/` directory is the

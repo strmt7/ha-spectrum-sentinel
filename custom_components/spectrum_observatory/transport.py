@@ -1,10 +1,12 @@
 """Admin WebSocket commands and rate-limited collector intake for Core."""
 
 import asyncio
+import gzip
 import json
 import time
 from hashlib import sha256
 from hmac import compare_digest
+from pathlib import Path
 
 import voluptuous as vol
 from aiohttp import web
@@ -20,6 +22,42 @@ from .snapshots import VIEWS, validate_selection
 
 MAX_BODY = 128 * 1024
 MAX_TELEMETRY_BODY = 2 * 1024
+
+
+class PanelModule(HomeAssistantView):
+    """Keep the running module available while Marketplace replaces its files."""
+
+    url = f"/{DOMAIN}/panel.js"
+    name = f"{DOMAIN}:panel"
+    requires_auth = False  # Public JavaScript only, like the previous static path.
+
+    def __init__(self):
+        # Read, hash and compress once in the executor. The URL and the body
+        # must come from the same read even when the file changes on disk.
+        source = Path(__file__).with_name("panel.js").read_bytes()
+        self.digest = sha256(source).hexdigest()
+        self._gzip = gzip.compress(source, compresslevel=5, mtime=0)
+
+    async def get(self, request):
+        headers = {
+            "Cache-Control": "no-cache",
+            "ETag": f'W/"{self.digest}"',
+            "Vary": "Accept-Encoding",
+        }
+        if any(tag.value in ("*", self.digest) for tag in request.if_none_match or ()):
+            return web.Response(status=304, headers=headers)
+
+        # Browsers offer gzip directly. Use identity for other clients,
+        # including those explicitly excluding gzip with a zero weight.
+        encodings = request.headers.get("Accept-Encoding", "").lower().split(",")
+        if any(item.strip() == "gzip" for item in encodings):
+            headers["Content-Encoding"] = "gzip"
+            body = self._gzip
+        else:
+            body = await asyncio.to_thread(gzip.decompress, self._gzip)
+        return web.Response(
+            body=body, content_type="text/javascript", charset="utf-8", headers=headers
+        )
 
 
 class CollectorView(HomeAssistantView):
@@ -171,8 +209,11 @@ def async_export_rise(hass, connection, message):
     connection.send_result(message["id"], export)
 
 
-def async_register_routes(hass):
+async def async_register_routes(hass):
+    panel = await hass.async_add_executor_job(PanelModule)
+    hass.http.register_view(panel)
     hass.http.register_view(CollectorView(hass))
     hass.http.register_view(RadioTelemetryView(hass))
     websocket_api.async_register_command(hass, async_snapshot)
     websocket_api.async_register_command(hass, async_export_rise)
+    return f"{panel.url}?sha256={panel.digest}"

@@ -35,8 +35,34 @@ transport limit. A selection revision prevents the first reply winning
 after a round trip through another selection. Only an explicit
 `invalid_format` response naming the extra `view` field enables legacy
 requests for that connection. This fallback was exercised with a mock
-error, not a live older installation. Roll back the client first if the
-server extension must be removed.
+error in the first test. The upgrade rehearsal below now exercises a real
+older installation. Roll back the client first if removing the extension.
+
+### Across a Marketplace update
+
+On 29 December the pinned Core 2026.12.2 upgrade reproduced a gap in
+that first test. While waiting for restart, [v0.16.0](https://github.com/strmt7/ha-spectrum-sentinel/blob/v0.16.0/custom_components/spectrum_observatory/integration.py)
+served the new file at the previous URL. Its WebSocket still spoke the
+old protocol. [Core](https://github.com/home-assistant/core/blob/2026.12.2/homeassistant/components/websocket_api/connection.py)
+returned `invalid_format` with `not a valid option at 'view'. Got 'summary'`.
+The mock used `extra keys not allowed @ data['view']`. The client stopped
+before requesting the full snapshot.
+
+Recognize the two specific messages. When the error names a rejected
+value, it must match the view actually requested. A permission failure,
+unrelated validation error or malformed response never enables the
+fallback. The [Home Assistant client](https://github.com/home-assistant/home-assistant-js-websocket/blob/9.9.0/lib/connection.ts)
+can reuse one Connection across different sockets. Track compatibility
+by socket and keep the two-call limit on the Connection. Retire a late
+reply on socket replacement. If the host exposes no socket, clear the
+fallback on disconnect.
+
+The [upgrade check](../tests/marketplace_release_smoke.py) supplies the
+actual error, full response and post-restart summaries to the
+[installed panel](../tests/installed_panel.mjs). The panel must read the
+old server, resume scoped requests on the new socket and keep local
+Wi-Fi and Bluetooth off. The DOM simulates reconnect. This does not
+test a browser left open with v0.16.0 JavaScript after restart.
 
 ## Returning to the panel
 

@@ -13,15 +13,20 @@ import secrets
 import subprocess
 import sys
 import tempfile
+import time
+from contextlib import redirect_stdout
 from dataclasses import dataclass
 from hashlib import sha256
+from itertools import count
 from pathlib import Path
 from unittest.mock import patch
 from zipfile import ZIP_STORED, ZipFile
 
 from aiohttp import ClientSession
 from core_target import require_core
+from ha_fixture import ORIGIN, login_ws, ws_call
 from homeassistant import bootstrap, config_entries, loader
+from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
 from homeassistant.components import frontend
 from homeassistant.components.marketplace.enums import RepositoryCategory
 from homeassistant.components.marketplace.exceptions import MarketplaceError
@@ -30,6 +35,14 @@ from homeassistant.components.marketplace.utils.url import (
     github_raw_file,
 )
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry
+from homeassistant.setup import async_setup_component
+from marketplace_panel import (
+    existing_signal,
+    installed_module,
+    panel_url,
+    signal_frames,
+)
 from marketplace_smoke import (
     COMPONENT,
     DOMAIN,
@@ -103,6 +116,9 @@ async def setup_core(root):
     hass.config_entries = config_entries.ConfigEntries(hass, {})
     assert await bootstrap.async_load_base_functionality(hass)
     await bootstrap.async_process_ha_core_config(hass, {})
+    assert await async_setup_component(
+        hass, "http", {"http": {"server_host": ["127.0.0.1"]}}
+    )
     return hass
 
 
@@ -220,12 +236,133 @@ async def configure_previous(hass):
     assert entry.state is config_entries.ConfigEntryState.LOADED
     assert entry.options["expected_receivers"] == ["legacy-option"]
     assert entry.options["key_digest"] == entry.runtime_data.digest == digest
-    return entry
+    original = automation_entities(hass, entry)["power_receivers"][1]
+    entity_registry.async_get(hass).async_update_entity(
+        original, new_entity_id="sensor.fixture_receiver_count"
+    )
+    await asyncio.wait_for(hass.async_block_till_done(), 5)
+    return entry, key
 
 
-def entry_fingerprint(entry):
+def automation_entities(hass, entry):
+    """Use registry identities rather than translated display names."""
+    registry = entity_registry.async_get(hass)
+    entities = {}
+    for domain, keys in (
+        ("sensor", ("wifi_observations", "ble_advertisers", "power_receivers")),
+        ("binary_sensor", ("sustained_power_rise", "expected_receiver_not_reporting")),
+    ):
+        for key in keys:
+            entity_id = registry.async_get_entity_id(
+                domain, DOMAIN, f"{entry.entry_id}_{key}"
+            )
+            assert entity_id and hass.states.get(entity_id) is not None, key
+            item = registry.async_get(entity_id)
+            assert item.config_entry_id == entry.entry_id
+            entities[key] = (item.id, entity_id, item.device_id)
+    assert len(
+        entity_registry.async_entries_for_config_entry(registry, entry.entry_id)
+    ) == len(entities)
+    return entities
+
+
+def check_automation(hass, entry, *, has_rise):
+    entities = automation_entities(hass, entry)
+    assert entities["power_receivers"][1] == "sensor.fixture_receiver_count"
+    values = {key: hass.states.get(value[1]).state for key, value in entities.items()}
+    assert values == {
+        "wifi_observations": "unavailable",
+        "ble_advertisers": "unavailable",
+        "power_receivers": "1" if has_rise else "0",
+        "sustained_power_rise": "on" if has_rise else "unavailable",
+        "expected_receiver_not_reporting": "off" if has_rise else "unavailable",
+    }, values
+
+
+def check_disabled_radios(frame):
+    assert frame["ble"]["state"] == "disabled" and not frame["wifi_sources"]
+    assert frame["wifi_hardware"] is None and frame["wifi_link"] is None
+    rows = frame["receiver_paths"]["rows"]
+    for kind in (
+        "wifi_cache",
+        "wifi_inventory",
+        "wifi_interface",
+        "wifi_link",
+        "ble_cache",
+    ):
+        [row] = [row for row in rows if row["kind"] == kind]
+        assert row["state"] == "disabled" and row["at"] is None, kind
+
+
+async def send_rise(client, key):
+    """Use the watched sender saved in options, with no sidebar connected."""
+    now = time.time()
+    for index in range(11):
+        payload = {
+            "source": "legacy-option",
+            "measured_at": now - (10 - index) / 8,
+            "start_hz": 2_400_000_000,
+            "step_hz": 10_000,
+            "unit": "dB relative",
+            "values_db": [-83, -81] if index < 8 else [-51, -53],
+        }
+        async with client.post(
+            f"{ORIGIN}/api/{DOMAIN}/power",
+            json=payload,
+            headers={"X-Spectrum-Key": key},
+        ) as response:
+            assert response.status == 202, response.status
+
+
+async def pending_restart(hass, client, before, current):
+    """Observe v0.16.0's real static path after Marketplace writes the update."""
+    async with await login_ws(client, hass, GROUP_ID_ADMIN) as admin:
+        ids = count(1)
+        url = await panel_url(admin, ids)
+        old = sha256(before.component[f"{COMPONENT}/panel.js"]).hexdigest()
+        assert url == f"{ORIGIN}/{DOMAIN}/panel.js?sha256={old}"
+        async with client.get(url) as response:
+            assert response.status == 200
+            served = await response.read()
+        # The old process opens the file by path on each request. Preserve
+        # this case so that the new client can still read the old server.
+        assert served == current.component[f"{COMPONENT}/panel.js"]
+        assert sha256(served).hexdigest() != old
+        command = f"{DOMAIN}/snapshot"
+        number = next(ids)
+        await admin.send_json({"id": number, "type": command, "view": "summary"})
+        rejected = await admin.receive_json(timeout=6)
+        assert rejected["id"] == number and not rejected["success"]
+        assert rejected["error"]["code"] == "invalid_format"
+        frame = await ws_call(admin, next(ids), command)
+        assert "view" not in frame and "power" in frame and "sweep" in frame
+        check_disabled_radios(frame)
+        [signal] = [
+            r for r in frame["receiver_paths"]["rows"] if r["kind"] == "ha_signal"
+        ]
+        assert signal["signal_dbm"] == -72
+        print(
+            "PASS: pending v0.16.0 restart served the new panel over the old snapshot API"
+        )
+        return {"error": rejected["error"], "frame": frame}
+
+
+async def check_running_module(root, client, admin, ids, digest):
+    """Simulate a later file replacement on the disposable installation only."""
+    path = root / COMPONENT / "panel.js"
+    original = await asyncio.to_thread(path.read_bytes)
+    assert sha256(original).hexdigest() == digest
+    try:
+        await asyncio.to_thread(path.write_bytes, b"// pending replacement")
+        assert await installed_module(client, admin, ids) == digest
+    finally:
+        await asyncio.to_thread(path.write_bytes, original)
+
+
+def entry_fingerprint(hass, entry):
     state = {
         "entry_id": entry.entry_id,
+        "automation": automation_entities(hass, entry),
         "data": dict(entry.data),
         "options": dict(entry.options),
     }
@@ -242,9 +379,13 @@ async def upgrade(root, before, current):
             assert (
                 not repo.pending_restart and component_files(root) == before.component
             )
-            entry = await configure_previous(hass)
+            existing_signal(hass, "-72")
+            entry, key = await configure_previous(hass)
+            await send_rise(session, key)
+            check_automation(hass, entry, has_rise=True)
+            assert len(entry.runtime_data.recent_rises) == 1
             running = entry.runtime_data
-            fingerprint = entry_fingerprint(entry)
+            fingerprint = entry_fingerprint(hass, entry)
             assert (
                 loader.async_get_loaded_integration(hass, DOMAIN).manifest["version"]
                 == before.tag[1:]
@@ -267,7 +408,7 @@ async def upgrade(root, before, current):
                 and repo.data.installed_version == before.tag
                 and repo.data.installed_commit == before.commit
             )
-            assert entry_fingerprint(entry) == fingerprint
+            assert entry_fingerprint(hass, entry) == fingerprint
             print(
                 "PASS: incompatible release rejected without changing the installed files",
                 flush=True,
@@ -307,7 +448,7 @@ async def upgrade(root, before, current):
             )
             assert (
                 entry.runtime_data is running
-                and entry_fingerprint(entry) == fingerprint
+                and entry_fingerprint(hass, entry) == fingerprint
             )
             print(
                 "PASS: failed archive update restored every byte of the prior installation",
@@ -319,23 +460,52 @@ async def upgrade(root, before, current):
             assert component_files(root) == current.component
             assert (
                 entry.runtime_data is running
-                and entry_fingerprint(entry) == fingerprint
+                and entry_fingerprint(hass, entry) == fingerprint
             )
             print(
                 f"PASS: stable {current.tag} wrote exact bytes and marked restart required",
                 flush=True,
             )
-            return fingerprint
+            pending = await pending_restart(hass, session, before, current)
+            return fingerprint, key, pending
     finally:
         await hass.async_stop(force=True)
 
 
-async def restart(root, release):
+async def restart(root, release, key):
     hass = await setup_core(root)
     try:
         [entry] = hass.config_entries.async_entries(DOMAIN)
+        signal = existing_signal(hass)
         assert await hass.config_entries.async_setup(entry.entry_id)
         assert entry.state is config_entries.ConfigEntryState.LOADED
+        runtime = entry.runtime_data
+        assert runtime.wifi_hardware is None and runtime.wifi_link is None
+        check_automation(hass, entry, has_rise=False)
+        async with ClientSession() as client:
+            async with await login_ws(client, hass, GROUP_ID_USER) as ordinary:
+                await ws_call(
+                    ordinary,
+                    1,
+                    DOMAIN + "/snapshot",
+                    view="summary",
+                    error="unauthorized",
+                )
+            async with await login_ws(client, hass, GROUP_ID_ADMIN) as admin:
+                ids = count(1)
+                frames = await signal_frames(hass, entry, admin, ids, signal)
+                for frame in frames:
+                    check_disabled_radios(frame)
+                    assert frame["feed_enabled"] and not frame["recent_rises"]
+                    assert (
+                        not frame["power_sources"]
+                        and frame["receiver_health"]["state"] == "waiting"
+                    )
+                panel_digest = await installed_module(client, admin, ids)
+                await check_running_module(root, client, admin, ids, panel_digest)
+            await send_rise(client, key)
+        check_automation(hass, entry, has_rise=True)
+        [event] = runtime.recent_rises
         flow = await hass.config_entries.options.async_init(entry.entry_id)
         shown = flow["data_schema"]({})
         assert shown["use_bluetooth"] is False, (
@@ -354,7 +524,7 @@ async def restart(root, release):
         assert collapsed == shown, (
             "Collapsed form lost existing receiver or passive options"
         )
-        fingerprint = entry_fingerprint(entry)
+        fingerprint = entry_fingerprint(hass, entry)
         digest = entry.options["key_digest"]
         saved = await hass.config_entries.options.async_configure(
             flow["flow_id"], shown
@@ -362,12 +532,14 @@ async def restart(root, release):
         assert saved["type"] == "create_entry"
         await asyncio.wait_for(hass.async_block_till_done(), 5)
         assert entry.state is config_entries.ConfigEntryState.LOADED
-        assert entry_fingerprint(entry) == fingerprint, (
+        assert entry_fingerprint(hass, entry) == fingerprint, (
             "Saving defaults changed prior settings"
         )
         assert entry.runtime_data.digest == digest, (
             "Saving defaults replaced the receiver key"
         )
+        assert entry.runtime_data is runtime and list(runtime.recent_rises) == [event]
+        check_automation(hass, entry, has_rise=True)
         assert component_files(root) == release.component
         installed = loader.async_get_loaded_integration(hass, DOMAIN)
         assert installed.manifest["version"] == release.tag[1:]
@@ -378,7 +550,12 @@ async def restart(root, release):
             and panel.config["_panel_custom"]["module_url"]
             == f"/{DOMAIN}/panel.js?sha256={digest}"
         ), "Cold start did not reference the candidate panel bytes"
-        return entry_fingerprint(entry)
+        assert panel_digest == digest
+        return {
+            "fingerprint": entry_fingerprint(hass, entry),
+            "frames": frames,
+            "panel_sha256": digest,
+        }
     finally:
         await hass.async_stop(force=True)
 
@@ -389,6 +566,11 @@ def main():
     parser.add_argument("--current", required=True, type=Path)
     parser.add_argument("--previous", type=Path)
     parser.add_argument("--restart-config", type=Path)
+    parser.add_argument(
+        "--panel-replay",
+        action="store_true",
+        help="Write synthetic upgrade responses to stdout",
+    )
     args = parser.parse_args()
     current = read_release(args.current)
     if args.restart_config is not None:
@@ -397,7 +579,9 @@ def main():
         assert (
             root.parent.name.startswith("spectrum-release-") and args.previous is None
         )
-        print(json.dumps(asyncio.run(restart(root, current)), sort_keys=True))
+        with redirect_stdout(sys.stderr):
+            recording = asyncio.run(restart(root, current, sys.stdin.read(100)))
+        print(json.dumps(recording, allow_nan=False))
         return
     if args.previous is None:
         parser.error("--previous is required for an upgrade rehearsal")
@@ -409,7 +593,8 @@ def main():
     with tempfile.TemporaryDirectory(dir="/tmp", prefix="spectrum-release-") as work:
         root = Path(work) / "config"
         root.mkdir()
-        fingerprint = asyncio.run(upgrade(root, before, current))
+        with redirect_stdout(sys.stderr):
+            fingerprint, key, pending = asyncio.run(upgrade(root, before, current))
         restarted = subprocess.run(
             [
                 sys.executable,
@@ -420,6 +605,8 @@ def main():
                 "--restart-config",
                 str(root),
             ],
+            # Keep the disposable sender key out of arguments, logs and artifacts.
+            input=key,
             capture_output=True,
             text=True,
             timeout=35,
@@ -429,13 +616,25 @@ def main():
             raise RuntimeError(
                 f"Fresh Core process did not load the new component: {restarted.stderr[-1600:]}"
             )
-        assert json.loads(restarted.stdout) == fingerprint, (
+        recording = json.loads(restarted.stdout)
+        assert recording.pop("fingerprint") == fingerprint, (
             "Configuration changed across a cold restart"
         )
         print(
             "PASS: fresh Core loaded the candidate and kept the entry ID, options and credential digest",
+            file=sys.stderr,
             flush=True,
         )
+        print(
+            "PASS: cold restart retained five entity identities and opt-outs, cleared old events and accepted a new rise",
+            file=sys.stderr,
+        )
+        print(
+            "PASS: running panel bytes survived a second replacement until restart",
+            file=sys.stderr,
+        )
+        if args.panel_replay:
+            print(json.dumps({**recording, "pending": pending}, allow_nan=False))
 
 
 if __name__ == "__main__":

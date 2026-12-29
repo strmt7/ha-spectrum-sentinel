@@ -21,7 +21,7 @@ from zipfile import ZipFile
 
 from aiohttp import ClientSession, web
 from core_target import require_core
-from ha_fixture import ORIGIN, login_ws, ws_call
+from ha_fixture import login_ws, ws_call
 from homeassistant import config_entries, loader
 from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
 from homeassistant.bootstrap import async_setup_hass
@@ -30,6 +30,7 @@ from homeassistant.components.marketplace.enums import RepositoryCategory
 from homeassistant.const import CONF_TOKEN
 from homeassistant.helpers import entity_registry
 from homeassistant.runner import RuntimeConfig
+from marketplace_panel import existing_signal, installed_module, signal_frames
 from marketplace_smoke import (
     COMPONENT,
     DOMAIN,
@@ -203,20 +204,7 @@ class Replay:
 
 async def first_use(hass, client, admin, ids):
     """Keep setup defaults and follow an existing signal through a gap."""
-    registry = entity_registry.async_get(hass)
-    key = registry.async_get_or_create(
-        "sensor",
-        "fixture_radio",
-        "private_fixture",
-        suggested_object_id="private_fixture",
-    ).entity_id
-    attributes = {
-        "device_class": "signal_strength",
-        "unit_of_measurement": "dBm",
-        "friendly_name": "hidden-fixture-label",
-    }
-    hass.states.async_set(key, "-64", attributes)
-    first_at = hass.states.get(key).last_reported.timestamp()
+    key = existing_signal(hass)
     flow = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
@@ -235,48 +223,14 @@ async def first_use(hass, client, admin, ids):
     entry = result["result"]
     assert entry.state is config_entries.ConfigEntryState.LOADED, entry.state
     assert not entry.runtime_data.digest
-    panel = (await ws_call(admin, next(ids), "get_panels"))[PANEL]
-    url = panel["config"]["_panel_custom"]["module_url"]
-    assert panel["require_admin"] and url.partition("?")[0] == f"/{DOMAIN}/panel.js"
-    async with client.get(ORIGIN + url) as response:
-        assert response.status == 200
-        digest = sha256(await response.read()).hexdigest()
-        assert url == f"/{DOMAIN}/panel.js?sha256={digest}"
-
-    frames = []
-    for value in (-64, None, -55):
-        if value is None:
-            hass.states.async_set(key, "unavailable", attributes)
-            # The change listener must interrupt the reading before another poll.
-            await asyncio.sleep(0)
-        elif frames:
-            hass.states.async_set(key, str(value), attributes)
-            entry.runtime_data.async_tick()
-        frame = await ws_call(admin, next(ids), DOMAIN + "/snapshot", view="summary")
-        assert frame["view"] == "summary" and frame["alarm"] is None
-        payload = json.dumps(frame)
-        assert key not in payload and attributes["friendly_name"] not in payload
-        [sensor] = [
-            row for row in frame["receiver_paths"]["rows"] if row["kind"] == "ha_signal"
-        ]
-        assert sensor["basis"] == "ha_report" and sensor["source"] == "HA signal 1"
-        assert "previous_report" not in sensor
-        if value is None:
-            assert sensor["state"] == "unavailable" and "signal_dbm" not in sensor
-            assert sensor["reading_issue"] == "unavailable"
-            assert sensor["at"] == first_at
-        else:
-            assert sensor["state"] == "reported" and sensor["signal_dbm"] == value
-            assert sensor["at"] == hass.states.get(key).last_reported.timestamp()
-            if frames:
-                assert sensor["resumed_after_gap"] and sensor["at"] > first_at
-        frames.append(frame)
+    digest = await installed_module(client, admin, ids)
+    frames = await signal_frames(hass, entry, admin, ids, key)
 
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.config_entries.async_remove(entry.entry_id)
     assert PANEL not in await ws_call(admin, next(ids), "get_panels")
     hass.states.async_remove(key)
-    registry.async_remove(key)
+    entity_registry.async_get(hass).async_remove(key)
     print(
         "PASS: Marketplace defaults followed an existing signal through loss and recovery"
     )

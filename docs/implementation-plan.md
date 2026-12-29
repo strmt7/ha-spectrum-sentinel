@@ -202,9 +202,19 @@ The [custom-link fixture](../tests/marketplace_custom_smoke.py) now
 accepts setup defaults before exercising the all-off case. The
 [panel replay](../tests/installed_panel.mjs) follows the resulting Core
 responses from Overview into the sensor report, through a gap and back.
-Check both steps in all four jobs. This covers one existing signal sensor
-in a simulated shell. Next compare the same journey after upgrading a
-saved entry, including one where the user disabled a source.
+Both steps passed in [all four jobs at a3e74e6](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52554087150).
+This covers one existing signal sensor in a simulated shell.
+
+The [v0.16.0 rehearsal](scoped-snapshots.md#across-a-marketplace-update)
+on isolated Core 2026.12.2 exposed a real compatibility failure before
+restart. The new panel now retries the old API and renegotiates after
+restart. On the local rerun, both opt-outs and all five entity identities
+survived, including one edited ID. The old event cleared. A fresh rise
+reached the automation entities without the sidebar. The running module
+remained available through a simulated second file replacement.
+Repeat on all four native targets. Next check a tab that still has the
+old JavaScript after restart, then exercise real Core responses in the
+hosted phone and desktop layouts.
 
 1. Follow the [custom link](marketplace-install.md) in isolated Core.
    Record the offered version, first setup title and sidebar registration.

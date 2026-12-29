@@ -4,17 +4,25 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { adminViewer } from './panel/fixtures.mjs';
 import { controlTimers, mount, tick } from './panel/harness.mjs';
 
 test('the installed panel follows the first signal through a gap and back to Overview', async t => {
-  const { panel_sha256, frames } = JSON.parse(readFileSync(0, 'utf8'));
+  const { panel_sha256, frames, pending } = JSON.parse(readFileSync(0, 'utf8'));
+  assert.equal(Boolean(pending), process.argv.includes('--upgrade'));
   const file = new URL('../custom_components/spectrum_observatory/panel.js', import.meta.url);
   assert.equal(createHash('sha256').update(readFileSync(file)).digest('hex'), panel_sha256);
   assert.deepEqual(frames.map(frame => frame.view), ['summary', 'summary', 'summary']);
 
   const timers = controlTimers(t);
   let index = 0;
-  const { root, requests } = mount(t, () => frames[index++]);
+  const connection = { socket: {} };
+  let restarting = Boolean(pending);
+  const { root, requests, setViewer } = mount(t, request => {
+    if (!restarting) return frames[index++];
+    if (request.view) throw pending.error;
+    return pending.frame;
+  }, connection);
   const get = id => root.getElementById(id);
   const meter = () => get('sensor-readings').querySelector('meter');
   const report = () => {
@@ -24,6 +32,18 @@ test('the installed panel follows the first signal through a gap and back to Ove
     return visible[0].cells;
   };
   await tick();
+  if (pending) {
+    assert.deepEqual(requests.map(r => r.view), ['summary', undefined], pending.error.message);
+    assert.equal(meter().value, -72);
+    setViewer(adminViewer, false);
+    assert.equal(get('workspace-body').hidden, true);
+    restarting = false;
+    connection.socket = {};
+    setViewer(adminViewer);
+    await tick();
+    assert.match(get('overview-wifi').textContent, /Local monitoring is off/);
+    assert.match(get('overview-ble').textContent, /Monitoring is off/);
+  }
   assert.equal(get('page-overview').hidden, false);
   assert.equal(meter().value, -64);
   const link = get('sensor-count-link');
@@ -48,6 +68,7 @@ test('the installed panel follows the first signal through a gap and back to Ove
   assert.equal(get('page-overview').hidden, false);
   assert.equal(root.activeElement, link);
   assert.equal(meter().value, -55);
-  assert.deepEqual(requests, Array(3).fill({ type: 'spectrum_observatory/snapshot', view: 'summary' }));
+  assert.deepEqual(requests.slice(pending ? 2 : 0), Array(3).fill({ type: 'spectrum_observatory/snapshot', view: 'summary' }));
+  if (pending) console.log('PASS: v0.16.0 fallback returned to scoped requests and respected both opt-outs');
   console.log('PASS: installed panel showed signal loss and recovery without a false comparison');
 });

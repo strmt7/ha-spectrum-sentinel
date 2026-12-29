@@ -7,6 +7,10 @@ Assistant when prompted. A restart or a change to data sources clears
 the panel’s in-memory history and restarts baseline learning. Renaming
 the integration or saving unchanged settings keeps your events.
 
+- If you open the new panel before Home Assistant finishes updating
+  from v0.16.0, it can read the older integration until restart.
+  Reload the page after restart if you still see the previous menus.
+  Future updates keep the running panel available while files change.
 - Mesh diagnostics now use Home Assistant's Matter and Z-Wave JS helpers.
   With several Matter servers, readings come from the first loaded server.
   Receiver reports explains this limit. Z-Wave JS keeps its controller

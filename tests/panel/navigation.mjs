@@ -200,6 +200,87 @@ test('only an unsupported view field selects legacy mode once per connection', a
   assert.equal(malformed.root.querySelector('#signal-status').textContent, 'Readings unavailable');
 });
 
+test('Core may quote the rejected view, but a different error must never request more data', async t => {
+  const reason = "extra keys not allowed @ data['view']";
+  for (const [page, view] of [['overview', 'summary'], ['spectrum', 'power'], ['surveys', 'survey']]) {
+    for (const prefix of ["not a valid option at 'view'", reason]) {
+      const { requests } = mount(t, request => {
+        if (request.view) throw { code: 'invalid_format', message: prefix + ". Got '" + view + "'" };
+        return live;
+      }, {}, false, page);
+      await tick();
+      assert.deepEqual(requests.map(r => r.view), [view, undefined]);
+    }
+  }
+  for (const message of [reason + ". Got 'power'", reason + ". Got 'summary'\nother error",
+    "not a valid option at 'view'. Got 'survey'", "not a valid option at 'view'",
+    "extra keys not allowed @ data['source']. Got 'summary'"]) {
+    const { requests } = mount(t, () => { throw { code: 'invalid_format', message }; });
+    await tick();
+    assert.deepEqual(requests.map(r => r.view), ['summary']);
+  }
+});
+
+test('a server restart renegotiates scoped snapshots on a reused Home Assistant connection', async t => {
+  const unsupported = { code: 'invalid_format', message: "extra keys not allowed @ data['view']" };
+  for (const connection of [{ socket: {} }, {}]) {
+    let upgraded = false;
+    const { root, requests, setViewer } = mount(t, request => {
+      if (!upgraded && request.view) throw unsupported;
+      return live;
+    }, connection);
+    await tick();
+    root.getElementById('tab-spectrum').click();
+    await tick();
+    assert.deepEqual(requests.map(r => r.view), ['summary', undefined, undefined]);
+    setViewer(adminViewer, false);
+    if (connection.socket) connection.socket = {};
+    upgraded = true;
+    setViewer(adminViewer);
+    await tick();
+    assert.equal(requests.length, 4);
+    assert.equal(requests.at(-1).view, 'power');
+    assert.equal(root.getElementById('rf-body').hidden, false);
+  }
+});
+
+test('returning to the panel after an unseen restart forgets only the old socket fallback', async t => {
+  const connection = { socket: {} };
+  const first = mount(t, request => {
+    if (request.view) throw { code: 'invalid_format', message: "extra keys not allowed @ data['view']" };
+    return live;
+  }, connection);
+  await tick();
+  first.node.remove();
+  const second = mount(t, () => live, connection);
+  await tick();
+  assert.deepEqual(second.requests.map(r => r.view), [undefined]);
+  second.node.remove();
+  connection.socket = {};
+  const third = mount(t, () => live, connection);
+  await tick();
+  assert.deepEqual(third.requests.map(r => r.view), ['summary']);
+});
+
+test('a late response from a replaced socket cannot change readings or the new reply format', async t => {
+  for (const reply of [live, { code: 'invalid_format', message: "extra keys not allowed @ data['view']" }]) {
+    const connection = { socket: {} };
+    const calls = [];
+    const { requests, root } = mount(t, () => new Promise((resolve, reject) => {
+      calls.push({ resolve, reject });
+    }), connection);
+    connection.socket = {};
+    if (reply.code) calls[0].reject(reply);
+    else calls[0].resolve(reply);
+    await tick();
+    assert.deepEqual(requests.map(r => r.view), ['summary', 'summary']);
+    assert.doesNotMatch(root.getElementById('signal-status').textContent, /Sustained/);
+    calls[1].resolve(empty);
+    await tick();
+    assert.equal(root.getElementById('signal-status').textContent, 'No recent radio readings');
+  }
+});
+
 test('browsing workspaces keeps the current report and requests only the activated scope', async t => {
   const { dom, root, requests } = mount(t, () => live);
   await tick();

@@ -9,12 +9,9 @@ from collections.abc import Callable
 from contextlib import ExitStack
 from dataclasses import dataclass
 from datetime import timedelta
-from hashlib import file_digest
-from pathlib import Path
 from uuid import uuid4
 
 from homeassistant.components import frontend, panel_custom
-from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import Platform
 from homeassistant.core import callback
 from homeassistant.exceptions import ConfigEntryNotReady
@@ -56,7 +53,6 @@ from .wifi_hardware import WifiHardware
 from .wifi_link import WifiLinks
 
 PANEL = "spectrum-observatory"
-ASSET = f"/{DOMAIN}/panel.js"
 PANEL_MODULE_URL = f"{DOMAIN}_panel_module_url"
 PLATFORMS = [Platform.SENSOR, Platform.BINARY_SENSOR]
 TELEMETRY_REQUESTS_PER_SECOND = 8
@@ -580,19 +576,8 @@ class Runtime:
         return True
 
 
-def _asset_digest(path):
-    with path.open("rb") as asset:
-        return file_digest(asset, "sha256").hexdigest()
-
-
 async def async_register(hass):
-    panel_file = Path(__file__).with_name("panel.js")
-    digest = await hass.async_add_executor_job(_asset_digest, panel_file)
-    await hass.http.async_register_static_paths(
-        [StaticPathConfig(ASSET, str(panel_file), cache_headers=False)]
-    )
-    async_register_routes(hass)
-    hass.data[PANEL_MODULE_URL] = f"{ASSET}?sha256={digest}"
+    hass.data[PANEL_MODULE_URL] = await async_register_routes(hass)
 
 
 async def async_add_entry(hass, entry):

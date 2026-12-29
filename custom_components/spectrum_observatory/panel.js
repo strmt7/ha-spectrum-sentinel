@@ -17,6 +17,18 @@
   const updating = 'Updating readings…';
   const waitingEvents = 'Waiting for the latest events from Home Assistant.';
   const transports = new WeakMap();
+  // Home Assistant reuses its Connection when a restarted server replaces
+  // the socket. Keep the request budget on the connection and the reply
+  // format on the peer that actually rejected the scoped request.
+  const legacyPeers = new WeakSet();
+  const snapshotPeer = connection => connection?.socket ?? connection;
+  function unsupportedView(error, view) {
+    if (error?.code !== 'invalid_format') return false;
+    const reason = "extra keys not allowed @ data['view']";
+    const value = ". Got '" + view + "'";
+    return error.message === "not a valid option at 'view'" + value ||
+      error.message === reason || error.message === reason + value;
+  }
   const fallbackConnection = {};
   function transportFor(connection) {
     const key = connection && (typeof connection === 'object' || typeof connection === 'function') ? connection : fallbackConnection;
@@ -11453,6 +11465,7 @@
         if (restoreTab) this.#views.selected.focus();
       }
       this.#transport = transportFor(value?.connection);
+      if (value?.connected === false) legacyPeers.delete(snapshotPeer(value.connection));
       if (formatChanged && !changed) {
         this.#risesKey = undefined;
         if (this.#lastSnapshot) {
@@ -11637,7 +11650,8 @@
       this.$('refresh').setAttribute('aria-disabled', 'true');
       const view = this.#view;
       const revision = this.#selectionRevision;
-      const transport = this.#transport;
+      const peer = snapshotPeer(this.#hass.connection);
+      const scoped = !legacyPeers.has(peer);
       const wanted = this.#selected;
       const wantedSweep = this.#sweepSource;
       const expire = () => {
@@ -11649,11 +11663,15 @@
       const current = () => {
         if (this.#active !== active || !this.#canPoll()) return false;
         if (overdue(active.started)) { expire(); return false; }
+        if (peer !== snapshotPeer(this.#hass.connection)) {
+          active.pending = true;
+          return false;
+        }
         return revision === this.#selectionRevision && view === this.#view;
       };
       try {
         const request = { type: 'spectrum_observatory/snapshot' };
-        if (!transport.legacy) request.view = view;
+        if (scoped) request.view = view;
         if (wanted && view === 'power') request.source = wanted;
         if (wantedSweep && view === 'survey') request.sweep_source = wantedSweep;
         const data = await this.#callWS(request);
@@ -11665,9 +11683,8 @@
         this.#render(selectedSnapshot(data, view, wanted, wantedSweep));
       } catch (error) {
         if (!current()) return;
-        if (this.#hass.connection && !transport.legacy && error?.code === 'invalid_format' &&
-            error.message === "extra keys not allowed @ data['view']") {
-          transport.legacy = true;
+        if (scoped && peer && typeof peer === 'object' && unsupportedView(error, view)) {
+          legacyPeers.add(peer);
           active.pending = true;
         } else {
           if (error?.code === 'unauthorized' || error?.code === 'not_loaded') this.#eventPages.resetReceiver();
