@@ -974,6 +974,114 @@ class MeshObservationTests(unittest.TestCase):
             seen.add(row["outage_revision"])
         self.assertEqual(len(seen), 4)
 
+    def test_zwave_links_are_bounded_and_stay_with_their_controller(self):
+        def device(key, via=None, owner="home", disabled=None):
+            return Obj(
+                id=key, via_device_id=via, config_entry_id=owner, disabled_by=disabled
+            )
+
+        roots = {
+            "controller": device("controller"),
+            "disabled": device("disabled", disabled="user"),
+            "foreign": device("foreign", owner="elsewhere"),
+            "nested": device("nested", "controller"),
+            "loop": device("loop", "loop"),
+        }
+        registry = Obj(async_get=Mock(side_effect=lambda key, **kw: roots.get(key)))
+        devices = [
+            device("a", "missing"),
+            device("b", "foreign"),
+            device("c", "nested"),
+            device("d", "loop"),
+            device("e", "disabled"),
+            device("f", "unused", disabled="user"),
+            device("g", "unrelated", owner="elsewhere"),
+        ]
+        devices.extend(device(i, "controller") for i in range(MAX_NODES - len(devices)))
+        devices.append(device("outside"))
+        self.assertEqual(
+            list(mesh_observations._zwave_roots(registry, devices, "home")),
+            ["controller"],
+        )
+        self.assertEqual(
+            [call.args[0] for call in registry.async_get.call_args_list],
+            ["missing", "foreign", "nested", "loop", "disabled", "controller"],
+        )
+        for call in registry.async_get.call_args_list:
+            self.assertEqual(
+                call.kwargs,
+                dict(include_child_devices=False, include_composite_devices=False),
+            )
+
+    def test_matter_rejects_an_inconsistent_inventory_before_reading_devices(self):
+        class Untouched:
+            @property
+            def available(self):
+                raise AssertionError("Traversed an unverified list")
+
+        node = endpoint_record({"0/54/3": 11, "0/54/4": -67})
+        client = Obj(connection=Obj(connected=True), _nodes={1: node})
+        entry = Obj(client=client)
+        self.helper_clients(lambda: entry)
+        check = mesh_observations._MeshCheck(None, {})
+
+        def read():
+            return list(mesh_observations._read_matter(check, [entry]))
+
+        for records in ([], [Untouched(), Untouched()], None):
+            client.get_nodes = Mock(return_value=records)
+            [failed] = read()
+            self.assertEqual(failed["state"], "unavailable")
+            self.assertIs(failed["node_list_unavailable"], True)
+            self.assertNotIn("server_connected", failed)
+            self.assertNotIn("channel_rssi_dbm", failed)
+            client.get_nodes.assert_called_once_with()
+
+        def resize():
+            client._nodes[2] = node
+            return [Untouched()]
+
+        client.get_nodes = resize
+        [failed] = read()
+        self.assertIs(failed["node_list_unavailable"], True)
+        del client._nodes[2]
+        client.get_nodes = Mock(return_value=[node])
+        [restored] = read()
+        self.assertIn("channel_rssi_dbm", restored)
+        self.assertNotIn("node_list_unavailable", restored)
+
+    def test_matter_list_growth_cannot_extend_the_node_walk(self):
+        class Changing:
+            @property
+            def available(self):
+                if len(nodes) > 1:
+                    raise AssertionError("Read a node added during the check")
+                nodes.append(self)
+                return False
+
+        nodes = [Changing()]
+        self.assertEqual(
+            matter_rows(nodes), (dict(family="matter", state="unavailable"),)
+        )
+
+    def test_matter_size_guard_never_invokes_an_unknown_descriptor(self):
+        class Client:
+            connection = Obj(connected=True)
+
+            @property
+            def _nodes(self):
+                raise AssertionError("Activated an unknown cache property")
+
+            def get_nodes(self):
+                raise AssertionError("Requested nodes without a size bound")
+
+        entry = Obj(client=Client())
+        self.helper_clients(lambda: entry)
+        [row] = mesh_observations._read_matter(
+            mesh_observations._MeshCheck(None, {}), [entry]
+        )
+        self.assertIs(row["node_list_unavailable"], True)
+
     def test_matter_invalid_endpoint_cache_tracks_the_numbered_warning(self):
         class Client:
             connection = Obj(connected=True)

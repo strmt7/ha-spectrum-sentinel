@@ -582,6 +582,13 @@ The mesh smoke injects real ZHA, Z-Wave JS, and Matter cache models with
 synthetic readings and a Thread router config entry. It verifies the
 admin-only projection and opt-out without setting up a companion or opening
 a coordinator, Matter server connection, or network socket to a radio.
+The [linked controller case](../tests/mesh_ha_smoke.py) places a device
+at position 256 and its controller at 257. The controller must be found
+through the link. Remove it and the check must be partial. For Matter,
+return an empty list from a populated client. The admin view must show
+**Device list unavailable** without measurements or a connection warning.
+Restore the list and check all three transports. Inspect
+`matter-inventory-large-text-phone.png` for the settings link.
 The Marketplace setup fixture also disables optional observation paths,
 independent of the main smoke test's default-on managed signal observer.
 The main smoke checks bounded discovery, unchanged HA report freshness,

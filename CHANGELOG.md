@@ -11,6 +11,9 @@ the integration or saving unchanged settings keeps your events.
   With several Matter servers, readings come from the first loaded server.
   Receiver reports explains this limit. Z-Wave JS keeps its controller
   statistics without requiring extra sensors.
+- Large Z-Wave networks can find a controller through a linked device.
+  Matter reports now distinguish an unreadable device list from a lost
+  server connection. Readings return after a successful check.
 - While settings reload, all five automation entities report
   **unavailable** until they have current readings.
 

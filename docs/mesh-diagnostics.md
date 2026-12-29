@@ -138,6 +138,11 @@ The first means Home Assistant reported a closed connection. The second
 means Spectrum Observatory couldn’t read the saved diagnostics. Neither
 warning tells you whether a physical device has stopped working.
 
+**Device list unavailable** means the Matter server was connected, but
+Spectrum Observatory couldn't verify the list of devices. Readings from
+that server stay hidden until a complete list is available. Use **View
+Matter** to check your devices. A verified empty list is a separate result.
+
 The panel highlights the matching row in **Receiver reports**. If your
 search hid it, **Restore previous filter** brings your search back.
 Select **← Overview** to return to the same warning. If it has cleared,
@@ -231,15 +236,20 @@ record the reviewed documentation.
 
 The reader runs at most once every 30 seconds and expires a check at 75
 seconds. It processes up to four enabled entries per integration. For each
-Z-Wave JS entry it looks for the controller among the first 256 registered
-devices. If it reaches that limit with more devices left, the report
-explains why the controller check is incomplete.
+Z-Wave JS entry, Home Assistant supplies the registered devices for that
+entry. The reader examines at most 256 of them. A device can point to
+its controller even when the controller comes later in the list. The reader
+follows one link at most, checks each candidate once and ignores disabled
+devices and links to other entries. If it reaches the limit without finding
+the controller and more devices remain, the report marks the check as partial.
 
 The first loaded Matter server can contribute up to 256 nodes and 4,096
 endpoints across available nodes. The client's public `get_nodes()` copies
 the whole list. Until it offers a public count, the reader checks the size
-of its private `_nodes` mapping before requesting that list. If either
-limit is exceeded, the report marks the check as partial and omits readings.
+of its private `_nodes` mapping before requesting that list. It skips
+properties and checks the count again before reading any endpoints.
+If either limit is exceeded, the report marks the check as partial and
+omits readings.
 See [large bridge checks](evidence/matter-replay/README.md#large-bridges). A client
 without the expected cache shape is unavailable. Z-Wave and Matter aliases are local to
 the current check and not hardware identities. The admin response carries no

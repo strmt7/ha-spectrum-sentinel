@@ -9,9 +9,22 @@ passed 21 checks on 2026.12.2, including driver loss, recovery and partial
 coverage. All four [native jobs](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52472033603)
 passed at d714817. Its browser job failed. The [67c467a browser run](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52473680648/job/162331154781)
 passed the held key, mouse, touch and overlapping frequency checks.
-All 700 local panel tests passed. The older phone examples still model
-multiple server reports. Keep that legacy coverage and add the two new
-limits with realistic source rows, settings links and enlarged text.
+At 71de928, [verification](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52474406865)
+and [Marketplace](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52474406932)
+passed. The 327 archive files matched the public ZIP. Both coverage
+notices and settings links fit at 320 pixels with 125% text. All 700
+panel tests passed. The change since v0.16.0 spans 576 commits, 294
+paths and 25 integration files at this checkpoint.
+
+Development finds Z-Wave controllers beyond the first 256 entries via the
+[controller link](https://github.com/home-assistant/core/blob/2026.12.4/homeassistant/components/zwave_js/__init__.py#L723-L731)
+on registered devices. It follows each link once and rejects disabled,
+stale or foreign links. The [pinned Matter client](https://pypi.org/project/matter-python-client/1.6.1/)
+copies every node reference. The reader checks the size without invoking
+a property, rejects count mismatches before reading endpoints and separates
+an unreadable list from a lost connection. All 23 [isolated mesh checks](../tests/mesh_ha_smoke.py)
+passed locally on Core 2026.12.2. Repeat on the four native jobs and inspect
+the [enlarged phone notice](verification.md#core-compatibility).
 Keep release and upstream review separate.
 The next work is a quality review of the app and repository. Use the
 [review order below](#quality-review) before further feature work. The

@@ -340,14 +340,16 @@ def _add_channels(row, counts):
 
 def matter_rows(nodes):
     """Read selected cached values, never refresh attributes or topology."""
-    records = tuple(islice(nodes, MAX_NODES + 1))
-    if len(records) > MAX_NODES:
+    # The client already returns a new list. Only snapshot other iterables.
+    records = nodes if type(nodes) is list else tuple(islice(nodes, MAX_NODES + 1))
+    record_count = len(records)
+    if record_count > MAX_NODES:
         return (_row("matter", "partial", cache_limit="nodes"),)
     # Check all sizes before walking any endpoint map. A large bridge can
     # use spare capacity without publishing a server-order-dependent subset.
     caches = []
     remaining = MAX_SERVER_ENDPOINTS
-    for node in records:
+    for node in islice(records, record_count):
         if node.available is not True:
             continue
         endpoints = node.endpoints
@@ -359,6 +361,8 @@ def matter_rows(nodes):
         if remaining < 0:
             return (_row("matter", "partial", cache_limit="endpoints"),)
         caches.append((endpoints, attributes, size))
+    if len(records) != record_count:
+        return (_row("matter", "unavailable"),)
 
     thread_channels, wifi_channels = Counter(), Counter()
     channel_signals = {}
@@ -469,6 +473,31 @@ def _read_zha(check, entries):
     return (zha_row(get_zha_gateway(check.hass)),)
 
 
+def _zwave_roots(registry, devices, entry_id):
+    """Follow at most one controller link per enabled device, once per root."""
+    seen = set()
+    for device in islice(devices, MAX_NODES):
+        if device.disabled_by is not None or device.config_entry_id != entry_id:
+            continue
+        root_id = device.via_device_id or device.id
+        if root_id in seen:
+            continue
+        seen.add(root_id)
+        if device.via_device_id is not None:
+            # A large network can list the controller after the search limit.
+            device = registry.async_get(
+                root_id, include_child_devices=False, include_composite_devices=False
+            )
+            if (
+                device is None
+                or device.disabled_by is not None
+                or device.config_entry_id != entry_id
+                or device.via_device_id is not None
+            ):
+                continue
+        yield device.id
+
+
 def _zwave_client(hass, entry):
     """Resolve the controller via HA's device registry and Z-Wave helpers."""
     from homeassistant.components.zwave_js.helpers import (
@@ -477,12 +506,11 @@ def _zwave_client(hass, entry):
     )
     from homeassistant.helpers import device_registry as dr
 
-    devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
-    for device in islice(devices, MAX_NODES):
-        if device.disabled_by is not None or device.via_device_id is not None:
-            continue
+    registry = dr.async_get(hass)
+    devices = dr.async_entries_for_config_entry(registry, entry.entry_id)
+    for device_id in _zwave_roots(registry, devices, entry.entry_id):
         try:
-            node = async_get_node_from_device_id(hass, device.id)
+            node = async_get_node_from_device_id(hass, device_id)
             if (
                 node.is_controller_node
                 and async_get_config_entry_from_node(hass, node) is entry
@@ -524,6 +552,24 @@ def _matter_client(hass):
     return get_matter(hass).matter_client
 
 
+def _matter_cache_rows(client):
+    """Preflight the copy made by matter-python-client 1.6.1 get_nodes()."""
+    # Never invoke a descriptor if the client changes its cache interface.
+    try:
+        nodes = getattr_static(client, "_nodes", None)
+        if not isinstance(nodes, Mapping):
+            return None
+        size = len(nodes)
+        if size > MAX_NODES:
+            return (_row("matter", "partial", cache_limit="nodes"),)
+        records = client.get_nodes()
+        if type(records) is not list or len(records) != size or len(nodes) != size:
+            return None
+    except _ACCESS_ERRORS:
+        return None
+    return matter_rows(records)
+
+
 def _read_matter(check, entries):
     if len(entries) > 1:
         yield _row("matter", "partial", cache_limit="first_server")
@@ -537,18 +583,19 @@ def _read_matter(check, entries):
             yield check.warning("matter", source, entry, client, closed=True)
             return
         if connected is True:
-            # get_nodes() copies the entire map. Enforce the budget first.
-            nodes = getattr(client, "_nodes", None)
-            if isinstance(nodes, Mapping):
-                if len(nodes) > MAX_NODES:
-                    yield _row("matter", "partial", source=source, cache_limit="nodes")
-                else:
-                    for row in matter_rows(client.get_nodes()):
-                        if row["state"] == "unavailable":
-                            yield check.warning("matter", source, entry, client)
-                        else:
-                            yield {**row, "source": source}
+            rows = _matter_cache_rows(client)
+            if rows is None:
+                yield {
+                    **check.warning("matter", source, entry, client),
+                    "node_list_unavailable": True,
+                }
                 return
+            for row in rows:
+                if row["state"] == "unavailable":
+                    yield check.warning("matter", source, entry, client)
+                else:
+                    yield {**row, "source": source}
+            return
     except _ACCESS_ERRORS:
         # get_matter can lose its only entry during unloading.
         pass

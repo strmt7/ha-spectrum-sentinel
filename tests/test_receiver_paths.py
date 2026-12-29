@@ -549,6 +549,25 @@ class ReceiverPathTests(unittest.TestCase):
             )
 
         self.assertEqual(project()["outage_revision"], marker)
+        self.assertIs(
+            project(node_list_unavailable=True)["node_list_unavailable"], True
+        )
+        for changes in (
+            {"server_connected": False},
+            {"source": None},
+            {"family": "matter_wifi"},
+            {"family": "zwave", "source": "Controller 1"},
+            {"state": "stale"},
+            {"state": "reported"},
+            {"state": "partial"},
+        ):
+            self.assertNotIn(
+                "node_list_unavailable", project(node_list_unavailable=True, **changes)
+            )
+        for invalid in (False, None, "true", 1, [], {}):
+            self.assertNotIn(
+                "node_list_unavailable", project(node_list_unavailable=invalid)
+            )
         controller = project(
             family="zwave", source="Controller 1", server_connected=False
         )

@@ -315,7 +315,24 @@ async def check_models(hass, entries, module):
         assert module._zwave_client(hass, zwave) == (None, False)
     with patch.object(client, "driver", None):
         assert module._zwave_client(hass, zwave) == (None, False)
+    registry = dr.async_get(hass)
+    root = registry.async_get_or_create(
+        config_entry_id=zwave.entry_id,
+        identifiers={("zwave_js", f"{controller.home_id}-1")},
+    )
+    linked = registry.async_get_or_create(
+        config_entry_id=zwave.entry_id,
+        identifiers={("zwave_js", f"{controller.home_id}-3")},
+        via_device_id=root.id,
+    )
     disabled = SimpleNamespace(disabled_by="user")
+    # The controller falls just outside the allotted registry walk.
+    devices = [disabled] * (module.MAX_NODES - 1) + [linked, root]
+    with patch.object(dr, "async_entries_for_config_entry", return_value=devices):
+        assert module._zwave_client(hass, zwave) == (client, False)
+        devices[-2] = disabled
+        assert module._zwave_client(hass, zwave) == (None, True)
+    print("PASS: Z-Wave controller link at the device limit")
     with patch.object(
         dr,
         "async_entries_for_config_entry",
@@ -480,6 +497,44 @@ async def check_models(hass, entries, module):
     assert zha.state is config_entries.ConfigEntryState.LOADED
     print(
         "PASS: native Z-Wave replacement, Matter limits, missing fields and counter resets"
+    )
+
+
+async def check_matter_inventory(hass, client, admin, ids, runtime, module):
+    """Verify an incomplete device list never turns into a clean empty report."""
+
+    async def read():
+        runtime.mesh = module.MeshCache(hass)
+        runtime.mesh.refresh(at=1800000002, steady=time.monotonic())
+        result = await ws_call(admin, next(ids), f"{DOMAIN}/snapshot", view="summary")
+        return [
+            row
+            for row in result["receiver_paths"]["rows"]
+            if row.get("family", "").startswith("matter")
+        ]
+
+    with patch.object(client, "get_nodes", return_value=[]):
+        [failed] = await read()
+        assert failed["node_list_unavailable"] is True
+        assert (
+            failed["source"] == "Matter server 1" and failed["state"] == "unavailable"
+        )
+        assert (
+            not {"channels", "server_connected", "rssi_dbm", "cache_limit"}
+            & failed.keys()
+        )
+    restored = await read()
+    assert {row["family"] for row in restored} == {
+        "matter_wifi",
+        "matter_thread",
+        "matter_ethernet",
+    }
+    assert all(
+        row["state"] == "reported" and "node_list_unavailable" not in row
+        for row in restored
+    )
+    print(
+        "PASS: incomplete Matter list revealed no readings and recovered in the admin summary"
     )
 
 
@@ -916,6 +971,9 @@ async def exercise(hass):
                 finally:
                     for socket in sockets:
                         socket.closed = False
+                await check_matter_inventory(
+                    hass, matter_client, admin, ids, runtime, module
+                )
                 original = matter_client._nodes
                 try:
                     matter_client._nodes = dict.fromkeys(range(module.MAX_NODES + 1))

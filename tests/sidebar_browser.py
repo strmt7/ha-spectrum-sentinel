@@ -5188,7 +5188,8 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
   const target = root.querySelector('[data-mesh-' + shortcut + ']');
   const box = target.getBoundingClientRect();
   const controller = mode === 'controller-limit';
-  const source = controller ? 'Controller 1' : mode === 'matter-first' ? 'Matter diagnostics' : 'Matter server 2';
+  const source = {'controller-limit':'Controller 1', 'matter-first':'Matter diagnostics',
+    'matter-inventory':'Matter server 1'}[mode] ?? 'Matter server 2';
   const action = target.querySelector('.mesh-action');
   const integration = controller ? 'zwave_js' : 'matter';
   if (!action || action.getAttribute('href') !== '/config/integrations/integration/' + integration ||
@@ -13518,6 +13519,12 @@ return !root.querySelector('#radio-rows [aria-current]') &&
             "limit",
             "Some checks were skipped",
             "first 256 registered devices",
+        ),
+        (
+            "matter-inventory",
+            "outage",
+            "Device list unavailable",
+            "Open Matter to check your devices",
         ),
         (
             "mesh-connection",

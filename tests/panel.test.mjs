@@ -13557,6 +13557,39 @@ test('closed server links stay visible alongside usable Matter reports and clear
   assert.doesNotMatch(get('setup-preview').textContent, /no server connection/i);
 });
 
+test('Matter device list warnings stay separate from a disconnect and clear after recovery', async t => {
+  const row = {kind:'mesh_cache', scope:'ha_mesh', state:'unavailable', family:'matter',
+    source:'Matter server 1', node_list_unavailable:true, outage_revision:'1234567890abcdef'};
+  let paths = pathView(row);
+  const {root} = mount(t, () => ({...empty, receiver_paths:paths}));
+  const get = id => root.getElementById(id);
+  const change = async updates => {
+    paths = pathView({...row, ...updates});
+    get('refresh').click();
+    await tick();
+  };
+  await tick();
+  const list = get('mesh-outages');
+  const warning = list.firstElementChild;
+  assert.match(warning.textContent, /Device list unavailable/);
+  assert.match(get('setup-preview').textContent, /Device list unavailable/);
+  warning.click();
+  const report = root.querySelector('[data-mesh-outage][aria-current]');
+  assert.match(report.textContent, /Open Matter to check your devices/);
+  assert.equal(report.querySelector('a').getAttribute('href'), '/config/integrations/integration/matter');
+  await change({server_connected:false});
+  assert.equal(root.querySelector('[data-mesh-outage][aria-current]'), null);
+  assert.match(list.textContent, /No server connection/);
+  assert.doesNotMatch(get('coverage-rows').textContent, /Device list unavailable/);
+  await change({node_list_unavailable:1});
+  assert.match(list.textContent, /Cache unavailable/);
+  await change({family:'zwave', source:'Controller 1'});
+  assert.match(list.textContent, /Cache unavailable/);
+  await change({family:'matter_wifi', state:'reported', rssi_dbm:[-66,-66]});
+  assert.equal(list.childElementCount, 0);
+  assert.match(get('coverage-rows').textContent, /-66/);
+});
+
 test('mesh outage shortcuts follow the selected symptom and server through filters and refreshes', async t => {
   const timers = controlTimers(t);
   const base = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'matter', state: 'unavailable' };

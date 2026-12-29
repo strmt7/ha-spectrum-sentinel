@@ -278,7 +278,8 @@
     }
     if (row.kind === 'mesh_cache' && row.family === 'matter_thread' && channelCounts(row).length) return 'Thread roles can change. They don’t tell you which border router or route a device uses.';
     if (row.kind === 'mesh_cache' && row.family === 'matter_wifi' && channelCounts(row).length) return 'The Wi-Fi version alone can’t tell you the current route or the fastest mode the radio supports.';
-    if (serverClosed(row)) return 'Check the connection to the server. Signal strength is unknown.';
+    const issue = meshServerIssue(row);
+    if (issue) return issue.guide;
     if (meshUnavailable(row)) return 'Check Devices & services. Signal strength is unknown.';
     if (meshLimit(row)) {
       if (row.cache_limit === 'first_server') return 'Check the other servers in Matter.';
@@ -571,18 +572,28 @@
     return (row.family === 'matter' && /^Matter server [1-4]$/.test(row.source)) ||
       (row.family === 'zwave' && /^Controller [1-4]$/.test(row.source)) ? row.source : '';
   }
-  function serverClosed(row) {
-    return meshUnavailable(row) && row.server_connected === false && Boolean(meshServerAlias(row));
+  const serverConnectionIssue = {
+    key: 'connection', reason: 'No server connection',
+    guide: 'Check the connection to the server. Signal strength is unknown.',
+  };
+  const matterListIssue = {
+    key: 'inventory', reason: 'Device list unavailable',
+    guide: 'Open Matter to check your devices. The list may be incomplete.',
+  };
+  function meshServerIssue(row) {
+    if (!meshUnavailable(row) || !meshServerAlias(row)) return null;
+    if (row.server_connected === false) return serverConnectionIssue;
+    return row.family === 'matter' && row.node_list_unavailable === true ? matterListIssue : null;
   }
   function meshOutage(row) {
     if (!meshUnavailable(row)) return null;
     const alias = meshServerAlias(row);
-    const closed = serverClosed(row);
+    const issue = meshServerIssue(row);
     const name = alias && row.family === 'zwave' ? 'Z-Wave JS · ' + alias : alias || meshIntegration.get(row.family);
     // Both the source and the symptom must still match after the next refresh.
-    const key = row.family + ':' + alias + (closed ? ':connection' : ':cache');
+    const key = row.family + ':' + alias + ':' + (issue?.key ?? 'cache');
     const revision = alias && row.outage_revision !== undefined ? observationRevision(row.outage_revision) ?? null : undefined;
-    return { key, name, alias, revision, reason: closed ? 'No server connection' : 'Cache unavailable' };
+    return { key, name, alias, revision, reason: issue?.reason ?? 'Cache unavailable' };
   }
   function meshLimit(row) {
     if (row.kind !== 'mesh_cache' || row.scope !== 'ha_mesh' || row.state !== 'partial' ||
@@ -600,7 +611,7 @@
     }
   }
   const meshSetup = (fmt, row) => row.kind === 'mesh_cache' && row.scope === 'ha_mesh' && meshNames.has(row.family) &&
-    (serverClosed(row) || Boolean(meshLimit(row)) || row.state === 'not_loaded' || (row.family === 'thread_router' && row.state === 'loaded' && boundedInt(row.routers, 1, 4)) ||
+    (Boolean(meshServerIssue(row)) || Boolean(meshLimit(row)) || row.state === 'not_loaded' || (row.family === 'thread_router' && row.state === 'loaded' && boundedInt(row.routers, 1, 4)) ||
       (row.state === 'no_data' && (zigbeeSettings(fmt, row).length > 0 || controllerSettings(fmt, row).length > 0)));
   const backgroundStatus = new Map([
     ['no_signal', 'no signal detected'], ['saturated', 'receiver saturated'], ['unavailable', 'unavailable'],
@@ -948,7 +959,7 @@
   }
   const entryProgress = (fmt, row) => fmt.num(row.loaded) + ' of ' + fmt.num(row.eligible) + ' entries loaded';
   const meshCoverage = (fmt, row) => [
-    serverClosed(row) ? 'No server connection' : '',
+    meshServerIssue(row)?.reason,
     meshLimit(row),
     partialMesh(row) ? 'Partial coverage · ' + entryProgress(fmt, row) : '',
     entrySummary(fmt, row),
@@ -11611,7 +11622,7 @@
     }
 
     #appendMeshAction(parent, row, disabled = false) {
-      const failure = serverClosed(row) || hasEntryError(row);
+      const failure = meshServerIssue(row) || hasEntryError(row);
       if (!failure && !disabled && !meshLimit(row)) return;
       const destination = Array.from(this.$('mesh-destinations').children)
         .find(item => item.dataset.families.split(' ').includes(row.family));
@@ -11647,7 +11658,7 @@
         const outage = meshOutage(row);
         if (outage) item.dataset.issue = outage.key;
         const controller = controllerSettings(this.#fmt, row);
-        const reason = serverClosed(row) ? 'No server connection' : meshLimit(row);
+        const reason = meshServerIssue(row)?.reason ?? meshLimit(row);
         const source = reason || controller.length ? meshServerAlias(row) : '';
         if (source) item.dataset.source = source;
         const name = source && row.family === 'zwave' ? 'Z-Wave JS · ' + source : source || meshNames.get(row.family);

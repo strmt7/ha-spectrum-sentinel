@@ -483,6 +483,8 @@ def _mesh_path(row):
     if state == "unavailable" and family in {"matter", "zwave"} and source is not None:
         if row.get("server_connected") is False:
             detail["server_connected"] = False
+        elif family == "matter" and row.get("node_list_unavailable") is True:
+            detail["node_list_unavailable"] = True
         revision = row.get("outage_revision")
         if (
             type(revision) is str
