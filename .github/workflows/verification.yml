@@ -29,9 +29,13 @@ jobs:
         include:
           - track: floor
             core: '2026.12.2'
+            frontend: '20261125.5'
+            frontend_commit: da96e343e71a4b6eebcff664a3e6b1eedcc91d48
             digest: sha256:03c0f60f78b6957be16883a996aca11ba3b8bb9cdde4110e6f926a85cdcb2c6d
           - track: stable
             core: '2026.12.4'
+            frontend: '20261125.7'
+            frontend_commit: fdda759a62a4231de9ece48ba06c7b2d26546ecc
             digest: sha256:c3df3045f5b54ba0d889fe0f584284fb0c0feb249e2cfd93c1908e831d6cbfea
           - arch: amd64
             runner: ubuntu-24.04
@@ -172,6 +176,19 @@ jobs:
             --env EXPECTED_CORE --entrypoint python3 "$HA_IMAGE" -B /src/tests/marketplace_release_smoke.py \
               --previous /previous --current /candidate --panel-replay)
           printf '%s\n' "$replies" | node --max-old-space-size=256 tests/installed_panel.mjs --upgrade
+          # Check the real form initializer once per frontend. The integration
+          # and Core stay offline. Verify all four file digests before import.
+          if [[ '${{ matrix.arch }}' == 'amd64' ]]; then
+            client="$RUNNER_TEMP/ha-form"
+            base="https://raw.githubusercontent.com/home-assistant/frontend/${{ matrix.frontend_commit }}"
+            for path in components/ha-form/{compute-initial-ha-form-data,get-selector-initial-value} \
+                common/color/convert-light-color common/number/clamp; do
+              curl --fail --silent --show-error --retry 2 --max-time 15 --max-filesize 16384 \
+                --create-dirs --output "$client/src/$path.ts" "$base/src/$path.ts"
+            done
+            printf '%s\n' "$replies" | node --permission --allow-fs-read="$PWD/tests/frontend_form.mjs" \
+              --allow-fs-read="$client" tests/frontend_form.mjs "$client" '${{ matrix.frontend }}'
+          fi
           if [[ '${{ matrix.track }}' == 'stable' && '${{ matrix.arch }}' == 'amd64' ]]; then
             printf '%s\n' "$replies" | python -B tests/installed_browser.py "$RUNNER_TEMP/installed-captures/upgrade" --upgrade
           fi

@@ -5,6 +5,51 @@ import { JSDOM } from 'jsdom';
 import { adminViewer, empty, exportFile, exportRise, frame, live, pathView } from './fixtures.mjs';
 import { controlTimers, dom, mount, stalledPanel, tick } from './harness.mjs';
 
+test('a refused snapshot hides the workspace until a valid reading or a different viewer', async t => {
+  const { node, root, calls, poll, setViewer, polls } = stalledPanel(t, 'events');
+  const get = id => root.getElementById(id);
+  const authorized = { ...empty, recent_rises: [exportRise] };
+  calls[0].resolve(authorized);
+  await tick();
+  get('rises-rows').querySelector('button').focus();
+  poll();
+  calls.at(-1).reject({ code: 'unauthorized' });
+  await tick();
+  const blocked = () => {
+    assert.equal(root.activeElement, get('signal-status'));
+    assert.equal(root.activeElement.textContent, 'Administrator access required');
+    assert.ok(node.hasAttribute('data-restricted'));
+    assert.equal(get('rises-rows').childElementCount, 0);
+    for (const id of ['workspace-body', 'settings-link', 'refresh', 'workspaces']) assert.ok(get(id).hidden);
+  };
+  blocked();
+  for (const reply of [new Error('offline'), { code: 'not_loaded' }, { ...empty, view: 'survey' }]) {
+    poll();
+    if (reply.view) calls.at(-1).resolve(reply);
+    else calls.at(-1).reject(reply);
+    await tick();
+    blocked();
+  }
+  poll();
+  calls.at(-1).resolve(authorized);
+  await tick();
+  assert.equal(node.hasAttribute('data-restricted'), false);
+  assert.equal(root.activeElement, get('tab-events'));
+  assert.equal(get('rises-rows').childElementCount, 1);
+  poll();
+  calls.at(-1).reject({ code: 'unauthorized' });
+  await tick();
+  blocked();
+  setViewer({ ...adminViewer, is_admin: false });
+  assert.equal(polls.size, 0);
+  blocked();
+  setViewer({ ...adminViewer, id: 'another-admin' });
+  calls.at(-1).resolve(empty);
+  await tick();
+  assert.equal(get('workspace-body').hidden, false);
+  assert.equal(get('rises-rows').childElementCount, 0);
+});
+
 test('workspace switches retire both old requests and coalesce the latest visible scope', async t => {
   const { root, requests, calls, setHidden } = stalledPanel(t);
   const tab = name => root.querySelector('#tab-' + name).click();

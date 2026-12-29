@@ -11,7 +11,14 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import probatio
-from ha_fixture import ABSENT_EVIDENCE, DOMAIN, EVIDENCE_COMMAND, ORIGIN, ws_call
+from ha_fixture import (
+    ABSENT_EVIDENCE,
+    DOMAIN,
+    EVIDENCE_COMMAND,
+    ORIGIN,
+    form_values,
+    ws_call,
+)
 from homeassistant import config_entries
 from homeassistant.components import frontend
 from homeassistant.const import Platform
@@ -58,7 +65,7 @@ async def check_rise_retention(hass, entry, admin, ids):
     assert not before
     for collapsed in (True, False):
         flow = await hass.config_entries.options.async_init(entry.entry_id)
-        fields = flow["data_schema"]({})
+        fields = form_values(flow)
         if collapsed:
             fields.pop("external_receivers")
             fields.pop("signal_selection")
@@ -158,7 +165,7 @@ async def check_collector_rotation(hass, client, entry, old_key, admin, ids):
     runtime = entry.runtime_data
     options = {**(entry.options or entry.data), "key_digest": new_digest}
     flow = await hass.config_entries.options.async_init(entry.entry_id)
-    shown = flow["data_schema"]({})
+    shown = form_values(flow)
     sender = shown["external_receivers"]
     assert sender["collector_enabled"] and "collector_key" not in sender
     assert sender["clear_receiver_watch"] is False
@@ -175,7 +182,7 @@ async def check_collector_rotation(hass, client, entry, old_key, admin, ids):
     )
     assert invalid["type"] == "form"
     assert invalid["errors"]["expected_receivers"] == "invalid_receiver_id"
-    assert "collector_key" not in invalid["data_schema"]({})["external_receivers"]
+    assert "collector_key" not in form_values(invalid)["external_receivers"]
     assert (
         entry.runtime_data is runtime
         and runtime.digest == sha256(old_key.encode("ascii")).hexdigest()
@@ -183,7 +190,7 @@ async def check_collector_rotation(hass, client, entry, old_key, admin, ids):
     # Another open copy has an invalid submission in progress when the
     # first form commits. Correcting it later must not replace the new key.
     retry_flow = await hass.config_entries.options.async_init(entry.entry_id)
-    retry_input = retry_flow["data_schema"]({})
+    retry_input = form_values(retry_flow)
     retry_input["external_receivers"]["expected_receivers"] = "bad id"
     retry = await hass.config_entries.options.async_configure(
         retry_flow["flow_id"], retry_input
@@ -239,12 +246,12 @@ async def check_collector_rotation(hass, client, entry, old_key, admin, ids):
                 )
     runtime = entry.runtime_data
     flow = await hass.config_entries.options.async_init(entry.entry_id)
-    shown = flow["data_schema"]({})
+    shown = form_values(flow)
     stale_enabled = await hass.config_entries.options.async_init(entry.entry_id)
     restored_copy = await hass.config_entries.options.async_init(entry.entry_id)
-    restored_input = restored_copy["data_schema"]({})
+    restored_input = form_values(restored_copy)
     restored_input["external_receivers"]["clear_receiver_watch"] = True
-    stale_input = stale_enabled["data_schema"]({})
+    stale_input = form_values(stale_enabled)
     stale_input["external_receivers"]["collector_key"] = new_key
     # Neither a browser-autofilled key nor an invalid watch edit can veto revocation.
     shown["external_receivers"].update(
@@ -279,7 +286,7 @@ async def check_collector_rotation(hass, client, entry, old_key, admin, ids):
             assert reply.status == 404, (route, reply.status)
     # Once disabled, normal validation applies. No implicit reuse of the revoked key.
     flow = await hass.config_entries.options.async_init(entry.entry_id)
-    shown = flow["data_schema"]({})
+    shown = form_values(flow)
     sender = shown["external_receivers"]
     assert sender["expected_receivers"] == "isolated"
     assert not sender["collector_enabled"] and "collector_key" not in sender
@@ -312,16 +319,16 @@ async def check_collector_rotation(hass, client, entry, old_key, admin, ids):
 
     # A pending clear must not apply to a later replacement list.
     stale_watch = await hass.config_entries.options.async_init(entry.entry_id)
-    clear_input = stale_watch["data_schema"]({})
+    clear_input = form_values(stale_watch)
     clear_input["external_receivers"]["clear_receiver_watch"] = True
 
     # Clearing the watch is independent of disabling input and is never persisted as a flag.
     flow = await hass.config_entries.options.async_init(entry.entry_id)
-    shown = flow["data_schema"]({})
+    shown = form_values(flow)
     unchanged = await hass.config_entries.options.async_init(entry.entry_id)
     before = entry.options
     noop = await hass.config_entries.options.async_configure(
-        unchanged["flow_id"], unchanged["data_schema"]({})
+        unchanged["flow_id"], form_values(unchanged)
     )
     assert noop["type"] == "create_entry" and entry.options is before
     shown["external_receivers"].update(
@@ -342,8 +349,9 @@ async def check_collector_rotation(hass, client, entry, old_key, admin, ids):
     }
     assert controls["expected_receivers"]["default"] == "bad id"
     # An omitted checkbox must not clear a watch, even after a retry.
-    shown = retry["data_schema"]({})
+    shown = form_values(retry)
     sender = shown["external_receivers"]
+    assert sender.pop("clear_receiver_watch") is True
     assert not sender.get("clear_receiver_watch") and "collector_key" not in sender
     unchecked = await hass.config_entries.options.async_configure(
         flow["flow_id"], shown
@@ -364,7 +372,7 @@ async def check_collector_rotation(hass, client, entry, old_key, admin, ids):
     )
     assert cleared["receiver_health"]["receivers"] == []
     flow = await hass.config_entries.options.async_init(entry.entry_id)
-    shown = flow["data_schema"]({})
+    shown = form_values(flow)
     assert "clear_receiver_watch" not in shown["external_receivers"]
     shown["external_receivers"]["expected_receivers"] = "rotated-fixture"
     print(
@@ -512,7 +520,7 @@ async def check_failed_stop(hass, *, disable):
     flow = await manager.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
-    fields = flow["data_schema"]({})
+    fields = form_values(flow)
     fields["external_receivers"].update(
         collector_enabled=True,
         collector_key=secrets.token_hex(32),
@@ -772,7 +780,7 @@ async def check_rapid_options(hass, entry, integration, admin, ids):
     unsubscribe = old.async_listen(lambda: publications.append(old.wifi))
     initial = dict(entry.options)
     stale = await hass.config_entries.options.async_init(entry.entry_id)
-    stale_input = stale["data_schema"]({})
+    stale_input = form_values(stale)
     assert stale_input["use_local_wifi"] and stale_input["use_bluetooth"]
     final = {**initial, "use_local_wifi": False, "use_bluetooth": False}
 

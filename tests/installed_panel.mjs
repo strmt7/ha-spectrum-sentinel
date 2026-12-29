@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { adminViewer } from './panel/fixtures.mjs';
 import { controlTimers, mount, tick } from './panel/harness.mjs';
 
-const { panel_sha256, frames, pending, empty, bluetooth, wifi, mesh } = JSON.parse(readFileSync(0, 'utf8'));
+const { panel_sha256, frames, pending, empty, bluetooth, wifi, mesh, settings } = JSON.parse(readFileSync(0, 'utf8'));
 assert.equal(Boolean(pending), process.argv.includes('--upgrade'));
 const file = new URL('../custom_components/spectrum_observatory/panel.js', import.meta.url);
 assert.equal(createHash('sha256').update(readFileSync(file)).digest('hex'), panel_sha256);
@@ -173,6 +173,79 @@ if (!pending) test('Wi-Fi with no saved networks separates settings, busy time a
   assert.equal(get('trend-title').textContent, 'Adapter busy time');
   assert.equal(get('overview-wifi-plot').querySelector('meter').value, 37);
   assert.deepEqual(requests, Array(7).fill({ type:'spectrum_observatory/snapshot', view:'summary' }));
+});
+
+if (pending) test('upgraded settings preserve an unchanged review and clear it on reload or lost access', async t => {
+  const timers = controlTimers(t);
+  const issued = [], revoked = [];
+  let index = 0;
+  const { dom, root, requests } = mount(t, request => {
+    if (request.type === 'spectrum_observatory/export_rise')
+      return settings.files.find(file => file.evidence_id === request.evidence_id);
+    const reply = settings.frames[index++];
+    if (reply.error) throw reply.error;
+    return reply;
+  });
+  dom.window.URL.createObjectURL = blob => {
+    assert.equal(blob.type, 'application/json');
+    const url = 'blob:fixture-' + issued.length;
+    issued.push(url);
+    return url;
+  };
+  dom.window.URL.revokeObjectURL = url => revoked.push(url);
+  const get = id => root.getElementById(id);
+  const row = () => get('rises-rows').querySelector('.prepare-evidence');
+  const review = async file => {
+    assert.equal(row().dataset.evidenceId, file.evidence_id);
+    row().click();
+    await tick();
+    const link = get('evidence-save');
+    assert.equal(link.href, issued.at(-1));
+    assert.equal(root.activeElement, link);
+    return link;
+  };
+  const cleared = link => {
+    assert.equal(row(), null);
+    assert.equal(link.isConnected, false);
+    assert.ok(!link.hasAttribute('href') && !link.hasAttribute('download'));
+    assert.deepEqual(revoked, issued);
+    assert.doesNotMatch(root.textContent, /legacy-option/);
+  };
+  await tick();
+  get('tab-events').click();
+  assert.equal(get('rises-guide').hidden, false);
+  assert.match(get('rises-guide').textContent, /Save events before changing settings/);
+  const original = await review(settings.files[0]);
+  await timers.advance(1);
+  assert.equal(original, root.activeElement);
+  assert.equal(original.href, issued[0]);
+  assert.equal(revoked.length, 0);
+  await timers.advance(1);
+  cleared(original);
+  assert.equal(get('signal-status').textContent, 'Waiting for Spectrum Observatory');
+  assert.equal(root.activeElement, get('rises-empty'));
+  await timers.advance(1);
+  assert.equal(row(), null);
+  assert.equal(get('rises-title').textContent, 'No events yet');
+  assert.match(get('rises-empty').textContent, /Waiting for legacy-option/);
+  assert.equal(get('sensor-readings').querySelector('meter'), null);
+  await timers.advance(1);
+  assert.equal(root.activeElement, get('rises-table'));
+  const latest = await review(settings.files[1]);
+  await timers.advance(1);
+  cleared(latest);
+  assert.equal(issued.length, 2);
+  assert.equal(get('signal-status').textContent, 'Administrator access required');
+  assert.equal(root.activeElement, get('signal-status'));
+  assert.ok(get('workspace-body').hidden && get('settings-link').hidden);
+  await timers.advance(1);
+  assert.equal(root.activeElement, get('tab-events'));
+  assert.equal(get('page-events').hidden, false);
+  assert.equal(get('evidence-save').hidden, true);
+  assert.equal(row().dataset.evidenceId, settings.files[1].evidence_id);
+  assert.equal(requests.length, 9);
+  assert.equal(index, settings.frames.length);
+  console.log('PASS: installed settings replay preserved the first review and retired both downloads');
 });
 
 test('the installed panel follows the first signal through a gap and back to Overview', async t => {

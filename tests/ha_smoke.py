@@ -35,6 +35,7 @@ from ha_fixture import (
     EVIDENCE_COMMAND,
     ORIGIN,
     RF_EVENT,
+    form_values,
     login_ws,
     ws_call,
 )
@@ -1828,7 +1829,7 @@ async def check_signal_selection(hass, entry, admin, ids):
 
     async def open_options():
         flow = await hass.config_entries.options.async_init(entry.entry_id)
-        return flow, flow["data_schema"]({})
+        return flow, form_values(flow)
 
     async def save(flow, fields):
         result = await hass.config_entries.options.async_configure(
@@ -1883,7 +1884,7 @@ async def check_signal_selection(hass, entry, admin, ids):
         )
         assert (
             picker["expanded"]
-            and flow["data_schema"]({})["signal_selection"]["signal_entities"] == bad
+            and form_values(flow)["signal_selection"]["signal_entities"] == bad
         )
         assert dict(entry.options) == initial
 
@@ -3007,7 +3008,7 @@ async def run(config_dir):
             mismatch["type"] == "form"
             and mismatch["errors"]["base"] == "input_disabled"
         )
-        retry = mismatch["data_schema"]({})
+        retry = form_values(mismatch)
         assert not retry["use_ha_signal_strength"] and not retry["use_mesh_diagnostics"]
         assert not retry["external_receivers"]["collector_enabled"]
         assert "collector_key" not in retry["external_receivers"]
@@ -3023,14 +3024,14 @@ async def run(config_dir):
             == missing["errors"]["base"]
             == "missing_key"
         )
-        retry = missing["data_schema"]({})
+        retry = form_values(missing)
         assert retry["external_receivers"]["collector_enabled"]
         retry["external_receivers"]["collector_key"] = "too-short"
         malformed = await hass.config_entries.flow.async_configure(
             flow["flow_id"], retry
         )
         assert malformed["errors"]["base"] == "invalid_key"
-        assert "collector_key" not in malformed["data_schema"]({})["external_receivers"]
+        assert "collector_key" not in form_values(malformed)["external_receivers"]
         print("PASS: missing and malformed receiver keys have distinct setup errors")
         # Explicitly opt back in for the subsequent signal and mesh fixtures.
         settings.update(use_ha_signal_strength=True, use_mesh_diagnostics=True)
@@ -3054,7 +3055,7 @@ async def run(config_dir):
                 == invalid["errors"]["base"]
                 == error
             )
-            retry = invalid["data_schema"]({})["external_receivers"]
+            retry = form_values(invalid)["external_receivers"]
             assert retry["expected_receivers"] == text and "collector_key" not in retry
         print("PASS: receiver ID errors preserve input without echoing the access key")
         result = await hass.config_entries.flow.async_configure(

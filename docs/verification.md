@@ -1040,6 +1040,8 @@ each direction and follow it. Save the failing screen before stopping.
 | Fresh install | Without adapters, check the visible link to Devices & services, then open Source status. Count entries, including inactive ones. Keep explanations of interface counts and saved mesh data off screen when neither is present. |
 | Bluetooth only | Open a zero address count. Confirm one address, a pause with a saved report, the adapter link on removal and new values after return. Go back to the same control. |
 | Wi-Fi without saved networks | Start with adapter settings and an empty queue. Check 0%, then 24% busy. Clear both noise and busy time when the survey disappears. Wait for a second reading before showing 37%. Return to the updated Overview meter. |
+| Partial mesh coverage | Open the unavailable controller. Let it recover as Matter stops reporting. Confirm that the selection clears. Follow the new issue explicitly and return after both recover. |
+| Settings and Events | Preserve the prepared file on an unchanged save. On reload, remove the link, then show an empty history. Review a new event. On loss of access, clear the link and hide the workspace. Let the next successful poll restore the Events tab. |
 | One signal sensor, fresh install and upgrade | Show the reading once. Open About these readings, follow the measurement and return to it. Verify that View signal sensors filters the list and Back restores it. Open the count, lose the reading, restore it and return. Check focus after each trip. |
 | New tab before restart | Replay the released server’s rejected request and full response. Disconnect, replace the socket and check that scoped summaries resume. Verify both opt-outs and the same sensor journey. |
 | Open v0.16.0 tab | Keep the released JavaScript loaded. Verify that unscoped requests show the new sensor value after restart, that the earlier event disappears and that a new power rise is visible. |
@@ -1048,6 +1050,43 @@ This tests Chrome with a simulated Home Assistant shell and transport.
 It does not exercise the companion apps, a live account, a real store
 download or a participant’s understanding. Never connect this test
 to a home or launch it locally.
+
+### Options as Home Assistant displays them
+
+The [upgrade test](../tests/marketplace_release_smoke.py) uses the
+[frontend’s options route](https://github.com/home-assistant/frontend/blob/20261125.7/src/data/options_flow.ts)
+and the [Core HTTP handler](https://github.com/home-assistant/core/blob/2026.12.4/homeassistant/components/config/config_entries.py).
+Check the English warning before submitting. Submit unchanged settings
+both with the displayed fields and with whole sections omitted. The
+five entity identities, saved receiver, key and event must survive.
+Selecting a sensor and turning off its readings should cause one reload.
+During that reload, snapshots and event reviews are unavailable. After
+it, the old event is gone and the selected sensor remains in the form.
+Cancel the reopened form and receive another rise without re-enabling
+the disabled radios or signal sensors.
+
+An empty default on an expandable section masked its nested values.
+The [frontend initializer](https://github.com/home-assistant/frontend/blob/20261125.7/src/components/ha-form/compute-initial-ha-form-data.ts)
+checks for a parent default before initializing children. Calling the
+Python validator with an empty dictionary filled the children and missed
+the defect. The [Core fixtures](../tests/ha_fixture.py) now inspect the
+serialized controls, including suggestions after a validation error.
+Keep suggestions distinct from server defaults. Omitting a checkbox
+after a failed edit must never silently clear a receiver watch.
+
+Run the [frontend cross-check](../tests/frontend_form.mjs) as in
+[Verification](../.github/workflows/verification.yml). It uses the two
+actual HTTP schemas in the synthetic upgrade replay, before and after the
+edit. The AMD64 runs fetch only four TypeScript files from the pinned
+[floor](https://github.com/home-assistant/frontend/tree/da96e343e71a4b6eebcff664a3e6b1eedcc91d48)
+or [stable](https://github.com/home-assistant/frontend/tree/fdda759a62a4231de9ece48ba06c7b2d26546ecc)
+frontend. Check all file hashes before import and match the installed
+package version. The scripts run in Node with read access to those
+files and the test. Core has no external network. The browser uses
+the resulting WebSocket messages, including two event reviews, a
+stopped integration and a refusal sent to a different test account.
+This tests the initializer and the sidebar. It does not show how the
+whole Home Assistant settings dialog renders on a particular device.
 
 ### Bluetooth on first use
 

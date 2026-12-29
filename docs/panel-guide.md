@@ -451,6 +451,13 @@ when settings change, clearing this history and restarting baseline learning.
 During the reload, the five automation entities become **unavailable**.
 Wait for new readings before using the counts or checking for alarms.
 
+If you see **Waiting for Spectrum Observatory** after saving, give the
+integration a moment to restart. If the message stays, check its status
+under **Settings → Devices & services**. **Administrator access required**
+means Home Assistant has refused the request. Switch to an administrator
+account. A prepared download disappears when access ends. Open the event
+again to prepare a new file if the event is still available.
+
 Preparing a file uses existing readings. It starts no scans, writes no server
 file and uploads nothing. Keep the download private because it contains
 source labels and times.

@@ -36,7 +36,7 @@ const [recording, mode] = arguments;
 const panel = document.createElement('spectrum-observatory-panel');
 const connection = {socket: {}};
 const state = window.replay = {
-  panel, index: 0, calls: [], errors: [], pending: Boolean(recording.pending)
+  panel, index: 0, calls: [], errors: [], pending: mode !== 'settings' && Boolean(recording.pending)
 };
 const user = {id: 'admin', is_admin: true};
 function reject(message) {
@@ -44,6 +44,12 @@ function reject(message) {
   throw Error(message);
 }
 async function callWS({type, view, ...extra}) {
+  if (mode === 'settings' && type === 'spectrum_observatory/export_rise') {
+    const file = recording.settings.files.find(item => item.evidence_id === extra.evidence_id);
+    if (!file || file.evidence_id !== recording.settings.frames[state.index].recent_rises?.[0]?.evidence_id)
+      reject('Review requested for a retired event');
+    return structuredClone(file);
+  }
   if (type !== 'spectrum_observatory/snapshot' || Object.keys(extra).length)
     reject('Unexpected command or selection');
   state.calls.push(view ?? 'full');
@@ -57,7 +63,9 @@ async function callWS({type, view, ...extra}) {
     : mode === 'bluetooth' ? recording.bluetooth[state.index]
     : mode === 'wifi' ? recording.wifi[state.index]
     : mode === 'mesh' ? recording.mesh[state.index]
+    : mode === 'settings' ? recording.settings.frames[state.index]
     : mode === 'empty' ? recording.empty : recording.frames[state.index];
+  if (reply?.error && view === 'summary') throw structuredClone(reply.error);
   if (!reply || view !== reply.view) reject('Wrong snapshot after setup or reconnect');
   return structuredClone(reply);
 }
@@ -106,6 +114,45 @@ function bluetooth(step) {
   return count === '1' && peak === (step === 'ble-returned' ? '-55 dBm' : '-42 dBm') &&
     get('ble-tx-value').textContent === (step === 'ble-returned' ? '8 dBm' : '0 dBm') &&
     get('ble-peak').checkVisibility() && get('ble-tx-summary').checkVisibility();
+}
+function settings(step) {
+  const state = window.replay, events = get('rises-rows');
+  if (step === 'settings-overview') return get('signal-status').textContent === 'Sustained power rise' &&
+    (innerWidth < 700 ? get('views-all') : get('tab-events')).checkVisibility();
+  const review = events.querySelector('.prepare-evidence'), link = get('evidence-save');
+  const title = get('signal-status').textContent, empty = get('rises-empty');
+  const restricted = get('workspace-body').hidden;
+  if (step === 'settings-denied' || step === 'settings-reload') {
+    const old = state.prepared;
+    if (!old || old.isConnected || old.hasAttribute('href') || old.hasAttribute('download') ||
+        !link.hidden || events.childElementCount || root.textContent.includes('legacy-option'))
+      return 'Retired download or receiver still present';
+    if (step === 'settings-denied') return restricted && get('settings-link').hidden && get('refresh').hidden &&
+      root.activeElement === get('signal-status') && title === 'Administrator access required';
+    return !restricted && title === 'Waiting for Spectrum Observatory' && empty.checkVisibility() &&
+      root.activeElement === empty && empty.textContent === 'Recent events are unavailable.';
+  }
+  if (restricted || get('page-events').hidden || !get('settings-link').checkVisibility())
+    return 'Events or settings missing';
+  if (step === 'settings-reset') return !review && !link.checkVisibility() &&
+    get('rises-title').textContent === 'No events yet' && empty.textContent.includes('Waiting for legacy-option') &&
+    !get('sensor-readings').querySelector('meter');
+  if (events.childElementCount !== 1 || !review?.checkVisibility() ||
+      !get('rises-guide').checkVisibility() || !get('rises-guide').textContent.includes('Save events before changing settings'))
+    return 'Missing power event or history warning';
+  if (step === 'settings-start') {
+    state.first = review.dataset.evidenceId;
+    return Boolean(state.first) && get('settings-link').getAttribute('href') === '/config/integrations/integration/spectrum_observatory';
+  }
+  if (step === 'settings-new') return review.dataset.evidenceId !== state.first &&
+    root.activeElement === get('rises-table') && link.hidden;
+  if (step === 'settings-restored') return review.dataset.evidenceId !== state.first && link.hidden &&
+    root.activeElement === get('tab-events') && get('tab-events').getAttribute('aria-selected') === 'true';
+  if (!link.checkVisibility() || !link.download.includes(review.dataset.evidenceId) ||
+      !link.href.startsWith('blob:') || root.activeElement !== link) return 'Review unavailable';
+  if (step === 'settings-unchanged') return state.prepared === link && review.dataset.evidenceId === state.first;
+  state.prepared = link;
+  return true;
 }
 function mesh(step) {
   const action = get('go-sources'), table = get('paths-table');
@@ -176,6 +223,12 @@ function wifi(step) {
 }
 async function verify() {
   await document.fonts.ready;
+  if (step === 'settings-restored') {
+    // Let the real poll restore access. A hidden Refresh button is not a user action.
+    const limit = performance.now() + 5500;
+    while (get('workspace-body').hidden && performance.now() < limit)
+      await new Promise(resolve => setTimeout(resolve, 50));
+  }
   if (!await waitForStillPanel(root)) return 'Panel still moving';
   if (errors.length) return errors.join(', ');
   if (!calls.length || document.documentElement.scrollWidth > innerWidth + 1)
@@ -200,6 +253,7 @@ async function verify() {
   if (step.startsWith('ble-')) return bluetooth(step);
   if (step.startsWith('wifi-')) return wifi(step);
   if (step.startsWith('mesh-')) return mesh(step);
+  if (step.startsWith('settings-')) return settings(step);
   if (step === 'empty') {
     const setup = get('overview-ble-setup').querySelector('a:not([hidden])');
     return !meter && get('page-overview').hasAttribute('data-adapter-help') &&
@@ -276,6 +330,8 @@ def exercise(origin, session, output, *, recording):
             const id = arguments[0], target = root.getElementById(id);
             const control = ['coverage-title', 'ble-title', 'wifi-title'].includes(id) ? target.nextElementSibling :
               id === 'sensor-guide' ? target.querySelector('summary') :
+              id === 'events-option' ? root.querySelector('#view-list button[value="events"]') :
+              id === 'rises-rows' ? target.querySelector('.prepare-evidence') :
               id === 'measure-signal' ? target.querySelector('button') :
               id === 'sensor-back' ? root.querySelector('.sensor-back') : target;
             if (!control) return null;
@@ -346,6 +402,30 @@ def exercise(origin, session, output, *, recording):
                 },
             )
             if pending:
+                start(current, "settings")
+                check("settings-overview", capture=False)
+                if width < 700:
+                    activate("views-all")
+                    activate("events-option")
+                else:
+                    activate("tab-events")
+                check("settings-start")
+                activate("rises-rows")
+                check("settings-review")
+                advance(1)
+                check("settings-unchanged", capture=False)
+                advance(2)
+                check("settings-reload")
+                advance(3)
+                check("settings-reset")
+                advance(4)
+                check("settings-new")
+                activate("rises-rows")
+                check("settings-second", capture=False)
+                advance(5)
+                check("settings-denied")
+                js("window.replay.index = 6")
+                check("settings-restored")
                 start(old, "old")
                 check("old-before")
                 js("window.replay.restart()")

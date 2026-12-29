@@ -10837,6 +10837,7 @@
     #fmt = new PanelFormat();
     #data;
     #summaryStatus;
+    #accessDenied = false;
     #active;
     #transport = transportFor();
     #timer;
@@ -11492,13 +11493,30 @@
       this.#bandChoice = undefined;
     }
 
+    #showWorkspace(available) {
+      const focused = this.shadowRoot.activeElement;
+      const status = this.$('signal-status');
+      const restoreTab = available && ((focused === status && this.$('workspaces').hidden) ||
+        this.#views.list.contains(focused) || this.#views.tabs.contains(focused));
+      const moveToStatus = !available && focused && focused !== this.$('menu') && focused !== status;
+      for (const id of ['view-nav', 'workspaces', 'workspace-body', 'refresh', 'settings-link']) {
+        this.$(id).hidden = !available;
+      }
+      this.toggleAttribute('data-restricted', !available);
+      if (moveToStatus) status.focus();
+      if (restoreTab) this.#views.selected.focus();
+    }
+
     set hass(value) {
       const first = !this.#hass;
       const viewer = value?.user?.is_admin === true ? value.user.id : undefined;
       const scopeChanged = viewer !== this.#evidenceViewer || value?.user?.id !== this.#hass?.user?.id ||
         value?.connection !== this.#hass?.connection || !value;
       const changed = scopeChanged || value?.connected !== this.#hass?.connected;
-      if (scopeChanged && !first) this.#resetViewerChoices();
+      if (scopeChanged && !first) {
+        this.#accessDenied = false;
+        this.#resetViewerChoices();
+      }
       this.#evidenceViewer = viewer;
       this.#hass = value;
       const formatChanged = this.#fmt.configure(value);
@@ -11509,19 +11527,9 @@
       }
       this.$('menu').hass = value;
       if (changed) {
-        const focused = this.shadowRoot.activeElement;
-        const status = this.$('signal-status');
-        const available = Boolean(viewer) && value.connected !== false;
-        const restoreTab = available && ((focused === status && this.$('workspaces').hidden) ||
-          this.#views.list.contains(focused) || this.#views.tabs.contains(focused));
-        const moveToStatus = !available && focused && focused !== this.$('menu') && focused !== status;
+        const available = Boolean(viewer) && value.connected !== false && !this.#accessDenied;
+        this.#showWorkspace(available);
         if (!first || !available) this.#invalidate();
-        for (const id of ['view-nav', 'workspaces', 'workspace-body', 'refresh', 'settings-link']) {
-          this.$(id).hidden = !available;
-        }
-        this.toggleAttribute('data-restricted', !available);
-        if (moveToStatus) status.focus();
-        if (restoreTab) this.#views.selected.focus();
       }
       this.#transport = transportFor(value?.connection);
       if (value?.connected === false) legacyPeers.delete(snapshotPeer(value.connection));
@@ -11740,24 +11748,37 @@
           throw Error('Unexpected snapshot scope');
         }
         this.#render(selectedSnapshot(data, view, wanted, wantedSweep));
+        if (this.#accessDenied) {
+          this.#accessDenied = false;
+          this.#showWorkspace(true);
+        }
       } catch (error) {
         if (!current()) return;
         if (scoped && peer && typeof peer === 'object' && unsupportedView(error, view)) {
           legacyPeers.add(peer);
           active.pending = true;
         } else {
-          if (error?.code === 'unauthorized' || error?.code === 'not_loaded') this.#eventPages.resetReceiver();
-          this.#unavailable('Home Assistant couldn’t provide the latest readings.');
+          if (error?.code === 'unauthorized') {
+            // A snapshot can be refused before Home Assistant updates the
+            // viewer. Only a successful reply can reopen the same session.
+            this.#accessDenied = true;
+            this.#showWorkspace(false);
+            this.#views.close();
+            this.#resetViewerChoices();
+          } else if (error?.code === 'not_loaded') {
+            this.#eventPages.resetReceiver();
+          }
+          this.#unavailable('Home Assistant couldn’t provide the latest readings.', error?.code);
         }
       } finally {
         if (this.#active === active) this.#releaseRefresh(true);
       }
     }
 
-    #unavailable(message) {
+    #unavailable(message, code) {
       this.#render({ at: null, alarm: null, power_sources: [], wifi_sources: [], ble: { state: 'unavailable' }, trends: [], power: null }, false);
       this.#text('rf-empty-title', 'Live spectrum unavailable');
-      if (this.#hass?.user?.is_admin === false) {
+      if (this.#accessDenied || this.#hass?.user?.is_admin === false) {
         this.#text('signal-status', 'Administrator access required');
         this.#text('trend-empty-title', 'Activity is hidden');
         this.#text('trend-empty-detail', 'Only Home Assistant administrators can view these readings.');
@@ -11771,8 +11792,11 @@
         return;
       }
       const waiting = message && this.#transport.inFlight >= MAX_CALLS;
-      const title = waiting ? connectionWait : message ? 'Readings unavailable' : updating;
-      const detail = message
+      const stopped = code === 'not_loaded';
+      const title = stopped ? 'Waiting for Spectrum Observatory'
+        : waiting ? connectionWait : message ? 'Readings unavailable' : updating;
+      const detail = stopped ? 'The integration isn’t running. If you just changed settings, it may take a moment to restart.'
+        : message
         ? (waiting ? 'Earlier requests are still open.' : message) + ' The panel will try again automatically.'
         : 'Waiting for the latest readings from Home Assistant.';
       this.#text('signal-status', title);

@@ -15,6 +15,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from aiohttp import ClientSession
 from core_target import require_core
+from ha_fixture import form_values
 from ha_lifecycle import check_failed_stop
 from homeassistant import bootstrap, config_entries, loader
 from homeassistant.components import frontend
@@ -147,7 +148,7 @@ async def check_entry(hass, root, manifest):
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
     assert flow["type"] == "form" and flow["step_id"] == "user"
-    defaults = flow["data_schema"]({})
+    defaults = form_values(flow)
     assert defaults["use_local_wifi"] is True, "Nearby Wi-Fi must be automatic on Linux"
     assert defaults["use_bluetooth"] is True
     assert "collector_enabled" not in defaults, (
@@ -190,7 +191,7 @@ async def check_entry(hass, root, manifest):
     # A real edit and a return to the setup values must both take effect.
     for enabled in (False, True, False):
         options = await hass.config_entries.options.async_init(entry.entry_id)
-        fields = options["data_schema"]({})
+        fields = form_values(options)
         changed = fields["use_ha_signal_strength"] != enabled
         fields["use_ha_signal_strength"] = enabled
         saved = await hass.config_entries.options.async_configure(

@@ -7,6 +7,12 @@ Assistant when prompted. A restart or a change to data sources clears
 the panel’s in-memory history and restarts baseline learning. Renaming
 the integration or saving unchanged settings keeps your events.
 
+- When you reopen settings, **External receivers** and **Signal sensors**
+  show the saved choices. A collapsed section could previously look empty
+  even when the integration was using your settings.
+- If the integration stops while you’re viewing the panel, it explains
+  when to wait for a restart. If Home Assistant denies access, the panel
+  hides the workspace and removes prepared downloads until access returns.
 - If you open the new panel before Home Assistant finishes updating
   from v0.16.0, it can read the older integration until restart.
   Reload the page after restart if you still see the previous menus.

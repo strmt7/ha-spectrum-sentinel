@@ -17,6 +17,7 @@ import time
 from contextlib import redirect_stdout
 from dataclasses import dataclass
 from hashlib import sha256
+from importlib.metadata import version
 from itertools import count
 from pathlib import Path
 from unittest.mock import patch
@@ -24,7 +25,15 @@ from zipfile import ZIP_STORED, ZipFile
 
 from aiohttp import ClientSession
 from core_target import require_core
-from ha_fixture import ORIGIN, login_ws, ws_call
+from ha_fixture import (
+    EVIDENCE_COMMAND,
+    ORIGIN,
+    fixture_access_token,
+    form_values,
+    login_ws,
+    ws_call,
+)
+from ha_lifecycle import hold_reload
 from homeassistant import bootstrap, config_entries, loader
 from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
 from homeassistant.components import frontend
@@ -473,9 +482,165 @@ async def upgrade(root, before, current):
         await hass.async_stop(force=True)
 
 
+async def settings_replay(hass, entry, client, admin, key, signal):
+    """Exercise the same HTTP options form and snapshots as the installed UI."""
+    url = f"{ORIGIN}/api/config/config_entries/options/flow"
+    token = await fixture_access_token(hass, GROUP_ID_ADMIN)
+    headers = {"Authorization": f"Bearer {token}"}
+    ids = count(1)
+
+    async def post(payload, flow=None):
+        target = url if flow is None else f"{url}/{flow['flow_id']}"
+        async with client.post(target, headers=headers, json=payload) as response:
+            assert response.status == 200, response.status
+            return await response.json()
+
+    async def open_form():
+        flow = await post({"handler": entry.entry_id})
+        assert flow["type"] == "form" and flow["step_id"] == "init"
+        assert entry.runtime_data.digest not in json.dumps(flow)
+        assert key not in json.dumps(flow)
+        return flow
+
+    async def read(error=None):
+        return await ws_call(
+            admin, next(ids), DOMAIN + "/snapshot", view="summary", error=error
+        )
+
+    async def export(event, error=None):
+        return await ws_call(
+            admin,
+            next(ids),
+            EVIDENCE_COMMAND,
+            evidence_id=event["evidence_id"],
+            error=error,
+        )
+
+    translations = await ws_call(
+        admin,
+        next(ids),
+        "frontend/get_translations",
+        language="en",
+        category="options",
+        integration=DOMAIN,
+    )
+    warning = translations["resources"][
+        f"component.{DOMAIN}.options.step.init.description"
+    ]
+    assert "events" in warning and "history" in warning and "baseline" in warning
+    before = await read()
+    runtime = entry.runtime_data
+    expected_digest = runtime.digest
+    assert expected_digest
+    original = entry_fingerprint(hass, entry)
+    identities = automation_entities(hass, entry)
+    flow = await open_form()
+    initial_form = flow["data_schema"]
+    # These are the defaults sent to the frontend, not a local invocation
+    # of the Python schema. Include explicit false and collapsed sections.
+    fields = form_values(flow)
+    assert fields["use_ha_signal_strength"] is True
+    assert not fields["use_bluetooth"] and not fields["use_local_wifi"]
+    assert fields["external_receivers"] == {
+        "collector_enabled": True,
+        "expected_receivers": "legacy-option",
+        "clear_receiver_watch": False,
+    }
+    assert fields["signal_selection"] == {"signal_entities": []}
+    saved = await post(fields, flow)
+    assert saved["type"] == "create_entry" and "data" not in saved
+    await asyncio.wait_for(hass.async_block_till_done(), 5)
+    unchanged = await read()
+    assert entry.runtime_data is runtime and original == entry_fingerprint(hass, entry)
+    [event] = before["recent_rises"]
+    assert unchanged["recent_rises"] == [event]
+    saved_file = await export(event)
+    assert saved_file["evidence_id"] == event["evidence_id"]
+    check_automation(hass, entry, has_rise=True)
+    flow = await open_form()
+    async with hold_reload(hass, entry) as reload_started:
+        changed = await post(
+            {
+                **fields,
+                "use_ha_signal_strength": False,
+                "signal_selection": {"signal_entities": [signal]},
+            },
+            flow,
+        )
+        assert changed["type"] == "create_entry"
+        await asyncio.wait_for(reload_started.wait(), 5)
+        reloading = await read("not_loaded")
+        await export(event, "not_loaded")
+
+    assert entry.state is config_entries.ConfigEntryState.LOADED
+    assert not runtime.active and not runtime.digest
+    assert (
+        entry.runtime_data is not runtime
+        and entry.runtime_data.digest == expected_digest
+    )
+    assert entry.options["use_ha_signal_strength"] is False
+    reopened = await open_form()
+    assert form_values(reopened) == {
+        **fields,
+        "use_ha_signal_strength": False,
+        "signal_selection": {"signal_entities": [signal], "automatic_signals": False},
+    }
+    async with client.delete(
+        f"{url}/{reopened['flow_id']}", headers=headers
+    ) as response:
+        assert response.status == 200
+    assert automation_entities(hass, entry) == identities
+    check_automation(hass, entry, has_rise=False)
+    reset = await read()
+    await export(event, "not_found")
+    assert not reset["recent_rises"] and reset["alarm"] is None
+    assert reset["feed_enabled"] and not reset["power_sources"]
+    await send_rise(client, key)
+    resumed = await read()
+    [fresh] = resumed["recent_rises"]
+    assert fresh["evidence_id"] != event["evidence_id"]
+    fresh_file = await export(fresh)
+    check_automation(hass, entry, has_rise=True)
+    async with await login_ws(client, hass, GROUP_ID_USER) as ordinary:
+        denied = await ws_call(
+            ordinary, 1, DOMAIN + "/snapshot", view="summary", error="unauthorized"
+        )
+    restored = await read()
+    assert restored["recent_rises"] == [fresh]
+    for frame in (before, unchanged, reset, resumed, restored):
+        check_disabled_radios(frame)
+        [sensor] = [
+            row for row in frame["receiver_paths"]["rows"] if row["kind"] == "ha_signal"
+        ]
+        if frame is before or frame is unchanged:
+            assert sensor["signal_dbm"] == -55
+        else:
+            assert sensor["state"] == "disabled" and "signal_dbm" not in sensor
+    result = {
+        "frontend": version("home-assistant-frontend"),
+        "forms": [initial_form, reopened["data_schema"]],
+        "frames": [
+            before,
+            unchanged,
+            {"error": reloading},
+            reset,
+            resumed,
+            {"error": denied},
+            restored,
+        ],
+        "files": [saved_file, fresh_file],
+    }
+    payload = json.dumps(result)
+    assert (
+        expected_digest not in payload and key not in payload and token not in payload
+    )
+    return result
+
+
 async def restart(root, release, key):
     hass = await setup_core(root)
     try:
+        assert await async_setup_component(hass, "config", {})
         [entry] = hass.config_entries.async_entries(DOMAIN)
         signal = existing_signal(hass)
         assert await hass.config_entries.async_setup(entry.entry_id)
@@ -516,7 +681,7 @@ async def restart(root, release, key):
         check_automation(hass, entry, has_rise=True)
         [event] = runtime.recent_rises
         flow = await hass.config_entries.options.async_init(entry.entry_id)
-        shown = flow["data_schema"]({})
+        shown = form_values(flow)
         assert shown["use_bluetooth"] is False, (
             "Upgrade changed the Bluetooth preference"
         )
@@ -530,13 +695,15 @@ async def restart(root, release, key):
         collapsed = flow["data_schema"](
             {"use_bluetooth": False, "use_local_wifi": False}
         )
-        assert collapsed == shown, (
-            "Collapsed form lost existing receiver or passive options"
-        )
+        assert collapsed == {
+            key: value
+            for key, value in shown.items()
+            if key not in {"external_receivers", "signal_selection"}
+        }
         fingerprint = entry_fingerprint(hass, entry)
         digest = entry.options["key_digest"]
         saved = await hass.config_entries.options.async_configure(
-            flow["flow_id"], shown
+            flow["flow_id"], collapsed
         )
         assert saved["type"] == "create_entry"
         await asyncio.wait_for(hass.async_block_till_done(), 5)
@@ -560,8 +727,14 @@ async def restart(root, release, key):
             == f"/{DOMAIN}/panel.js?sha256={digest}"
         ), "Cold start did not reference the candidate panel bytes"
         assert panel_digest == digest
+        async with ClientSession() as client:
+            async with await login_ws(client, hass, GROUP_ID_ADMIN) as admin:
+                settings = await settings_replay(
+                    hass, entry, client, admin, key, signal
+                )
         return {
-            "fingerprint": entry_fingerprint(hass, entry),
+            "fingerprint": fingerprint,
+            "settings": settings,
             "frames": frames,
             "full": [initial, resumed],
             "panel_sha256": digest,
@@ -641,6 +814,10 @@ def main():
         )
         print(
             "PASS: running panel bytes survived a second replacement until restart",
+            file=sys.stderr,
+        )
+        print(
+            "PASS: installed HTTP options kept an event on save and retired it on a source change",
             file=sys.stderr,
         )
         if args.panel_replay:

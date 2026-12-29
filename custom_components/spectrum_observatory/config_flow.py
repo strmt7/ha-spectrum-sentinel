@@ -149,11 +149,13 @@ def _schema(
             WIFI, default=current.get(WIFI, sys.platform == "linux")
         ): bool,
     }
+    # An empty default on the section shadows all nested defaults and
+    # suggestions in Home Assistant's form, including saved selections.
     if opened is not None:
-        fields[probatio.Optional(SELECTION, default=dict)] = section(
+        fields[probatio.Optional(SELECTION)] = section(
             _signal_fields(current, opened), {"collapsed": not expand_signals}
         )
-    fields[probatio.Optional(EXTERNAL, default=dict)] = section(
+    fields[probatio.Optional(EXTERNAL)] = section(
         probatio.Schema(receiver_fields), {"collapsed": not expand_receiver}
     )
     return probatio.Schema(fields)
@@ -172,10 +174,13 @@ def _validate(user_input, current):
     enabled = receiver.get(ENABLE_FEED, bool(current.get(DIGEST)))
     if receiver.get(CLEAR_WATCH):
         result[EXPECTED_RECEIVERS] = []
+    elif EXPECTED_RECEIVERS not in receiver:
+        # A client may submit the top-level switches without the section.
+        result[EXPECTED_RECEIVERS] = list(current.get(EXPECTED_RECEIVERS, ()))
     else:
         try:
             result[EXPECTED_RECEIVERS] = list(
-                parse_receiver_ids(receiver.get(EXPECTED_RECEIVERS, ""))
+                parse_receiver_ids(receiver[EXPECTED_RECEIVERS])
             )
         except ReceiverListError as error:
             if current.get(DIGEST) and not enabled:
