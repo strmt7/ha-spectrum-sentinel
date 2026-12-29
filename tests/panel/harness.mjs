@@ -91,20 +91,27 @@ function mount(t, response, connection = {}, hidden = false, page = 'overview') 
 }
 
 function controlTimers(t) {
-  const deadlines = new Set(), polls = new Set();
+  const deadlines = new Set(), readingExpiries = new Set(), polls = new Set();
   for (const [kind, delay, callbacks] of [['Timeout', 8000, deadlines], ['Interval', 4000, polls]]) {
     const set = globalThis[`set${kind}`], clear = globalThis[`clear${kind}`];
     t.mock.method(globalThis, `set${kind}`, (fn, ms, ...args) => {
       if (ms !== delay) return set(fn, ms, ...args);
+      // The display timer carries the reading it owns. Request deadlines
+      // are independent and can fire while an earlier reading is on screen.
+      if (kind === 'Timeout' && args.length) {
+        const expire = () => fn(...args);
+        readingExpiries.add(expire);
+        return expire;
+      }
       callbacks.add(fn);
       return fn;
     });
     t.mock.method(globalThis, `clear${kind}`, id => {
-      if (!callbacks.delete(id)) clear(id);
+      if (!callbacks.delete(id) && !readingExpiries.delete(id)) clear(id);
     });
   }
   return {
-    deadlines, polls,
+    deadlines, readingExpiries, polls,
     expire() {
       assert.equal(deadlines.size, 1);
       const [cutoff] = deadlines;

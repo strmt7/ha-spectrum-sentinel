@@ -3,6 +3,104 @@ import { test } from 'node:test';
 import { adminViewer, empty, exportFile, exportRise, live } from './fixtures.mjs';
 import { controlTimers, dom, mount, stalledPanel, tick } from './harness.mjs';
 
+test('a late poll cannot extend the displayed alarm past eight seconds', async t => {
+  const clock = t.mock.timers;
+  clock.enable({ apis: ['Date', 'setInterval', 'setTimeout'], now: 100000 });
+  const calls = [];
+  const { root, setViewer } = mount(t, () => new Promise(resolve => calls.push(resolve)), {}, false, 'spectrum');
+  const get = id => root.getElementById(id);
+  clock.tick(250);
+  calls[0](live);
+  await tick();
+  get('bin').focus();
+  clock.tick(3750); // First poll after mount. Its response is still on the way.
+  assert.equal(calls.length, 2);
+  setViewer(adminViewer, true, { locale: { language: 'de' } });
+  clock.tick(4249); // Second poll sees a 7.75-second-old reading.
+  assert.match(get('signal-status').textContent, /Sustained/);
+  assert.equal(root.activeElement, get('bin'));
+  clock.tick(1);
+  assert.equal(get('readings').hidden, true);
+  assert.equal(get('as-of').textContent, '');
+  assert.equal(get('strip').dataset.tone, 'quiet');
+  assert.match(get('signal-status').textContent, /Updating/);
+  assert.equal(root.activeElement, get('tab-spectrum'));
+  assert.equal(get('refresh').getAttribute('aria-disabled'), 'true');
+  assert.equal(calls.length, 2);
+  calls[1](empty);
+  await tick();
+  assert.equal(get('readings').hidden, false);
+  assert.doesNotMatch(get('signal-status').textContent, /Sustained|Updating/);
+  assert.equal(calls.length, 2);
+  clock.tick(3750);
+  assert.equal(calls.length, 3, 'The next scheduled poll is still at 12 seconds');
+});
+
+test('only the current reading can expire across refresh, hiding, disconnect and reattachment', async t => {
+  const { root, node, calls, setHidden, setViewer, readingExpiries, poll, deadlines } = stalledPanel(t);
+  const get = id => root.getElementById(id);
+  const current = async () => {
+    calls.at(-1).resolve(live);
+    await tick();
+    assert.equal(readingExpiries.size, 1);
+    assert.equal(deadlines.size, 0);
+    assert.equal(get('strip').hasAttribute('data-waiting'), false);
+    return [...readingExpiries][0];
+  };
+  let expire = await current();
+  for (const [stop, start] of [
+    [undefined, poll],
+    [() => setHidden(true), () => setHidden(false)],
+    [() => setViewer(adminViewer, false), () => setViewer(adminViewer)],
+    [() => node.remove(), () => document.body.append(node)],
+  ]) {
+    const old = expire;
+    stop?.();
+    assert.equal(readingExpiries.size, stop === undefined ? 1 : 0);
+    start();
+    expire = await current();
+    old();
+    assert.match(get('signal-status').textContent, /Sustained/);
+    assert.equal(get('readings').hidden, false);
+    assert.deepEqual([...readingExpiries], [expire]);
+  }
+  poll();
+  calls.at(-1).reject(Error('offline'));
+  await tick();
+  assert.equal(readingExpiries.size, 0);
+  expire();
+  assert.equal(get('signal-status').textContent, 'Readings unavailable');
+});
+
+test('reading expiry keeps a prepared event file and the next update in flight', async t => {
+  const { root, calls, poll, readingExpiries, deadlines } = stalledPanel(t, 'events');
+  const get = id => root.getElementById(id);
+  const snapshot = { ...live, recent_rises: [exportRise] };
+  const revoked = [];
+  dom.window.URL.createObjectURL = () => 'blob:ready';
+  dom.window.URL.revokeObjectURL = url => revoked.push(url);
+  calls[0].resolve(snapshot);
+  await tick();
+  root.querySelector('.prepare-evidence').click();
+  calls[1].resolve(exportFile);
+  await tick();
+  poll();
+  const [expire] = readingExpiries;
+  expire();
+  assert.equal(readingExpiries.size, 0);
+  assert.equal(deadlines.size, 1);
+  assert.equal(get('evidence-save').href, 'blob:ready');
+  assert.equal(get('evidence-save').closest('[hidden]'), null);
+  assert.equal(get('review-refresh').getAttribute('aria-disabled'), 'true');
+  get('review-refresh').click();
+  assert.equal(calls.length, 3);
+  calls[2].resolve(snapshot);
+  await tick();
+  assert.equal(get('review-refresh').hasAttribute('aria-disabled'), false);
+  assert.equal(get('evidence-save').href, 'blob:ready');
+  assert.deepEqual(revoked, []);
+});
+
 test('Refresh keeps focus during manual and automatic updates without queuing clicks', async t => {
   const { root, refresh, calls, poll, expire } = stalledPanel(t);
   calls[0].resolve(empty);
@@ -262,6 +360,31 @@ test('hide retires the snapshot deadline and preserves the last visible receiver
   await tick();
   assert.equal(root.querySelector('#rf-body').hidden, true);
   assert.equal(calls.length, 3);
+});
+
+test('a slow return explains occupied slots only until a fresh request can start', async t => {
+  const { root, calls, setHidden, poll } = stalledPanel(t);
+  const get = id => root.getElementById(id);
+  calls[0].resolve(live);
+  await tick();
+  poll();
+  for (let i = 0; i < 2; i++) {
+    setHidden(true);
+    setHidden(false);
+  }
+  assert.equal(calls.length, 3);
+  assert.match(get('signal-status').textContent, /Waiting for the Home Assistant connection/);
+  assert.equal(get('signal-detail').textContent, 'Earlier requests are still open.');
+  calls[1].resolve(live);
+  await tick();
+  assert.equal(calls.length, 4);
+  assert.equal(get('signal-status').textContent, 'Updating readings…');
+  assert.equal(get('signal-detail').textContent, 'Waiting for Home Assistant.');
+  calls[3].resolve(empty);
+  calls[2].resolve(live);
+  await tick();
+  assert.equal(get('strip').hasAttribute('data-waiting'), false);
+  assert.doesNotMatch(get('signal-status').textContent, /Updating|Sustained/);
 });
 
 test('hide detaches a blocked waiter without freeing either transport slot', async t => {

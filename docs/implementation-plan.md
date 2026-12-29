@@ -197,6 +197,17 @@ an independent reader and a fresh check on the same thread. All 173
 Wi-Fi tests passed in the isolated Linux container. A system call
 already underway can still finish. Existing timeouts remain in force.
 
+**Alarm expiry between polls.** At [16abd94](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52504483827)
+all four Core jobs installed 29 files. The [new timing test](../tests/panel/lifecycle.mjs)
+found a gap in the [panel’s eight-second limit](scoped-snapshots.md#returning-to-the-panel).
+With the first reply at 250 ms and the second still pending, the alarm
+was still visible at 8.25 seconds. The new timer hides the alarm at
+that point. The pending request, keyboard focus and prepared event file
+survive. Recheck the waiting message when both request slots are full
+and one becomes available. Keep the clock checks for
+[delayed timers](https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html#timers).
+Check both waiting screens in hosted Chrome before closing this item.
+
 Keep release and upstream review separate.
 The next work is a quality review of the app and repository. Use the
 [review order below](#quality-review) before further feature work. The

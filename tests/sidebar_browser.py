@@ -596,6 +596,46 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   await frame();
   if (!content.getClientRects().length || /Updating|Sustained/.test(status.textContent))
     return next('Restored panel did not recover');
+  // Capture the display deadline as the reply arrives. The DOM suite
+  // exercises the exact clock boundary without shortening real timeouts.
+  const refresh = root.getElementById('refresh');
+  refresh.click();
+  const timers = [];
+  const original = window.setTimeout;
+  try {
+    window.setTimeout = (fn, delay, ...args) => {
+      if (delay === 8000) timers.push(() => fn(...args));
+      return original(fn, delay, ...args);
+    };
+    calls[2].resolve(reply(true));
+    await frame();
+  } finally {
+    window.setTimeout = original;
+  }
+  if (timers.length !== 1 || !status.textContent.includes('Sustained'))
+    return next('Expected a new alarm and one display deadline');
+  refresh.click();
+  root.getElementById('go-sources').focus({preventScroll:true});
+  timers[0]();
+  window.scrollTo({top:0, behavior:'instant'});
+  await frame();
+  const strip = root.getElementById('strip');
+  const detail = root.getElementById('signal-detail');
+  if (calls.length !== 4 || refresh.getAttribute('aria-disabled') !== 'true' ||
+      root.activeElement !== root.getElementById('tab-overview') ||
+      content.getClientRects().length || root.getElementById('as-of').textContent ||
+      strip.dataset.tone !== 'quiet' || !strip.hasAttribute('data-waiting') ||
+      status.textContent !== 'Updating readings…' || detail.textContent !== 'Waiting for Home Assistant.' ||
+      [strip, status, detail].some(node => !node.getClientRects().length ||
+        node.scrollWidth > node.clientWidth + 1 || node.getBoundingClientRect().right > innerWidth + 1))
+    return next('Expired alarm, lost focus, clipped message or extra request');
+  panel.finishFixturePoll = async () => {
+    calls[3].resolve(reply(null));
+    await frame();
+    timers[0]();
+    return content.getClientRects().length > 0 && !strip.hasAttribute('data-waiting') &&
+      !/Updating|Sustained/.test(status.textContent) && calls.length === 4;
+  };
   next('ok');
 })().catch(err => next(String(err)));
 """
@@ -9010,6 +9050,29 @@ def exercise(root, session, output):
     def post(route, data):
         return request(root, session + route, data)
 
+    def check_panel_wake(name, width, height):
+        result = post("/execute/async", {"script": PANEL_WAKE, "args": []})
+        if result != "ok":
+            raise AssertionError(result)
+        save_capture(
+            output / f"updating-{name}.png", screenshot(root, session, width, height)
+        )
+        recovered = post(
+            "/execute/async",
+            {
+                "script": """
+                const done = arguments[0];
+                document.querySelector('spectrum-observatory-panel').finishFixturePoll().then(done);
+                """,
+                "args": [],
+            },
+        )
+        if recovered is not True:
+            raise AssertionError("A retired display timer hid the latest readings")
+        print(
+            f"PASS: synthetic page lifecycle and alarm expiry during a slow poll at {width}px"
+        )
+
     post("/url", {"url": FIXTURE.as_uri()})
     if (
         request(root, session + "/title") != "Spectrum Observatory visual test"
@@ -9072,6 +9135,8 @@ def exercise(root, session, output):
                 },
             },
         )
+        if name == "overview-desktop":
+            check_panel_wake("desktop", width, height)
         if name == "wifi-desktop":
             result = post("/execute/async", {"script": MESH_HISTORY, "args": []})
             if result != "ok":
@@ -9342,12 +9407,7 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
         )
 
     phone_height(1080)
-    result = post("/execute/async", {"script": PANEL_WAKE, "args": []})
-    if result != "ok":
-        raise AssertionError(result)
-    print(
-        "PASS: synthetic page lifecycle hid old alarm and held live views until the return snapshot"
-    )
+    check_panel_wake("phone", 320, 1080)
     result = post("/execute/async", {"script": BLE_RESET, "args": ["pause"]})
     if result != "ok":
         raise AssertionError(result)

@@ -14,6 +14,7 @@
   }
   const MAX_HEAT_COLUMNS = 128;
   const connectionWait = 'Waiting for the Home Assistant connection.';
+  const updating = 'Updating readings…';
   const transports = new WeakMap();
   const fallbackConnection = {};
   function transportFor(connection) {
@@ -1382,12 +1383,16 @@
       }
       .strip > div { min-width: 0; overflow-wrap: anywhere; }
       #as-of, #preview-clock, #roster-update, #reports-update { display: inline-flex; gap: 7px; align-items: center; }
-      :is(#as-of, #preview-clock, #roster-update, #reports-update):not(:empty)::before {
+      :is(#as-of, #preview-clock, #roster-update, #reports-update):not(:empty)::before,
+      #strip[data-waiting] > div::before {
         content: ''; width: 14px; height: 14px; flex: none;
         border: 1.5px solid currentColor; border-radius: 50%;
         background: linear-gradient(currentColor 0 0) 50% 30% / 1px 4px no-repeat,
           linear-gradient(currentColor 0 0) 70% 55% / 4px 1px no-repeat;
       }
+      #strip[data-waiting] > div { position: relative; padding-inline-start: 24px; }
+      #strip[data-waiting] > div::before { position: absolute; inset-inline-start: 0; top: .22em; color: var(--wave); }
+      #strip[data-waiting] strong::before { display: none; }
       @container observatory (min-width: 64rem) {
         :host(:not([data-restricted])) .strip > div {
           display: grid; grid-template-columns: fit-content(40%) minmax(0, 1fr);
@@ -9898,6 +9903,9 @@
     #timer;
     #pollDocument;
     #lastSnapshot;
+    #expireReading = snapshot => {
+      if (this.#lastSnapshot === snapshot) this.#holdReadings();
+    };
     #away = false;
     #frozen = false;
     #visibilityChanged = () => this.#syncPolling();
@@ -10715,11 +10723,21 @@
       return false;
     }
 
+    // The four-second poll is aligned to mount, not to the last reply.
+    // Expiring a reading must leave any newer request and its deadline intact.
+    #setReadingDeadline(online) {
+      if (this.#lastSnapshot) clearTimeout(this.#lastSnapshot.timer);
+      this.#lastSnapshot = online ? startedNow() : undefined;
+      if (online) {
+        this.#lastSnapshot.timer = setTimeout(this.#expireReading, SNAPSHOT_TIMEOUT, this.#lastSnapshot);
+      }
+    }
+
     // Retain selectors and authorized historical exports while live values
     // are out of date. Switching workspaces must not reveal those values.
     #holdReadings() {
       if (!this.#lastSnapshot) return;
-      this.#lastSnapshot = undefined;
+      this.#setReadingDeadline(false);
       this.#views.updateHints();
       this.#wifiFilter = '';
       if (!this.$('rises-table').hidden || this.#exportState?.url) {
@@ -10746,8 +10764,13 @@
       this.#text('rf-empty', 'Waiting for a receiver report.');
       this.#text('as-of', '');
       this.$('strip').dataset.tone = 'quiet';
-      this.#text('signal-status', 'Updating radio observations…');
-      this.#text('signal-detail', 'Receiver status is unknown until Home Assistant responds.');
+      this.$('strip').toggleAttribute('data-waiting', true);
+      this.#waitingStatus();
+    }
+
+    #waitingStatus(blocked = false) {
+      this.#text('signal-status', blocked ? connectionWait : updating);
+      this.#text('signal-detail', blocked ? 'Earlier requests are still open.' : 'Waiting for Home Assistant.');
     }
 
     // Visibility only retires snapshot work. Exports keep their own deadline.
@@ -10796,7 +10819,7 @@
       }
       if (this.#active) { this.#active.pending ||= urgent; return; }
       if (this.#transport.inFlight >= MAX_CALLS) {
-        if (this.$('readings').hidden) this.#text('signal-status', connectionWait);
+        if (this.$('readings').hidden) this.#waitingStatus(true);
         if (this.#transport.waiter === this) return;
         // Keep only the latest mount or selection, never a backlog of polls or clicks.
         if (urgent) this.#transport.waiter = this;
@@ -10807,7 +10830,7 @@
         }
         return;
       }
-      if (this.$('readings').hidden) this.#text('signal-status', 'Updating radio observations…');
+      if (this.$('readings').hidden) this.#waitingStatus();
       const active = { pending: false, started: startedNow() };
       this.#active = active;
       this.$('refresh').setAttribute('aria-disabled', 'true');
@@ -10870,7 +10893,7 @@
         return;
       }
       const waiting = message && this.#transport.inFlight >= MAX_CALLS;
-      const title = waiting ? connectionWait : message ? 'Readings unavailable' : 'Updating readings…';
+      const title = waiting ? connectionWait : message ? 'Readings unavailable' : updating;
       const detail = message
         ? (waiting ? 'Earlier requests are still open.' : message) + ' The panel will try again automatically.'
         : 'Waiting for the latest readings from Home Assistant.';
@@ -10956,7 +10979,8 @@
         reportInView(focused, this.$('paths-table'));
       // A hidden panel can miss a locale or layout change. Redraw once on return.
       const keepSample = received && !!this.#lastSnapshot;
-      if (received) this.#lastSnapshot = online ? startedNow() : undefined;
+      if (received) this.#setReadingDeadline(online);
+      this.$('strip').removeAttribute('data-waiting');
       this.$('readings').hidden = false;
       this.#data = data;
       this.#views.updateHints();

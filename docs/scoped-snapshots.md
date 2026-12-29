@@ -43,7 +43,7 @@ server extension must be removed.
 Switching apps, hiding a tab or leaving the page stops the four-second
 poll. The panel retires its pending snapshot and hides the alarm, receiver
 watch, update time and four workspaces with current measurements. On return
-the status reads **Updating radio observations…** while waiting for the
+the status reads **Updating readings…** while waiting for the
 next snapshot. An error shows the unavailable state. Receiver and survey
 choices survive, and keyboard focus moves to the selected tab if its
 control would disappear. The historical Events workspace remains available
@@ -66,9 +66,15 @@ snapshot and export has an eight-second deadline checked against both
 performance and wall time. Neither clock can extend the other's budget.
 A backward wall adjustment of more than one second relative to the start
 also retires the request. This conservative policy can require a retry
-after a manual clock change. A visible panel checks the age of its last
-successful render on refresh, window focus and tab activation. At eight
-seconds it hides the old values pending an update. Overview, Sources and
+after a manual clock change.
+
+The last successful render has its own eight-second timer. A reply
+arriving 250 ms after opening the panel expires at 8.25 seconds, even
+if the next poll is still pending. That request can finish normally.
+Changing the display language doesn’t reset the timer. A newer reply
+replaces it. A failed request, hiding the page, losing access or
+removing the panel cancels it. Refresh, window focus and tab activation
+also check the age in case the browser delayed the timer. Overview, Sources and
 Events share one summary. Switching between them can reuse a current
 request, even if the previous reading has expired. Entering Spectrum
 or Surveys requests only the selected detail. A suspended browser cannot run code,
@@ -80,7 +86,10 @@ backgrounding an active alarm, focus, hidden selection, overlapping
 lifecycle events, late replies, a stalled performance clock, role loss,
 export retention and transport pressure. The hosted Chrome test dispatches
 synthetic lifecycle events and checks the live panel's layout boxes before,
-during and after a delayed return request. It does not exercise OS sleep
+during and after a delayed return request. It invokes the display timer
+while a second update is pending at 320 and 1360 pixels. Check the
+`updating-phone` and `updating-desktop` captures for a clock, a short
+waiting message and no previous alarm. It does not exercise OS sleep
 or force the browser to put a real navigation into its back/forward cache.
 
 Sources include MDN on [visibility](https://developer.mozilla.org/en-US/docs/Web/API/Document/visibilitychange_event),
