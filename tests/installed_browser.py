@@ -1,0 +1,267 @@
+"""Replay isolated Marketplace WebSocket responses in hosted Chrome only."""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+from functools import partial
+from hashlib import sha256
+from pathlib import Path
+
+from sidebar_browser import (
+    WAIT_FOR_STILL_PANEL,
+    press_key,
+    request,
+    run_hosted_browser,
+    save_capture,
+    screenshot,
+    select_at,
+)
+
+PANEL = "custom_components/spectrum_observatory/panel.js"
+SHELL = """<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Isolated Marketplace replay</title>
+<style>body { margin: 0; background: #101721; font: 16px system-ui, sans-serif; }</style>
+<body><script src="panel.js"></script></body></html>"""
+
+# Advance only when the test requests it. A background poll can repeat the
+# current response but must obey the same contract as the first request.
+MOUNT = """
+const [recording, mode] = arguments;
+const panel = document.createElement('spectrum-observatory-panel');
+const connection = {socket: {}};
+const state = window.replay = {
+  panel, index: 0, calls: [], errors: [], pending: Boolean(recording.pending)
+};
+const user = {id: 'admin', is_admin: true};
+function reject(message) {
+  state.errors.push(message);
+  throw Error(message);
+}
+async function callWS({type, view, ...extra}) {
+  if (type !== 'spectrum_observatory/snapshot' || Object.keys(extra).length)
+    reject('Unexpected command or selection');
+  state.calls.push(view ?? 'full');
+  if (state.pending) {
+    if (mode === 'current' && state.calls.length === 1 && view === 'summary')
+      throw structuredClone(recording.pending.error);
+    if (view !== undefined) reject('Expected a legacy request');
+    return structuredClone(recording.pending.frame);
+  }
+  const reply = mode === 'old' ? recording.full[state.index]
+    : mode === 'empty' ? recording.empty : recording.frames[state.index];
+  if (!reply || view !== reply.view) reject('Wrong snapshot after setup or reconnect');
+  return structuredClone(reply);
+}
+const viewer = connected => ({connection, user, connected, callWS, themes: {darkMode: true}});
+state.restart = () => {
+  panel.hass = viewer(false);
+  if (mode === 'current' && !panel.shadowRoot.getElementById('workspace-body').hidden)
+    reject('Disconnected readings still visible');
+  state.pending = false;
+  connection.socket = {};
+  panel.hass = viewer(true);
+};
+panel.narrow = innerWidth < 700;
+panel.hass = viewer(true);
+document.body.append(panel);
+window.scrollTo(0, 0);
+"""
+
+CHECK = (
+    WAIT_FOR_STILL_PANEL
+    + """
+const [step, done] = arguments;
+const {panel, calls, errors} = window.replay;
+const root = panel.shadowRoot, get = id => root.getElementById(id);
+async function verify() {
+  await document.fonts.ready;
+  if (!await waitForStillPanel(root)) return 'Panel still moving';
+  if (errors.length) return errors.join(', ');
+  if (!calls.length || document.documentElement.scrollWidth > innerWidth + 1)
+    return 'No snapshot or document overflows';
+  const title = get('signal-status').textContent;
+  if (step.startsWith('old-')) {
+    const before = step === 'old-before';
+    const rise = step !== 'old-restart';
+    const rows = get('coverage-rows').textContent;
+    if (calls.some(view => view !== 'full') ||
+        !rows.includes(before ? '-72 dBm' : '-55 dBm') ||
+        (!before && rows.includes('-72 dBm')) ||
+        (title === 'Sustained power rise') !== rise ||
+        get('rises-rows').childElementCount !== Number(rise) ||
+        get('rf-body').hidden === rise) return 'Old tab disagrees with Core: ' + title;
+    return true;
+  }
+  const meter = get('sensor-readings').querySelector('meter');
+  if (step === 'pending') return meter?.value === -72 &&
+    calls[0] === 'summary' && calls[1] === 'full';
+  if (calls.at(-1) !== 'summary') return 'Scoped requests did not resume';
+  if (step === 'empty') return !meter && get('page-overview').hasAttribute('data-adapter-help') &&
+    get('overview-ble-setup').querySelector('a')?.getAttribute('href') === '/config/bluetooth/adapter-info';
+  if (step === 'empty-reports') return root.activeElement === get('coverage-title') && !get('paths-table').hidden;
+  if (step === 'installed' || step === 'restarted') {
+    if (step === 'restarted' && (!get('overview-wifi').textContent.includes('Local monitoring is off') ||
+        !get('overview-ble').textContent.includes('Monitoring is off'))) return 'Lost opt-outs';
+    return meter?.value === -64 && !get('page-overview').hidden;
+  }
+  if (step === 'back') return meter?.value === -55 && !get('page-overview').hidden &&
+    root.activeElement === get('sensor-count-link');
+  const reports = [...get('coverage-rows').children].filter(row => !row.hidden);
+  if (reports.length !== 1 || root.activeElement !== get('coverage-title'))
+    return 'Lost the filtered report or keyboard focus';
+  const row = reports[0];
+  row.scrollIntoView({block: 'center', behavior: 'instant'});
+  if (!row.offsetHeight || !row.cells[0].textContent.includes('HA signal 1')) return 'Sensor not visible';
+  const value = row.cells[1].textContent;
+  if (step === 'report') return value.includes('-64 dBm');
+  if (step === 'gap') return !meter && !value.includes('dBm') &&
+    row.cells[2].textContent.includes('Sensor unavailable') && row.cells[3].textContent.includes('Last valid report');
+  return step === 'returned' && value.includes('-55 dBm') &&
+    row.textContent.includes('Reporting again') && !/-64 dBm|Previous/.test(row.textContent);
+}
+verify().then(done, error => done(error.message));
+"""
+)
+
+
+def shell(directory, name, source, digest):
+    if sha256(source).hexdigest() != digest:
+        raise AssertionError(f"Unexpected {name} panel bytes")
+    root = directory / name
+    root.mkdir()
+    (root / "panel.js").write_bytes(source)
+    html = root / "index.html"
+    html.write_text(SHELL, encoding="utf-8")
+    return html.as_uri()
+
+
+def exercise(origin, session, output, *, recording):
+    def post(path, data):
+        return request(origin, session + path, data)
+
+    def js(script, *args):
+        return post("/execute/sync", {"script": script, "args": args})
+
+    def activate(target):
+        point = js(
+            """
+            const root = window.replay.panel.shadowRoot;
+            const button = root.getElementById(arguments[0]);
+            const control = arguments[0] === 'coverage-title' ? button.nextElementSibling : button;
+            control.scrollIntoView({block: 'center', behavior: 'instant'});
+            const box = control.getBoundingClientRect();
+            const x = Math.floor(box.left + box.width / 2);
+            const y = Math.floor(box.top + box.height / 2);
+            if (!control.contains(root.elementFromPoint(x, y))) return null;
+            if (innerWidth >= 700) control.focus({preventScroll: true});
+            return [x, y];
+            """,
+            target,
+        )
+        if point is None:
+            raise AssertionError(f"Cannot reach {target} at {width}px")
+        if width < 700:
+            select_at(post, width, *point)
+        else:
+            press_key(post, "\ue007")
+
+    def start(url, mode):
+        post("/url", {"url": url})
+        js(MOUNT, recording, mode)
+
+    def check(step):
+        result = post("/execute/async", {"script": CHECK, "args": [step]})
+        if result is not True:
+            raise AssertionError(f"{step} at {width}px: {result}")
+        save_capture(
+            output / f"{step}-{width}.png", screenshot(origin, session, width, height)
+        )
+
+    def advance(index):
+        js(
+            """
+            window.replay.index = arguments[0];
+            window.replay.panel.shadowRoot.getElementById('refresh').click();
+            """,
+            index,
+        )
+
+    with tempfile.TemporaryDirectory() as work:
+        root = Path(work)
+        current = shell(
+            root, "current", Path(PANEL).read_bytes(), recording["panel_sha256"]
+        )
+        pending = recording.get("pending")
+        if pending:
+            revision = os.environ["PREVIOUS_INTEGRATION"]
+            if not re.fullmatch("[0-9a-f]{40}", revision):
+                raise ValueError("Expected the pinned prior revision")
+            prior = subprocess.check_output(["git", "show", f"{revision}:{PANEL}"])
+            old = shell(root, "old", prior, pending["previous_sha256"])
+
+        for width, height in ((360, 800), (1360, 900)):
+            post(
+                "/goog/cdp/execute",
+                {
+                    "cmd": "Emulation.setDeviceMetricsOverride",
+                    "params": {
+                        "width": width,
+                        "height": height,
+                        "deviceScaleFactor": 1,
+                        "mobile": width < 700,
+                    },
+                },
+            )
+            if pending:
+                start(old, "old")
+                check("old-before")
+                js("window.replay.restart()")
+                check("old-restart")
+                advance(1)
+                check("old-rise")
+                start(current, "current")
+                check("pending")
+                js("window.replay.restart()")
+                check("restarted")
+            else:
+                start(current, "empty")
+                check("empty")
+                activate("go-sources")
+                check("empty-reports")
+                start(current, "current")
+                check("installed")
+
+            activate("sensor-count-link")
+            check("report")
+            advance(1)
+            check("gap")
+            advance(2)
+            check("returned")
+            activate("coverage-title")
+            check("back")
+            logs = post("/se/log", {"type": "browser"})
+            if logs:
+                raise AssertionError(f"Browser console at {width}px: {logs[:2]}")
+            case = "upgrade" if pending else "first install"
+            print(f"PASS: Marketplace {case} browser replay at {width}px")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--upgrade", action="store_true")
+    args = parser.parse_args()
+    recording = json.load(sys.stdin)
+    if ("pending" in recording) != args.upgrade:
+        parser.error("Recording does not match the requested install path")
+    run_hosted_browser(args.output, partial(exercise, recording=recording))
+
+
+if __name__ == "__main__":
+    main()

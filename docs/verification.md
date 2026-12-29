@@ -759,9 +759,11 @@ its default branch. It replays only public GitHub and catalog transport and
 checks the admin, warning, GitHub-connection, and root-manifest gates. Neither
 fixture uses live GitHub sign-in, a browser, or a physical receiver.
 
-The [custom-link check](../tests/marketplace_custom_smoke.py) starts with
-one synthetic signal sensor and accepts the actual setup defaults. It
-checks the admin sidebar registration, fetches the served module and
+The [custom-link check](../tests/marketplace_custom_smoke.py) accepts
+the setup defaults without any adapters. Wait for the first checks
+to finish and verify setup help appears without a meter or power alert.
+Remove the entry and repeat setup with one existing synthetic signal sensor.
+The test checks the admin sidebar registration, fetches the served module and
 reads three summary responses over Core’s WebSocket. A switch to
 unavailable must clear the value before the next observation. Run one
 observation after the sensor returns. The sensor name and entity ID must
@@ -769,11 +771,11 @@ stay private and there must be no power alarm or comparison across the gap.
 
 For the [panel replay](../tests/installed_panel.mjs), use the custom-link
 step from [Verification](../.github/workflows/verification.yml) after
-`npm ci`. Keep the isolated container and candidate mounts. The step pipes
-`--panel-replay` output to Node with failure propagation at both ends.
+`npm ci`. Keep the isolated container and candidate mounts. The step passes
+`--panel-replay` output to Node and checks both exit codes.
 It checks the served bytes against the panel under test, opens the sensor
 report from Overview and follows the same readings through two refreshes
-and back. The responses stay in the pipe. This exercises the real custom
+and back. The shell holds the synthetic replies in memory. This exercises the real custom
 element in a simulated Home Assistant shell. It cannot verify layout,
 sign-in, the live store or a person’s understanding.
 
@@ -994,3 +996,22 @@ neither the original automation event nor the detector state changes as a
 result. Unload and reload make the old evidence ID unavailable. DOM tests
 verify the local JSON blob, a separate save action, keyboard focus, and
 discarding an obsolete response. They do not validate browser download UX.
+
+### First-use screens
+
+The [hosted replay](../tests/installed_browser.py) uses the same Core
+responses on stable AMD64. It compares both panel digests with the
+installer records and opens each version in its own temporary page.
+Keep the PNGs for 14 days under `installed-captures`. Do not upload
+WebSocket recordings, private settings or the temporary pages.
+
+| Journey | Check at 360 and 1360 CSS pixels |
+| --- | --- |
+| Fresh install | With no adapter, follow the setup guide to Receiver reports. With an existing sensor, open its report by touch or keyboard. Lose the reading, restore it, then go back. Focus must follow the task. |
+| New tab before restart | Replay the released server’s rejected request and full response. Disconnect, replace the socket and check that scoped summaries resume. Verify both opt-outs and the same sensor journey. |
+| Open v0.16.0 tab | Keep the released JavaScript loaded. Verify that unscoped requests show the new sensor value after restart, that the earlier event disappears and that a new power rise is visible. |
+
+This tests Chrome with a simulated Home Assistant shell and transport.
+It does not exercise the companion apps, a live account, a real store
+download or a participant’s understanding. Never connect this test
+to a home or launch it locally.

@@ -211,10 +211,19 @@ restart. The new panel now retries the old API and renegotiates after
 restart. On the local rerun, both opt-outs and all five entity identities
 survived, including one edited ID. The old event cleared. A fresh rise
 reached the automation entities without the sidebar. The running module
-remained available through a simulated second file replacement.
-Repeat on all four native targets. Next check a tab that still has the
-old JavaScript after restart, then exercise real Core responses in the
-hosted phone and desktop layouts.
+remained available through a simulated second file replacement. All four
+[native jobs at 1f82aba](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52558908529)
+passed. The hosted source bundle matched the local build and all 337
+files matched the GitHub archive. [Marketplace validation](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52558908687)
+passed on the same revision.
+
+The [next check](verification.md#first-use-screens) adds a home with
+no adapters and both directions of the restart. In the local Core
+2026.12.2 rehearsal a waiting sensor row had no source, time or value.
+The installed panel offered setup help. The released panel read the
+new server’s full responses, dropped the old event and showed the next
+rise. These local checks used a simulated DOM. Inspect the hosted
+captures for misleading actions, hidden readings and loss of focus.
 
 1. Follow the [custom link](marketplace-install.md) in isolated Core.
    Record the offered version, first setup title and sidebar registration.

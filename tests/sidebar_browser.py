@@ -15296,19 +15296,16 @@ return details.open && details.textContent.includes('07:59:48.500 UTC') &&
     print("PASS: sensor shortcuts and clean fixture console")
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output", type=Path)
-    args = parser.parse_args()
+def run_hosted_browser(output, check):
     if (
         os.environ.get("GITHUB_ACTIONS") != "true"
         or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted"
     ):
-        parser.error("This check launches a browser only on a GitHub-hosted runner")
+        raise SystemExit("This check launches a browser only on a GitHub-hosted runner")
     driver = shutil.which("chromedriver")
     if driver is None:
-        parser.error("The runner must provide ChromeDriver on PATH")
-    args.output.mkdir(parents=True, exist_ok=False)
+        raise SystemExit("The runner must provide ChromeDriver on PATH")
+    output.mkdir(parents=True, exist_ok=False)
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
         port = probe.getsockname()[1]
@@ -15363,7 +15360,7 @@ def main():
             if not session_id.isalnum() or len(session_id) > 64:
                 raise ValueError("Unexpected WebDriver session ID")
             session = "/session/" + session_id
-            exercise(origin, session, args.output)
+            check(origin, session, output)
         finally:
             try:
                 if session is not None:
@@ -15375,6 +15372,12 @@ def main():
                 except subprocess.TimeoutExpired:
                     process.kill()
                     process.wait(timeout=4)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    run_hosted_browser(parser.parse_args().output, exercise)
 
 
 if __name__ == "__main__":

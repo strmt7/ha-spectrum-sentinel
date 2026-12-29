@@ -113,14 +113,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          docker run --pull=never --rm --network none --memory=768m --memory-swap=768m --cpus=1 \
+          replies=$(docker run --pull=never --rm --network none --memory=768m --memory-swap=768m --cpus=1 \
             --pids-limit=96 --cap-drop=ALL --security-opt no-new-privileges \
             --read-only --tmpfs /tmp:rw,nosuid,nodev,size=96m \
             --env PYTHONDONTWRITEBYTECODE=1 \
             --mount "type=bind,source=$PWD,target=/src,readonly" \
             --mount "type=bind,source=$RUNNER_TEMP/spectrum-release/current,target=/candidate,readonly" \
             --env EXPECTED_CORE --entrypoint python3 "$HA_IMAGE" -B /src/tests/marketplace_custom_smoke.py \
-            --panel-replay | node --max-old-space-size=256 tests/installed_panel.mjs
+            --panel-replay)
+          printf '%s\n' "$replies" | node --max-old-space-size=256 tests/installed_panel.mjs
+          if [[ '${{ matrix.track }}' == 'stable' && '${{ matrix.arch }}' == 'amd64' ]]; then
+            printf '%s\n' "$replies" | python -B tests/installed_browser.py "$RUNNER_TEMP/installed-captures/fresh"
+          fi
       - name: Compare matched Bluetooth diagnostic payloads
         if: matrix.track == 'floor'
         shell: bash
@@ -158,7 +162,7 @@ jobs:
         run: |
           set -euo pipefail
           bundle="$RUNNER_TEMP/spectrum-release"
-          docker run --pull=never --rm --network none --memory=768m --memory-swap=768m --cpus=1.25 \
+          replies=$(docker run --pull=never --rm --network none --memory=768m --memory-swap=768m --cpus=1.25 \
             --pids-limit=90 --cap-drop=ALL --security-opt no-new-privileges \
             --read-only --tmpfs /tmp:rw,nosuid,nodev,size=96m \
             --env PYTHONDONTWRITEBYTECODE=1 \
@@ -166,8 +170,19 @@ jobs:
             --mount "type=bind,source=$bundle/previous,target=/previous,readonly" \
             --mount "type=bind,source=$bundle/current,target=/candidate,readonly" \
             --env EXPECTED_CORE --entrypoint python3 "$HA_IMAGE" -B /src/tests/marketplace_release_smoke.py \
-              --previous /previous --current /candidate --panel-replay \
-            | node --max-old-space-size=256 tests/installed_panel.mjs --upgrade
+              --previous /previous --current /candidate --panel-replay)
+          printf '%s\n' "$replies" | node --max-old-space-size=256 tests/installed_panel.mjs --upgrade
+          if [[ '${{ matrix.track }}' == 'stable' && '${{ matrix.arch }}' == 'amd64' ]]; then
+            printf '%s\n' "$replies" | python -B tests/installed_browser.py "$RUNNER_TEMP/installed-captures/upgrade" --upgrade
+          fi
+      - name: Retain synthetic Marketplace screens
+        if: always() && matrix.track == 'stable' && matrix.arch == 'amd64'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installed-captures-${{ github.sha }}-attempt-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/installed-captures/*/*.png
+          if-no-files-found: error
+          retention-days: 14
       - name: Report the tested source ZIP digest
         id: tested_zip
         shell: bash

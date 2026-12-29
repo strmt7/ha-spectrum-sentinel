@@ -7,10 +7,31 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from tests.sidebar_browser import save_capture, screenshot
+from tests.sidebar_browser import run_hosted_browser, save_capture, screenshot
 
 
 class SidebarCaptureTests(unittest.TestCase):
+    def test_only_hosted_runners_can_start_a_capture(self):
+        for actions, runner in (
+            ("true", "self-hosted"),
+            ("false", "github-hosted"),
+            ("", ""),
+        ):
+            with (
+                self.subTest(actions=actions, runner=runner),
+                TemporaryDirectory() as work,
+                patch.dict(
+                    "os.environ",
+                    {"GITHUB_ACTIONS": actions, "RUNNER_ENVIRONMENT": runner},
+                ),
+                patch("tests.sidebar_browser.shutil.which") as driver,
+            ):
+                output = Path(work) / "screens"
+                with self.assertRaisesRegex(SystemExit, "GitHub-hosted"):
+                    run_hosted_browser(output, self.fail)
+                driver.assert_not_called()
+                self.assertFalse(output.exists())
+
     def test_literal_capture_names_are_unique(self):
         """Check static names locally. Exclusive writes still cover generated names."""
         source = Path(__file__).with_name("sidebar_browser.py")

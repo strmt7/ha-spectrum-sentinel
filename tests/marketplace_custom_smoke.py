@@ -202,9 +202,7 @@ class Replay:
         return web.json_response({"message": "Unexpected fixture path"}, status=404)
 
 
-async def first_use(hass, client, admin, ids):
-    """Keep setup defaults and follow an existing signal through a gap."""
-    key = existing_signal(hass)
+async def setup_defaults(hass):
     flow = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
@@ -223,7 +221,41 @@ async def first_use(hass, client, admin, ids):
     entry = result["result"]
     assert entry.state is config_entries.ConfigEntryState.LOADED, entry.state
     assert not entry.runtime_data.digest
+    return entry
+
+
+async def first_use(hass, client, admin, ids):
+    """Try a home with no sources first, then one with a signal sensor."""
+    entry = await setup_defaults(hass)
+    runtime = entry.runtime_data
+    await asyncio.wait_for(
+        asyncio.gather(
+            runtime.refresh_task, runtime.wifi_hardware_task, runtime.wifi_link_task
+        ),
+        10,
+    )
     digest = await installed_module(client, admin, ids)
+    empty = await ws_call(admin, next(ids), DOMAIN + "/snapshot", view="summary")
+    assert empty["alarm"] is None and not empty["feed_enabled"]
+    assert not empty["power_sources"] and not empty["recent_rises"]
+    paths = empty["receiver_paths"]["rows"]
+    assert all(row["state"] != "reported" for row in paths)
+    [signal] = [row for row in paths if row["kind"] == "ha_signal"]
+    assert signal["state"] == "waiting" and signal["source"] is None
+    assert signal["at"] is None and "signal_dbm" not in signal
+    assert empty["ble"]["state"] == "not_setup"
+    [cache] = [row for row in paths if row["kind"] == "wifi_cache"]
+    assert cache["state"] == "no_interface"
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.config_entries.async_remove(entry.entry_id)
+    assert PANEL not in await ws_call(admin, next(ids), "get_panels")
+    print(
+        "PASS: Marketplace defaults without adapters had no measured power or signals"
+    )
+
+    key = existing_signal(hass)
+    entry = await setup_defaults(hass)
+    assert await installed_module(client, admin, ids) == digest
     frames = await signal_frames(hass, entry, admin, ids, key)
 
     assert await hass.config_entries.async_unload(entry.entry_id)
@@ -234,7 +266,7 @@ async def first_use(hass, client, admin, ids):
     print(
         "PASS: Marketplace defaults followed an existing signal through loss and recovery"
     )
-    return {"panel_sha256": digest, "frames": frames}
+    return {"panel_sha256": digest, "empty": empty, "frames": frames}
 
 
 async def exercise(config, replay, session, origin):

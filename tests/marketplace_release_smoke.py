@@ -344,7 +344,8 @@ async def pending_restart(hass, client, before, current):
         print(
             "PASS: pending v0.16.0 restart served the new panel over the old snapshot API"
         )
-        return {"error": rejected["error"], "frame": frame}
+        assert frame["alarm"] is True and len(frame["recent_rises"]) == 1
+        return {"error": rejected["error"], "frame": frame, "previous_sha256": old}
 
 
 async def check_running_module(root, client, admin, ids, digest):
@@ -503,7 +504,15 @@ async def restart(root, release, key):
                     )
                 panel_digest = await installed_module(client, admin, ids)
                 await check_running_module(root, client, admin, ids, panel_digest)
+                initial = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
             await send_rise(client, key)
+            async with await login_ws(client, hass, GROUP_ID_ADMIN) as admin:
+                resumed = await ws_call(admin, 1, DOMAIN + "/snapshot")
+            for frame in (initial, resumed):
+                assert "view" not in frame and "power" in frame and "sweep" in frame
+                check_disabled_radios(frame)
+            assert initial["alarm"] is None and not initial["recent_rises"]
+            assert resumed["alarm"] is True and len(resumed["recent_rises"]) == 1
         check_automation(hass, entry, has_rise=True)
         [event] = runtime.recent_rises
         flow = await hass.config_entries.options.async_init(entry.entry_id)
@@ -554,6 +563,7 @@ async def restart(root, release, key):
         return {
             "fingerprint": entry_fingerprint(hass, entry),
             "frames": frames,
+            "full": [initial, resumed],
             "panel_sha256": digest,
         }
     finally:

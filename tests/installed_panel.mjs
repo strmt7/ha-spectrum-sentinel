@@ -7,11 +7,26 @@ import { test } from 'node:test';
 import { adminViewer } from './panel/fixtures.mjs';
 import { controlTimers, mount, tick } from './panel/harness.mjs';
 
+const { panel_sha256, frames, pending, empty } = JSON.parse(readFileSync(0, 'utf8'));
+assert.equal(Boolean(pending), process.argv.includes('--upgrade'));
+const file = new URL('../custom_components/spectrum_observatory/panel.js', import.meta.url);
+assert.equal(createHash('sha256').update(readFileSync(file)).digest('hex'), panel_sha256);
+
+if (!pending) test('a fresh install without adapters has setup guidance and no signal value', async t => {
+  const { root, requests } = mount(t, () => empty);
+  const get = id => root.getElementById(id);
+  await tick();
+  assert.deepEqual(requests, [{ type: 'spectrum_observatory/snapshot', view: 'summary' }]);
+  assert.equal(get('signal-status').textContent, 'No recent radio readings');
+  assert.equal(get('sensor-readings').querySelector('meter'), null);
+  assert.ok(get('page-overview').hasAttribute('data-adapter-help'));
+  assert.equal(get('go-sources').textContent, get('coverage-title').textContent);
+  get('go-sources').click();
+  assert.equal(root.activeElement, get('coverage-title'));
+  assert.equal(get('paths-table').hidden, false);
+});
+
 test('the installed panel follows the first signal through a gap and back to Overview', async t => {
-  const { panel_sha256, frames, pending } = JSON.parse(readFileSync(0, 'utf8'));
-  assert.equal(Boolean(pending), process.argv.includes('--upgrade'));
-  const file = new URL('../custom_components/spectrum_observatory/panel.js', import.meta.url);
-  assert.equal(createHash('sha256').update(readFileSync(file)).digest('hex'), panel_sha256);
   assert.deepEqual(frames.map(frame => frame.view), ['summary', 'summary', 'summary']);
 
   const timers = controlTimers(t);
