@@ -877,6 +877,35 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
 """
 
 
+WIFI_AIRTIME_REFRESH = """
+const [step, done] = arguments;
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const get = id => root.getElementById(id);
+const field = get('wifi-airtime-frequency');
+const bars = get('wifi-airtime-bars');
+root.scenario.step = step;
+get('refresh').click();
+requestAnimationFrame(() => requestAnimationFrame(() => {
+  if (root.activeElement !== field || get('wifi-select').value !== 'studio-upstairs:radio-1')
+    return done('Airtime lost the focused frequency or switched adapters');
+  if (step === 'back') {
+    return done(field.value === '5955' && bars.querySelector('meter')?.value === 425
+      ? 'ok' : 'Returning frequency did not restore the chosen radio');
+  }
+  const plot = get('wifi-airtime');
+  const note = get('wifi-airtime-note');
+  plot.scrollIntoView({block:'center', behavior:'instant'});
+  const style = getComputedStyle(field);
+  const ring = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
+  const fits = el => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth + 1;
+  done(!field.value && field.selectedOptions[0]?.disabled && !bars.childElementCount &&
+    /5,?955 MHz is no longer/.test(note.textContent) && ring > 0 &&
+    note.getBoundingClientRect().top > field.getBoundingClientRect().bottom + ring &&
+    [document.documentElement, plot, field, note].every(fits)
+    ? 'ok' : 'Missing channel left stale bars or an unreadable frequency message');
+}));
+"""
+
 WIFI_COUNTS = """
 const next = arguments[arguments.length - 1];
 document.documentElement.style.fontSize = '125%';
@@ -10837,6 +10866,37 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
     print(
         "PASS: Wi-Fi airtime ignored hidden and expired frequency changes through recovery"
     )
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+          const done = arguments[0], scenario = {};
+          const root = loadFixture('airtime-channels', true, scenario).shadowRoot;
+          root.scenario = scenario;
+          requestAnimationFrame(() => {
+            root.getElementById('tab-sources').click();
+            const field = root.getElementById('wifi-airtime-frequency');
+            field.focus();
+            done(root.activeElement === field && field.value === '915.005');
+          });
+        """,
+            "args": [],
+        },
+    ):
+        raise AssertionError("Could not choose airtime on the default radio")
+    press_key(post, "\ue010")
+    for step in ("missing", "back"):
+        result = post(
+            "/execute/async", {"script": WIFI_AIRTIME_REFRESH, "args": [step]}
+        )
+        if result != "ok":
+            raise AssertionError(result)
+        if step == "missing":
+            save_capture(
+                output / "wifi-airtime-missing-phone.png",
+                screenshot(root, session, 320, 1080),
+            )
+    print("PASS: Wi-Fi airtime kept the chosen adapter and recovered its frequency")
     result = post("/execute/async", {"script": WIFI_COUNTS, "args": []})
     if result != "ok":
         raise AssertionError(result)

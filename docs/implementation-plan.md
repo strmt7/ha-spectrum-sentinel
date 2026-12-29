@@ -246,8 +246,23 @@ The [cache tests](../tests/test_observations.py) reproduced a 25% busy
 reading at an ambiguous frequency. The text reader now checks the
 in-use centers during one pass over the cache. [Scheduling tests](../tests/test_wifi_clock.py)
 cover parsing both dumps off the Core event loop and skipping late work.
-Check the [Core fixture](../tests/ha_smoke.py) for independent recovery
-on two interfaces and for a native upload at a rejected report’s timestamp.
+[All four Core jobs at 5699db2](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52514466730)
+passed the [fixture](../tests/ha_smoke.py) for independent recovery on
+two interfaces and a native upload at a rejected report’s timestamp.
+
+**Airtime by channel.** Start on Sources with the default adapter. Pick
+a frequency and change the order of the adapters. Keep the chart on
+the chosen radio. Remove the frequency, clear its bars and explain
+what disappeared. Check the return of the same frequency, a replacement
+adapter and a different viewer. Verify keyboard focus and the message at
+320 px with enlarged text. Apply the same precision and timing checks
+to older single-channel reports as to groups. Keep valid cache readings.
+The [panel regressions](../tests/panel/selection.mjs) reproduced a switch
+from wifi0 to wifi1 and a false match at 915 MHz. A third check caught
+the default jumping from 2,437 to 2,412 MHz as a new timer arrived.
+Keep the visible choice stable. Only wait for a missing frequency if
+the reader picked it. Check the [phone fixture](../tests/sidebar_browser.py)
+with 425 ms on the selected radio and 1 ms on the other.
 
 Keep release and upstream review separate.
 The next work is a quality review of the app and repository. Use the

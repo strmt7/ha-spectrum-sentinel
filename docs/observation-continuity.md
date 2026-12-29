@@ -464,10 +464,13 @@ as part of the Crawl4AI project (https://github.com/unclecode/crawl4ai).
 
 Open **Sources → Wi-Fi channels**. Under **Airtime by channel**,
 choose a frequency to see the activities the driver timed. The first
-view uses the lowest frequency with an interval. A missing reading
-clears the bars. If a refresh drops the selected frequency, choose
-another one. The panel keeps the [selection and keyboard focus](https://www.w3.org/WAI/WCAG22/Understanding/on-input.html)
-when the same adapter reports the frequencies in a different order.
+view uses the lowest frequency with an interval. Choosing a frequency
+also selects its adapter, even if it was the only one listed. A missing
+reading clears the bars. If that frequency drops out of the list, you
+can choose another one or wait for it to return. The panel keeps the
+[selection and keyboard focus](https://www.w3.org/WAI/WCAG22/Understanding/on-input.html)
+when the adapters or frequencies change order. A stale report, a
+replacement adapter or a change of viewer resets the frequency.
 
 [Linux sends each timer separately](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/net/wireless/nl80211.c#L13203-L13229).
 For example, [mt76](https://github.com/torvalds/linux/blob/a79543c10b2022bbe6bc557a4c2f945f3b959e9e/drivers/net/wireless/mediatek/mt76/mac80211.c#L1266-L1285)

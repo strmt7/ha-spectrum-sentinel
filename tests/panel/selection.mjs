@@ -102,6 +102,128 @@ function wifiFixture() {
   ] };
 }
 
+test('choosing airtime on the default adapter keeps that radio through reordering and gaps', async t => {
+  const data = wifiFixture();
+  const { interfaces } = data.wifi_sources[0];
+  const [radio, other] = interfaces;
+  const readings = radio.airtime_by_channel;
+  other.airtime_by_channel = structuredClone(readings);
+  other.airtime_by_channel[1].airtime_ms.rx = 400;
+  const { poll } = controlTimers(t);
+  const { root, requests, setViewer } = mount(t, () => data, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  const field = get('wifi-airtime-frequency');
+  const meter = () => get('wifi-airtime-bars').querySelector('meter')?.value;
+  const update = async () => { poll(); await tick(); };
+  await tick();
+  field.focus();
+  change(field, '2437');
+  assert.equal(requests.length, 1);
+  interfaces.reverse();
+  await update();
+  assert.equal(get('wifi-select').value, 'office:wifi0');
+  assert.equal(field.value, '2437');
+  assert.equal(meter(), 101);
+  assert.equal(root.activeElement, field);
+
+  radio.airtime_by_channel = [readings[0], { frequency_mhz: 2462 }];
+  await update();
+  assert.equal(field.value, '');
+  assert.ok(field.selectedOptions[0].disabled);
+  assert.equal(meter(), undefined);
+  assert.match(get('wifi-airtime-note').textContent, /2,?437 MHz is no longer/);
+  assert.equal(root.activeElement, field);
+  readings[1].airtime_ms.rx = 202;
+  radio.airtime_by_channel = readings;
+  await update();
+  assert.equal(field.value, '2437');
+  assert.equal(meter(), 202);
+
+  delete radio.airtime_by_channel;
+  await update();
+  assert.ok(get('wifi-airtime').hidden);
+  assert.equal(meter(), undefined);
+  assert.equal(root.activeElement, get('wifi-title'));
+  radio.airtime_by_channel = readings;
+  await update();
+  assert.equal(field.value, '2437');
+  assert.equal(root.activeElement, get('wifi-title'));
+  radio.interface_revision = 2;
+  await update();
+  assert.equal(field.value, '2412');
+  change(field, '2437');
+  setViewer({ id: 'second', is_admin: true });
+  await tick();
+  assert.equal(get('wifi-select').value, 'office:wifi1');
+  assert.equal(field.value, '2412');
+});
+
+test('airtime keeps a visible default but a new choice supersedes a missing one', async t => {
+  const data = wifiFixture();
+  const [radio] = data.wifi_sources[0].interfaces;
+  const [first, second] = radio.airtime_by_channel;
+  radio.airtime_by_channel = [{ frequency_mhz: 2412 }, second];
+  const { poll } = controlTimers(t);
+  const { root } = mount(t, () => data, {}, false, 'sources');
+  const field = root.getElementById('wifi-airtime-frequency');
+  const update = async rows => {
+    radio.airtime_by_channel = rows;
+    poll();
+    await tick();
+  };
+  await tick();
+  field.focus();
+  assert.equal(field.value, '2437');
+  await update([first, second]);
+  assert.equal(field.value, '2437');
+  change(field, '2412');
+  await update([second, { frequency_mhz: 2462 }]);
+  assert.equal(field.value, '');
+  change(field, '2437');
+  await update([first, second]);
+  assert.equal(field.value, '2437');
+  assert.equal(root.activeElement, field);
+});
+
+test('single-channel iw reports require an unambiguous frequency and supported timers', async t => {
+  const data = wifiFixture();
+  const [source] = data.wifi_sources;
+  source.backend = 'iw';
+  const reading = { frequency_mhz: 915, busy_pct: 25, noise_dbm: -91, airtime_ms: { active: 100, rx: 25 } };
+  const radio = { name: 'wifi0', state: 'fresh', survey: [reading],
+    channels: [{ ...source.interfaces[0].channels[0], frequency_mhz: 915.005, channel: null, band: 'Other' }] };
+  source.interfaces = [radio];
+  const { poll } = controlTimers(t);
+  const { root } = mount(t, () => data, {}, false, 'sources');
+  const get = id => root.getElementById(id);
+  const update = async () => { poll(); await tick(); };
+  const check = (measured, timed) => {
+    assert.equal(!get('wifi-busy-viz').hidden, measured);
+    assert.equal(!get('wifi-noise').hidden, measured);
+    assert.equal(!get('wifi-airtime').hidden, timed);
+  };
+  await tick();
+  check(false, false);
+  assert.match(get('wifi-survey-issue').textContent, /isn’t precise enough/);
+  assert.equal(get('measure-busy').textContent, 'No report');
+  assert.equal(get('wifi-channel-bars').childElementCount, 1);
+  source.backend = 'nl80211';
+  await update();
+  check(true, true);
+  assert.ok(get('wifi-survey-issue').hidden);
+  reading.frequency_mhz = 916.005;
+  source.backend = 'iw';
+  await update();
+  check(false, false);
+  Object.assign(reading, { frequency_mhz: 916, busy_pct: 0, noise_dbm: 0,
+    channel_times_ms: { active: 100, bss_rx: 0 } });
+  await update();
+  check(true, false);
+  delete source.backend;
+  await update();
+  check(true, true);
+});
+
 test('a hidden Wi-Fi workspace retains only the last accepted source, search and frequency', async t => {
   const { root, requests, setViewer } = mount(t, wifiFixture, {}, false, 'sources');
   const get = id => root.getElementById(id);
