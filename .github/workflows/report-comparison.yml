@@ -64,7 +64,9 @@ jobs:
               else measure "$2" "$3"; measure "$1" "$3"; fi
             done
           }
-          # Historical controls predate warning recovery. Only the UI-3 pair can exercise it.
+          # Historical controls predate warning recovery. Keep the two UI-3
+          # comparisons separate to isolate the filter and row changes.
           compare d61393235f971fc21da5545a826dd46ee2d0cbdb 31f63ae5810b8c6ebc05dae88ebbd879640e6a9c search
           compare 7a26acfe3df7b7242df357c6f61d760d04d0a5be "$GITHUB_SHA" search
           compare 92571e2e998b331938f13e9cdb873043a4421224 "$GITHUB_SHA" warnings
+          compare 658247207d1b0434c22a3e5bda79c7b20ff00b72 "$GITHUB_SHA" warnings

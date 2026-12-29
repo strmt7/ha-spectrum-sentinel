@@ -164,18 +164,20 @@ after a blur would miss a keyboard interruption.
 
 The [comparison workflow](../.github/workflows/report-comparison.yml)
 runs on request or when the workflow itself changes on main. Each
-architecture uses one job for three pairs of revisions. Compare
+architecture uses one job for four pairs of revisions. Compare
 [d613932](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52482839757)
 and [31f63ae](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52485341682)
 to investigate the change across ARM64 runners. Then compare
 [7a26acf](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52494407400)
-with the current panel. Finally compare [92571e2](https://github.com/strmt7/ha-spectrum-sentinel/commit/92571e2e998b331938f13e9cdb873043a4421224)
-with the current panel. For each comparison, alternate AB, BA, AB, BA.
+with the current panel. Repeat with the panels before
+[warning extraction](https://github.com/strmt7/ha-spectrum-sentinel/commit/92571e2e998b331938f13e9cdb873043a4421224)
+and before [filter and row extraction](https://github.com/strmt7/ha-spectrum-sentinel/commit/658247207d1b0434c22a3e5bda79c7b20ff00b72).
+For each comparison, alternate AB, BA, AB, BA.
 Only the panel changes in the trial directory. Each pair has its own
-control. Keep the two sets of current panel samples separate.
+control. Keep the three sets of current panel samples separate.
 
-All three pairs run the [search workload](../benchmarks/report_search.mjs).
-The last pair also exercises warning recovery in separate Node processes.
+All four pairs run the [search workload](../benchmarks/report_search.mjs).
+The last two pairs also exercise warning recovery in separate Node processes.
 Replace two controller reports in the same fixture with a disconnected
 server and a driver that is starting. Focus the second controller’s link,
 replace its controller on each of 21 polls and follow the change notice.

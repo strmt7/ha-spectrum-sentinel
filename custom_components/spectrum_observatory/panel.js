@@ -4258,37 +4258,6 @@
       signals, gaps, unpaired, hasRelative, hasSelected, hasMissing };
   }
 
-  // Only unambiguous rows receive a key. Look them up in the current table,
-  // so a removed device can't reclaim a detached control on a later poll.
-  const reportKeys = new WeakMap();
-  function reconcileReports(body, rows, context, create) {
-    const mounted = new Map();
-    const format = context.fmt.short;
-    for (const tr of body.children) {
-      const cached = reportKeys.get(tr);
-      if (cached && cached.format === format) mounted.set(cached.signature, tr);
-    }
-    const seen = new Set(), duplicates = new Set();
-    const reports = rows.map(row => {
-      const model = reportModel(row, context);
-      const signature = reportKey(row, context, model);
-      if (seen.has(signature)) duplicates.add(signature);
-      seen.add(signature);
-      return { row, model, signature };
-    });
-    return reports.map(({ row, model, signature }) => {
-      const unique = signature && !duplicates.has(signature);
-      const previous = unique && mounted.get(signature);
-      if (previous) {
-        refreshReportTime(previous, model, context.comparisons.get(row));
-        return previous;
-      }
-      const tr = create(row, context, model);
-      if (unique) reportKeys.set(tr, { signature, format });
-      return tr;
-    });
-  }
-
   function reportKey(row, context, model) {
     const { options, kind, group, signalRevision, scannerRevision } = context;
     const { match, change, splitTime, readings } = model;
@@ -9571,6 +9540,307 @@
     }
   }
 
+  // Own the mounted rows and their controls. The panel decides which
+  // snapshot to show and restores focus after the filters have run.
+  class ReportRows {
+    #body;
+    #headers;
+    #channelTip;
+    #sensorActions;
+    #fmt;
+    #meshWarnings;
+    #keys = new WeakMap();
+
+    constructor(root, fmt, meshWarnings) {
+      this.#body = root.getElementById('coverage-rows');
+      this.#headers = root.getElementById('paths-table').querySelectorAll('th');
+      this.#channelTip = root.getElementById('path-channel-tip');
+      this.#sensorActions = root.getElementById('sensor-actions');
+      this.#fmt = fmt;
+      this.#meshWarnings = meshWarnings;
+    }
+
+    update(rows, context, active) {
+      const next = this.#reconcile(rows, { ...context, fmt: this.#fmt });
+      // Preserve the real HA settings links before retiring their parent rows.
+      for (const link of this.#body.querySelectorAll('.sensor-action')) {
+        if (!next.includes(link.closest('tr'))) this.#sensorActions.append(link);
+      }
+      orderRows(this.#body, next, active?.closest('tr'));
+      let hasChannels = false, hasChannelSignals = false;
+      for (const row of next) {
+        const readings = pathReadings.get(row);
+        if (readings?.channels) hasChannels = true;
+        if (readings?.signals?.size) hasChannelSignals = true;
+        if (hasChannels && hasChannelSignals) break;
+      }
+      this.#channelTip.toggleAttribute('hidden', !hasChannels);
+      this.#channelTip.querySelector('span').toggleAttribute('hidden', !hasChannelSignals);
+    }
+
+    // Only unambiguous rows receive a key. Look them up in the current table,
+    // so a removed device can't reclaim a detached control on a later poll.
+    #reconcile(rows, context) {
+      const mounted = new Map();
+      const format = context.fmt.short;
+      for (const tr of this.#body.children) {
+        const cached = this.#keys.get(tr);
+        if (cached && cached.format === format) mounted.set(cached.signature, tr);
+      }
+      const seen = new Set(), duplicates = new Set();
+      const reports = rows.map(row => {
+        const model = reportModel(row, context);
+        const signature = reportKey(row, context, model);
+        if (seen.has(signature)) duplicates.add(signature);
+        seen.add(signature);
+        return { row, model, signature };
+      });
+      return reports.map(({ row, model, signature }) => {
+        const unique = signature && !duplicates.has(signature);
+        const previous = unique && mounted.get(signature);
+        if (previous) {
+          refreshReportTime(previous, model, context.comparisons.get(row));
+          return previous;
+        }
+        const tr = this.#create(row, context, model);
+        if (unique) this.#keys.set(tr, { signature, format });
+        return tr;
+      });
+    }
+
+    signal(alias, gap = false) {
+      return Array.from(this.#body.children).find(row => gap
+        ? row.dataset.signalAlias === alias && row.matches('[data-signal-gap][data-selected-sensor]')
+        : row.dataset.currentSignal === alias);
+    }
+
+    enableTimes(row) {
+      const age = row.querySelector('.signal-current-age');
+      const at = Number(row.dataset.reportAt);
+      if (!age || !(at > 0 && at <= 8640000000000)) return;
+      const toggle = element('button', '');
+      toggle.type = 'button';
+      toggle.className = 'signal-time-toggle';
+      toggle.setAttribute('aria-label', age.textContent + ', report times for ' + row.dataset.currentSignal);
+      toggle.setAttribute('aria-expanded', 'false');
+      age.replaceWith(toggle);
+      toggle.append(age);
+    }
+
+    showTimes(row, open) {
+      const toggle = row.querySelector('.signal-time-toggle');
+      row.toggleAttribute('data-times-open', open);
+      toggle?.setAttribute('aria-expanded', String(open));
+      if (!open) {
+        toggle?.removeAttribute('aria-describedby');
+        row.querySelector('.sensor-at')?.remove();
+        return;
+      }
+      const stamp = element('div', '');
+      stamp.className = 'sensor-at';
+      stamp.id = 'signal-times-' + row.dataset.currentSignal.slice('HA signal '.length);
+      const latest = Number(row.dataset.reportAt);
+      const prior = Number(row.dataset.previousAt);
+      const paired = Number.isFinite(prior);
+      let day;
+      for (const at of paired ? [latest, prior] : [latest]) {
+        const parts = this.#fmt.stamp(at, this.#fmt.datedParts, null);
+        if (!parts) continue;
+        const key = this.#fmt.stamp(at, this.#fmt.dayAndOffset);
+        if (day !== key) stamp.append(element('bdi', parts[0] + (paired ? '' : ',')), ' ');
+        day = key;
+        const time = element('time', '');
+        time.dateTime = new Date(at * 1000).toISOString();
+        time.append(element('bdi', parts[1]));
+        if (paired) {
+          const line = element('div', '');
+          line.append(at === latest ? 'Latest ' : 'Previous ', time);
+          stamp.append(line);
+        } else stamp.append(time);
+      }
+      row.cells[3].append(stamp);
+      toggle?.setAttribute('aria-describedby', stamp.id);
+    }
+
+    restoreTimes(expanded) {
+      // Rebuild open details only from the latest visible reports. Aliases never supply readings.
+      for (const previous of expanded) {
+        const row = this.signal(previous.dataset.currentSignal);
+        if (row && row !== previous && !row.hidden && row.querySelector('.signal-time-toggle')) this.showTimes(row, true);
+      }
+    }
+
+    #reportSource(tr, row, { validSignal, gap, match }, options, outage, controller) {
+      const label = outage ? outage.alias || null : sensorKind(row) && !signalAlias(row.source) ? null : row.source;
+      if (sensorKind(row) && label) tr.dataset.signalAlias = label;
+      if (row.kind === 'ble_scanner' && label) tr.dataset.scannerAlias = label;
+      if (row.kind === 'mesh_cache' && row.scope === 'ha_mesh' && typeof label === 'string') {
+        tr.dataset.meshSource = pathSearchText(label);
+      }
+      const source = element('td', label ?? pathScope.get(row.scope));
+      if (match) source.replaceChildren(radioButton(match));
+      if (label && (row.scope === 'relay' || row.scope === 'ha_entity')) {
+        source.append(Object.assign(element('div', pathScope.get(row.scope)), { className: 'muted' }));
+      }
+      if (match) {
+        const levels = {};
+        for (const { key, value } of match.readings) {
+          if (key === 'rssi_dbm') levels.dbm = [value];
+          if (key === 'snr_db') levels.db = [value];
+        }
+        pathReadings.set(tr, levels);
+        const facts = element('div', '');
+        facts.className = 'radio-facts';
+        const values = [...match.channel, ...match.readings.map(reading => reading.text)];
+        if (match.windowLabel) values.push(match.windowLabel);
+        for (const text of values) {
+          facts.append(element('span', text), ' ');
+        }
+        source.append(facts);
+      } else if (!validSignal && !gap) {
+        const guide = element('div', pathGuide(this.#fmt, row, controller, options));
+        guide.className = 'muted path-guide';
+        if (row.kind === 'mesh_cache') {
+          this.#meshWarnings.appendSettings(guide, row, row.state === 'disabled' && options.providers.has(row));
+        }
+        source.append(guide);
+      }
+      return source;
+    }
+
+    #create(row, { options, comparisons, kind, group }, model) {
+      const { validSignal, gap, invalidSignal, basis, when, splitTime, change } = model;
+      const tr = element('tr', '');
+      tr.dataset.pathKind = row.kind;
+      const outage = meshOutage(row);
+      const controller = row.kind === 'mesh_cache' && row.family === 'zwave' ? controllerGroups(this.#fmt, row) : undefined;
+      if (gap) tr.dataset.signalGap = '';
+      if (gap?.action) tr.dataset.sensorAction = gap.action;
+      if (disabledSignal(row)) tr.dataset.sensorAction = 'entities';
+      if (gap && row.state === 'waiting' && row.waiting_reason === 'missing') tr.dataset.missingSensor = '';
+      if (selectedSensor(row) && (validSignal || gap)) tr.dataset.selectedSensor = '';
+      const source = this.#reportSource(tr, row, model, options, outage, controller);
+      const evidence = element('td', row.kind === 'mesh_cache' ? meshNames.get(row.family) ?? 'Mesh diagnostics' : pathKind.get(row.kind));
+      let detail = wifiPaths.get(row.method);
+      if (row.kind === 'wifi_interface') {
+        detail = '';
+        const [up, down, unknown] = [row.counts?.up, row.counts?.down, row.counts?.unknown];
+        if (['reported', 'partial'].includes(row.state) && [up, down, unknown].every(n => Number.isSafeInteger(n) && n >= 0)) {
+          detail = `${this.#fmt.num(up)} up · ${this.#fmt.num(down)} down${unknown ? ` · ${this.#fmt.num(unknown)} unreadable` : ''}`;
+        }
+      }
+      if (validSignal) {
+        pathReadings.set(tr, { [isDbSensor(row) ? 'db' : 'dbm']: [sensorLevel(row)] });
+        evidence.replaceChildren(Object.assign(element('span', evidence.textContent), { className: 'signal-shared' }));
+        tr.dataset.currentSignal = row.source;
+        tr.setAttribute('aria-describedby', 'paths-note');
+        tr.dataset.reportAt = String(row.at);
+      }
+      if (sensorKind(row)) detail = validSignal ? sensorValue(this.#fmt, row, sensorLevel(row)) : '';
+      if (row.kind === 'ble_scanner') {
+        tr.className = 'scanner-row';
+        if (scannerStopped(row)) tr.dataset.scannerStopped = '';
+        if (scannerActivity(row)) tr.dataset.scannerActivity = row.scan_state;
+        const mode = runningScanMode(row);
+        if (mode) tr.dataset.scanMode = mode;
+        detail = '';
+        if (model.readings) {
+          if (group && row.source && row.scope === 'ha') tr.dataset.scannerGroup = '';
+          if (scannerTx(row)) tr.dataset.scannerTx = '';
+          setScannerFilters(tr, row, kind);
+          const type = bleTypes.get(row.scanner_type);
+          if (row.scanner_type === 'remote') evidence.textContent = type;
+          else if (type) evidence.append(' · ' + type);
+          const readings = model.readings;
+          if (readings.signalGap) tr.dataset.scannerGap = '';
+          const details = scannerDetails(row, readings);
+          if (details.childElementCount) evidence.append(details);
+        }
+      }
+      if (row.kind === 'radio_metrics') detail = row.medium;
+      if (row.kind === 'mesh_cache') {
+        if (currentMesh(this.#fmt, row, controller)) tr.dataset.currentMesh = '';
+        if (meshSetup(this.#fmt, row)) tr.dataset.meshSetup = '';
+        if (meshLimit(row)) tr.dataset.meshLimit = '';
+        if (outage) tr.dataset.meshOutage = outage.key;
+        if (meshEntryGap(row)) tr.dataset.meshEntry = '';
+        if (row.family === 'zwave') {
+          evidence.classList.add('controller-report', 'mesh-evidence');
+          appendControllerReport(evidence, this.#fmt, row, controller);
+          const channels = controller.find(group => group.kind === 'background')?.slots;
+          if (row.scope === 'ha_mesh' && channels) pathReadings.set(tr, { channels });
+        } else if (['zigbee', 'matter_thread', 'matter_wifi', 'matter_ethernet'].includes(row.family)) {
+          appendMeshReportReadings(tr, evidence, this.#fmt, row);
+          if (row.family === 'zigbee') {
+            detail = [...zigbeeRoleSummary(this.#fmt, row), ...zigbeeSettings(this.#fmt, row)].join(' · ');
+          }
+        } else detail = meshReadings(this.#fmt, row).join(' · ');
+      }
+      if (row.kind === 'rf_power' && row.state === 'reported' && Number.isFinite(row.start_hz) && Number.isFinite(row.end_hz)) {
+        detail = `${this.#fmt.mhz(row.start_hz)} – ${this.#fmt.mhz(row.end_hz)} · ${row.unit}`;
+      }
+      if (row.kind === 'rf_survey') {
+        detail = surveyName(row.method);
+        if (row.state === 'reported' && Number.isFinite(row.covered_hz)) detail += ` · ${this.#fmt.mhz(row.covered_hz)} measured`;
+      }
+      if (detail) evidence.append(Object.assign(element('div', detail), { className: 'muted' }));
+      if (change) {
+        const comparison = comparisons.get(row);
+        const previous = element('div', '');
+        previous.className = 'signal-comparison';
+        previous.append(element('span', change));
+        if (comparison) {
+          tr.dataset.previousAt = String(comparison.at);
+          const report = element('div', '');
+          const title = element('span', 'Previous');
+          title.append(Object.assign(element('span', ' report'), { className: 'signal-shared' }));
+          const detail = element('span', '');
+          const value = element('span', comparison.value);
+          value.className = 'signal-prior-value';
+          const elapsed = element('span', comparison.age);
+          elapsed.className = 'signal-prior-age';
+          detail.append(value, ' · ', elapsed);
+          report.append(title, ' ', detail);
+          previous.append(report);
+        }
+        evidence.append(previous);
+      }
+      const status = element('td', invalidSignal ? 'Reading unavailable' : disabledSignal(row) ? 'Disabled sensor found'
+        : gap?.status ?? pathState.get(row.state) ?? 'Unknown');
+      if (gap) status.append(Object.assign(element('div', gap.guide), { className: 'muted path-guide' }));
+      if (group && !group.partial && row.kind === 'ble_scanner' && row.scope === 'ha' && row.source === null) {
+        status.textContent = group.label;
+      }
+      if (row.kind === 'mesh_cache') {
+        if (partialMesh(row) && ['reported', 'loaded'].includes(row.state)) status.textContent = 'Partial coverage';
+        if (outage) status.textContent = outage.reason;
+        if (meshLimit(row)) status.append(element('div', meshLimit(row)));
+        if (partialMesh(row)) status.append(element('div', entryProgress(this.#fmt, row)));
+        for (const pair of entryStates(row)) {
+          const line = element('div', entryLabel(this.#fmt, pair));
+          if (entryErrors.has(pair[0])) {
+            tr.dataset.meshFailed = '';
+            line.className = 'entry-error';
+          }
+          status.append(line);
+        }
+      }
+      const time = element('td', when);
+      if (gap && row.state === 'waiting') time.dataset.noReport = '';
+      if (splitTime) {
+        const prefix = element('span', basis + ' ');
+        prefix.className = 'signal-received';
+        const elapsed = element('span', when.slice(basis.length + 1));
+        elapsed.className = gap ? 'signal-gap-age' : 'signal-current-age';
+        time.replaceChildren(prefix, elapsed);
+      } else setReportTime(time, basis, when);
+      tr.append(source, evidence, status, time);
+      if (validSignal) this.enableTimes(tr);
+      labelTableRow(tr, this.#headers);
+      return tr;
+    }
+  }
+
   // Search belongs to the reader. A shortcut can displace it until the
   // reader edits the filter, returns to Overview or loses access to reports.
   class ReportFilters {
@@ -10489,6 +10759,7 @@
     #sourceNav;
     #hass;
     #reportFilters;
+    #reportRows;
     #reviewRoster;
     #scannerPair;
     #radioOrigin;
@@ -10573,6 +10844,7 @@
       this.attachShadow({ mode: 'open' }).append(tpl.content.cloneNode(true));
       this.#surveyActions = new SurveyActions(this.shadowRoot);
       this.#meshWarnings = new MeshWarnings(this.shadowRoot, button => this.#inspectSource('mesh-outage', button));
+      this.#reportRows = new ReportRows(this.shadowRoot, this.#fmt, this.#meshWarnings);
       for (const link of this.$('ble-setup').children) {
         this.$('overview-ble-setup').append(link.cloneNode(true));
       }
@@ -10613,7 +10885,7 @@
         this.$(id).addEventListener('click', event => {
           const button = event.target.closest('button[data-sensor]');
           if (!button || button.closest('[hidden]')) return;
-          const row = this.#signalRow(button.dataset.sensor, id === 'sensor-outages');
+          const row = this.#reportRows.signal(button.dataset.sensor, id === 'sensor-outages');
           if (row) this.#inspectSource('paths-table', button, row);
         });
       }
@@ -10623,7 +10895,7 @@
         this.$('signal-change').hidden = true;
         const row = toggle.closest('tr');
         const open = !row.hasAttribute('data-times-open');
-        this.#showSignalTimes(row, open);
+        this.#reportRows.showTimes(row, open);
         toggle.focus({ preventScroll: true });
         if (open) {
           row.scrollIntoView?.({ block: 'nearest' });
@@ -10636,7 +10908,7 @@
         if (toggle) {
           event.preventDefault();
           event.stopPropagation();
-          this.#showSignalTimes(toggle.closest('tr'), false);
+          this.#reportRows.showTimes(toggle.closest('tr'), false);
           return;
         }
         const row = event.target.closest('tr[data-signal-alias][aria-current]');
@@ -11856,7 +12128,7 @@
             if (target === 'spectrum') this.#inspectPower(selection);
             else if (target === 'wifi-title') this.#inspectWifi(selection, button);
             else if (sensor) {
-              const row = this.#signalRow(sensor);
+              const row = this.#reportRows.signal(sensor);
               if (row) this.#inspectSource(target, button, row);
             } else this.#inspectSource(target, button);
           };
@@ -12192,60 +12464,6 @@
       notice.scrollIntoView?.({ block: 'start', behavior: 'instant' });
     }
 
-    #signalRow(alias, gap = false) {
-      return Array.from(this.$('coverage-rows').children).find(row => gap
-        ? row.dataset.signalAlias === alias && row.matches('[data-signal-gap][data-selected-sensor]')
-        : row.dataset.currentSignal === alias);
-    }
-
-    #enableSignalTimes(row) {
-      const age = row.querySelector('.signal-current-age');
-      const at = Number(row.dataset.reportAt);
-      if (!age || !(at > 0 && at <= 8640000000000)) return;
-      const toggle = element('button', '');
-      toggle.type = 'button';
-      toggle.className = 'signal-time-toggle';
-      toggle.setAttribute('aria-label', age.textContent + ', report times for ' + row.dataset.currentSignal);
-      toggle.setAttribute('aria-expanded', 'false');
-      age.replaceWith(toggle);
-      toggle.append(age);
-    }
-
-    #showSignalTimes(row, open) {
-      const toggle = row.querySelector('.signal-time-toggle');
-      row.toggleAttribute('data-times-open', open);
-      toggle?.setAttribute('aria-expanded', String(open));
-      if (!open) {
-        toggle?.removeAttribute('aria-describedby');
-        row.querySelector('.sensor-at')?.remove();
-        return;
-      }
-      const stamp = element('div', '');
-      stamp.className = 'sensor-at';
-      stamp.id = 'signal-times-' + row.dataset.currentSignal.slice('HA signal '.length);
-      const latest = Number(row.dataset.reportAt);
-      const prior = Number(row.dataset.previousAt);
-      const paired = Number.isFinite(prior);
-      let day;
-      for (const at of paired ? [latest, prior] : [latest]) {
-        const parts = this.#fmt.stamp(at, this.#fmt.datedParts, null);
-        if (!parts) continue;
-        const key = this.#fmt.stamp(at, this.#fmt.dayAndOffset);
-        if (day !== key) stamp.append(element('bdi', parts[0] + (paired ? '' : ',')), ' ');
-        day = key;
-        const time = element('time', '');
-        time.dateTime = new Date(at * 1000).toISOString();
-        time.append(element('bdi', parts[1]));
-        if (paired) {
-          const line = element('div', '');
-          line.append(at === latest ? 'Latest ' : 'Previous ', time);
-          stamp.append(line);
-        } else stamp.append(time);
-      }
-      row.cells[3].append(stamp);
-      toggle?.setAttribute('aria-describedby', stamp.id);
-    }
-
     #clearReportSelection() {
       this.#meshWarnings.clear();
       this.#clearSignalRow();
@@ -12255,15 +12473,15 @@
       this.$('signal-change').hidden = true;
       this.#signalOrigin = undefined;
       for (const toggle of this.$('coverage-rows').querySelectorAll('.signal-time-toggle[aria-expanded="true"]')) {
-        this.#showSignalTimes(toggle.closest('tr'), false);
+        this.#reportRows.showTimes(toggle.closest('tr'), false);
       }
       const row = this.$('coverage-rows').querySelector('[data-signal-alias][aria-current]');
       if (!row) return;
       row.removeAttribute('aria-current');
       row.removeAttribute('tabindex');
       row.querySelector('.sensor-back').remove();
-      this.#showSignalTimes(row, false);
-      this.#enableSignalTimes(row);
+      this.#reportRows.showTimes(row, false);
+      this.#reportRows.enableTimes(row);
     }
 
     #markSignalRow(row) {
@@ -12284,7 +12502,7 @@
       const toggle = row.querySelector('.signal-time-toggle');
       if (toggle) {
         toggle.replaceWith(toggle.firstElementChild);
-        this.#showSignalTimes(row, true);
+        this.#reportRows.showTimes(row, true);
       }
       // Waiting sensors have no time cell on narrow screens.
       row.cells[row.hasAttribute('data-signal-gap') ? 2 : 3].append(back);
@@ -14559,176 +14777,6 @@
       if (restoreFocus) this.$(this.$('scanner-review-open').hidden ? 'path-filter' : 'scanner-review-open').focus();
     }
 
-    #reportSource(tr, row, { validSignal, gap, match }, options, outage, controller) {
-      const label = outage ? outage.alias || null : sensorKind(row) && !signalAlias(row.source) ? null : row.source;
-      if (sensorKind(row) && label) tr.dataset.signalAlias = label;
-      if (row.kind === 'ble_scanner' && label) tr.dataset.scannerAlias = label;
-      if (row.kind === 'mesh_cache' && row.scope === 'ha_mesh' && typeof label === 'string') {
-        tr.dataset.meshSource = pathSearchText(label);
-      }
-      const source = element('td', label ?? pathScope.get(row.scope));
-      if (match) source.replaceChildren(radioButton(match));
-      if (label && (row.scope === 'relay' || row.scope === 'ha_entity')) {
-        source.append(Object.assign(element('div', pathScope.get(row.scope)), { className: 'muted' }));
-      }
-      if (match) {
-        const levels = {};
-        for (const { key, value } of match.readings) {
-          if (key === 'rssi_dbm') levels.dbm = [value];
-          if (key === 'snr_db') levels.db = [value];
-        }
-        pathReadings.set(tr, levels);
-        const facts = element('div', '');
-        facts.className = 'radio-facts';
-        const values = [...match.channel, ...match.readings.map(reading => reading.text)];
-        if (match.windowLabel) values.push(match.windowLabel);
-        for (const text of values) {
-          facts.append(element('span', text), ' ');
-        }
-        source.append(facts);
-      } else if (!validSignal && !gap) {
-        const guide = element('div', pathGuide(this.#fmt, row, controller, options));
-        guide.className = 'muted path-guide';
-        if (row.kind === 'mesh_cache') {
-          this.#meshWarnings.appendSettings(guide, row, row.state === 'disabled' && options.providers.has(row));
-        }
-        source.append(guide);
-      }
-      return source;
-    }
-
-    #createReport(row, { headers, options, comparisons, kind, group }, model) {
-      const { validSignal, gap, invalidSignal, basis, when, splitTime, change } = model;
-      const tr = element('tr', '');
-      tr.dataset.pathKind = row.kind;
-      const outage = meshOutage(row);
-      const controller = row.kind === 'mesh_cache' && row.family === 'zwave' ? controllerGroups(this.#fmt, row) : undefined;
-      if (gap) tr.dataset.signalGap = '';
-      if (gap?.action) tr.dataset.sensorAction = gap.action;
-      if (disabledSignal(row)) tr.dataset.sensorAction = 'entities';
-      if (gap && row.state === 'waiting' && row.waiting_reason === 'missing') tr.dataset.missingSensor = '';
-      if (selectedSensor(row) && (validSignal || gap)) tr.dataset.selectedSensor = '';
-      const source = this.#reportSource(tr, row, model, options, outage, controller);
-      const evidence = element('td', row.kind === 'mesh_cache' ? meshNames.get(row.family) ?? 'Mesh diagnostics' : pathKind.get(row.kind));
-      let detail = wifiPaths.get(row.method);
-      if (row.kind === 'wifi_interface') {
-        detail = '';
-        const [up, down, unknown] = [row.counts?.up, row.counts?.down, row.counts?.unknown];
-        if (['reported', 'partial'].includes(row.state) && [up, down, unknown].every(n => Number.isSafeInteger(n) && n >= 0)) {
-          detail = `${this.#fmt.num(up)} up · ${this.#fmt.num(down)} down${unknown ? ` · ${this.#fmt.num(unknown)} unreadable` : ''}`;
-        }
-      }
-      if (validSignal) {
-        pathReadings.set(tr, { [isDbSensor(row) ? 'db' : 'dbm']: [sensorLevel(row)] });
-        evidence.replaceChildren(Object.assign(element('span', evidence.textContent), { className: 'signal-shared' }));
-        tr.dataset.currentSignal = row.source;
-        tr.setAttribute('aria-describedby', 'paths-note');
-        tr.dataset.reportAt = String(row.at);
-      }
-      if (sensorKind(row)) detail = validSignal ? sensorValue(this.#fmt, row, sensorLevel(row)) : '';
-      if (row.kind === 'ble_scanner') {
-        tr.className = 'scanner-row';
-        if (scannerStopped(row)) tr.dataset.scannerStopped = '';
-        if (scannerActivity(row)) tr.dataset.scannerActivity = row.scan_state;
-        const mode = runningScanMode(row);
-        if (mode) tr.dataset.scanMode = mode;
-        detail = '';
-        if (model.readings) {
-          if (group && row.source && row.scope === 'ha') tr.dataset.scannerGroup = '';
-          if (scannerTx(row)) tr.dataset.scannerTx = '';
-          setScannerFilters(tr, row, kind);
-          const type = bleTypes.get(row.scanner_type);
-          if (row.scanner_type === 'remote') evidence.textContent = type;
-          else if (type) evidence.append(' · ' + type);
-          const readings = model.readings;
-          if (readings.signalGap) tr.dataset.scannerGap = '';
-          const details = scannerDetails(row, readings);
-          if (details.childElementCount) evidence.append(details);
-        }
-      }
-      if (row.kind === 'radio_metrics') detail = row.medium;
-      if (row.kind === 'mesh_cache') {
-        if (currentMesh(this.#fmt, row, controller)) tr.dataset.currentMesh = '';
-        if (meshSetup(this.#fmt, row)) tr.dataset.meshSetup = '';
-        if (meshLimit(row)) tr.dataset.meshLimit = '';
-        if (outage) tr.dataset.meshOutage = outage.key;
-        if (meshEntryGap(row)) tr.dataset.meshEntry = '';
-        if (row.family === 'zwave') {
-          evidence.classList.add('controller-report', 'mesh-evidence');
-          appendControllerReport(evidence, this.#fmt, row, controller);
-          const channels = controller.find(group => group.kind === 'background')?.slots;
-          if (row.scope === 'ha_mesh' && channels) pathReadings.set(tr, { channels });
-        } else if (['zigbee', 'matter_thread', 'matter_wifi', 'matter_ethernet'].includes(row.family)) {
-          appendMeshReportReadings(tr, evidence, this.#fmt, row);
-          if (row.family === 'zigbee') {
-            detail = [...zigbeeRoleSummary(this.#fmt, row), ...zigbeeSettings(this.#fmt, row)].join(' · ');
-          }
-        } else detail = meshReadings(this.#fmt, row).join(' · ');
-      }
-      if (row.kind === 'rf_power' && row.state === 'reported' && Number.isFinite(row.start_hz) && Number.isFinite(row.end_hz)) {
-        detail = `${this.#fmt.mhz(row.start_hz)} – ${this.#fmt.mhz(row.end_hz)} · ${row.unit}`;
-      }
-      if (row.kind === 'rf_survey') {
-        detail = surveyName(row.method);
-        if (row.state === 'reported' && Number.isFinite(row.covered_hz)) detail += ` · ${this.#fmt.mhz(row.covered_hz)} measured`;
-      }
-      if (detail) evidence.append(Object.assign(element('div', detail), { className: 'muted' }));
-      if (change) {
-        const comparison = comparisons.get(row);
-        const previous = element('div', '');
-        previous.className = 'signal-comparison';
-        previous.append(element('span', change));
-        if (comparison) {
-          tr.dataset.previousAt = String(comparison.at);
-          const report = element('div', '');
-          const title = element('span', 'Previous');
-          title.append(Object.assign(element('span', ' report'), { className: 'signal-shared' }));
-          const detail = element('span', '');
-          const value = element('span', comparison.value);
-          value.className = 'signal-prior-value';
-          const elapsed = element('span', comparison.age);
-          elapsed.className = 'signal-prior-age';
-          detail.append(value, ' · ', elapsed);
-          report.append(title, ' ', detail);
-          previous.append(report);
-        }
-        evidence.append(previous);
-      }
-      const status = element('td', invalidSignal ? 'Reading unavailable' : disabledSignal(row) ? 'Disabled sensor found'
-        : gap?.status ?? pathState.get(row.state) ?? 'Unknown');
-      if (gap) status.append(Object.assign(element('div', gap.guide), { className: 'muted path-guide' }));
-      if (group && !group.partial && row.kind === 'ble_scanner' && row.scope === 'ha' && row.source === null) {
-        status.textContent = group.label;
-      }
-      if (row.kind === 'mesh_cache') {
-        if (partialMesh(row) && ['reported', 'loaded'].includes(row.state)) status.textContent = 'Partial coverage';
-        if (outage) status.textContent = outage.reason;
-        if (meshLimit(row)) status.append(element('div', meshLimit(row)));
-        if (partialMesh(row)) status.append(element('div', entryProgress(this.#fmt, row)));
-        for (const pair of entryStates(row)) {
-          const line = element('div', entryLabel(this.#fmt, pair));
-          if (entryErrors.has(pair[0])) {
-            tr.dataset.meshFailed = '';
-            line.className = 'entry-error';
-          }
-          status.append(line);
-        }
-      }
-      const time = element('td', when);
-      if (gap && row.state === 'waiting') time.dataset.noReport = '';
-      if (splitTime) {
-        const prefix = element('span', basis + ' ');
-        prefix.className = 'signal-received';
-        const elapsed = element('span', when.slice(basis.length + 1));
-        elapsed.className = gap ? 'signal-gap-age' : 'signal-current-age';
-        time.replaceChildren(prefix, elapsed);
-      } else setReportTime(time, basis, when);
-      tr.append(source, evidence, status, time);
-      if (validSignal) this.#enableSignalTimes(tr);
-      labelTableRow(tr, headers);
-      return tr;
-    }
-
     #receiverPaths({ paths, options, radio, comparisons, scanners }, now, online, reportVisible) {
       const { group, review, emptyRoster } = online ? scanners : {};
       const kind = review && this.#fmt.stamp(now, this.#fmt.dated, '') ? review : undefined;
@@ -14757,31 +14805,19 @@
       tools.toggleAttribute('hidden', !searchable);
       empty.toggleAttribute('hidden', searchable);
       this.#text('paths-empty', searchable ? '' : emptyText);
-      const headers = table.querySelectorAll('th');
-      const body = this.$('coverage-rows');
-      const context = { headers, options, radio, comparisons, now, kind, group, coverage, fmt: this.#fmt,
+      this.#reportRows.update(rows, {
+        options, radio, comparisons, now, kind, group, coverage,
         signalRevision: this.#data.receiver_paths?.signal_revision,
-        scannerRevision: this.#data.ble.scanner_revision };
-      const next = reconcileReports(body, rows, context, this.#createReport.bind(this));
-      let hasChannels = false, hasChannelSignals = false;
-      rows.forEach((row, index) => {
-        if (row.kind === 'ble_scanner' && row.scope === 'ha' && row.source) {
-          types?.set(row.source, scannerTypes.get(row.scanner_type));
-        }
-        const measurements = pathReadings.get(next[index]);
-        if (measurements?.channels) hasChannels = true;
-        if (measurements?.signals?.size) hasChannelSignals = true;
-      });
-      // Preserve the real HA settings links before retiring their parent rows.
-      for (const link of table.querySelectorAll('.sensor-action')) {
-        const parent = link.closest('tr');
-        if (!next.includes(parent)) this.$('sensor-actions').append(link);
-      }
-      orderRows(body, next, active?.closest('tr'));
+        scannerRevision: this.#data.ble.scanner_revision,
+      }, active);
       this.$('ble-signal-gap-link').hidden = this.$('ble-signal-coverage').hidden || !table.querySelector('[data-scanner-gap]');
-      const channelTip = this.$('path-channel-tip');
-      channelTip.toggleAttribute('hidden', !hasChannels);
-      channelTip.querySelector('span').toggleAttribute('hidden', !hasChannelSignals);
+      if (types) {
+        for (const row of rows) {
+          if (row.kind === 'ble_scanner' && row.scope === 'ha' && row.source) {
+            types.set(row.source, scannerTypes.get(row.scanner_type));
+          }
+        }
+      }
       // The live list can start or stop rotating while the user reads a snapshot.
       // Only a valid, complete registration list can confirm a change.
       const roster = types ? {
@@ -14796,13 +14832,9 @@
       this.#reportFilters.refresh({ group, kind, roster });
       if (sameOutage?.hidden) sameOutage.removeAttribute('aria-current');
       const fallback = !searchable ? empty : table.hidden ? filter : table;
-      // Rebuild open details only from the latest visible reports. Aliases never supply readings.
-      for (const previous of expanded) {
-        const row = this.#signalRow(previous.dataset.currentSignal);
-        if (row && row !== previous && !row.hidden && row.querySelector('.signal-time-toggle')) this.#showSignalTimes(row, true);
-      }
+      this.#reportRows.restoreTimes(expanded);
       if (selected) {
-        const same = this.#signalRow(selected.dataset.signalAlias, selected.hasAttribute('data-signal-gap'));
+        const same = this.#reportRows.signal(selected.dataset.signalAlias, selected.hasAttribute('data-signal-gap'));
         const back = !same || same.hidden ? null : this.#markSignalRow(same);
         if (!back) this.#signalOrigin = undefined;
         if (restoreSignal) {
@@ -14814,7 +14846,7 @@
         const same = !active.hidden && active.closest('tr')?.dataset.signalAlias === actionSource;
         restoreReportFocus(same ? active : null, fallback, table, reportVisible);
       } else if (timeFocus) {
-        const row = this.#signalRow(timeFocus);
+        const row = this.#reportRows.signal(timeFocus);
         const same = row && !row.hidden ? row.querySelector('.signal-time-toggle') : null;
         restoreReportFocus(same, fallback, table, reportVisible);
       } else if (radioKey) {

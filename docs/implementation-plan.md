@@ -8,8 +8,9 @@ reviewed support profile for a physical spectrum receiver.
 
 **Next engineering change**
 
-Verify the [UI-3 report filters](#ui-3-receiver-reports) and isolate
-row updates from panel navigation. Start the
+Verify the [UI-3 report changes](#ui-3-receiver-reports) against both
+controls. After parity, review [Wi-Fi and scanner continuity](#obs-1-wi-fi-and-bluetooth-continuity)
+across incomplete updates and adapter replacement. Start the
 [usability study](#ux-1-first-use-and-accessibility) as soon as a consenting
 new user is available. If a session reveals a misleading reading, fix it
 ahead of structural work. Do not wait for hardware to improve the passive
@@ -131,6 +132,16 @@ writes in the filter controls. The new observer test requires zero, then
 checks the report count and scanner action when the scanner disappears.
 All 53 focused filter, refresh and warning cases passed after extraction.
 
+**Row updates.** The filter change is isolated at
+[1111910](https://github.com/strmt7/ha-spectrum-sentinel/commit/1111910d76037b53d826b429764f57f57021ba4e).
+The next change moves row creation, keys, ordering and expanded times
+to `ReportRows`. Each table considers only its own mounted rows for reuse.
+All 53 focused cases passed again. Before closing UI-3, compare the
+complete test names with 6582472 and check [both workloads](verification.md#comparing-hosted-runners)
+on both architectures. Require the 66 later rows and open sensor times
+to survive the scanner group leaving and returning. Review the search
+and settings links in the hosted phone and desktop captures.
+
 1. Capture the current warning behavior. Move the related tests to a
    focused mesh suite imported by the existing entry point. Compare test
    names and counts before and after the move. Keep the existing harness.
@@ -157,10 +168,10 @@ alternated two revisions on each runner. The 89-row report test retained
 on AMD64 and 98.2 to 75.3 ms on ARM64 between 7a26acf and 92571e2.
 These are jsdom results. They exclude browser layout and paint.
 
-For UI-3, the workflow compares against **92571e2** as well as the
-historical control. Use the same fixture, Node version, lockfile and
-runner for both sides. Alternate the
-order for at least three pairs. Keep all samples, including failures.
+For UI-3, the workflow compares against **92571e2** and **6582472** as
+well as the historical control. Use the same fixture, Node version,
+lockfile and runner for both sides. Alternate the order for at least
+three pairs. Keep all samples, including failures.
 Investigate any repeatable p95 or peak memory increase over 20% before
 accepting the change. Never trade away an assertion for speed.
 
