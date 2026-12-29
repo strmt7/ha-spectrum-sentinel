@@ -500,6 +500,92 @@ async def hold_reload(hass, entry):
     assert reloads == 1, reloads
 
 
+async def check_bluetooth_startup(hass, entry, integration, bluetooth):
+    """Keep the first Wi-Fi sample independent of the optional Bluetooth API."""
+    runtime = entry.runtime_data
+    await asyncio.wait_for(asyncio.shield(runtime.refresh_task), 9)
+    executor = type(hass).async_add_executor_job
+    blocked = hass.loop.create_future()
+    reached = asyncio.Event()
+    reads = 0
+
+    def delay_import(home, target, *args):
+        if args == ("homeassistant.components.bluetooth",):
+            reached.set()
+            return blocked
+        return executor(home, target, *args)
+
+    async def cache(*args, **kwargs):
+        nonlocal reads
+        reads += 1
+        reached.set()
+        return {
+            "state": "fresh",
+            "backend": "nl80211",
+            "count": reads,
+            "interfaces": [
+                {
+                    "name": "wifi0",
+                    "state": "fresh",
+                    "channels": [
+                        {
+                            "frequency_mhz": 2412,
+                            "channel": 1,
+                            "band": "2.4 GHz",
+                            "count": reads,
+                            "median_dbm": -63,
+                            "strongest_dbm": -63,
+                        }
+                    ],
+                    "survey": [],
+                }
+            ],
+        }
+
+    components = hass.config.components | {"bluetooth"}
+    sensor = count_entity(entry, "ble_advertisers").entity_id
+    with (
+        patch.object(hass.config, "components", components),
+        patch.object(type(hass), "async_add_executor_job", delay_import),
+        patch.object(integration, "read_wifi_cache", cache),
+        patch.object(
+            bluetooth, "async_discovered_service_info", return_value=[]
+        ) as discovery,
+        patch.object(bluetooth, "async_scanner_count", return_value=1),
+        patch.object(bluetooth, "async_current_scanners", return_value=[]),
+    ):
+        refresh = asyncio.create_task(runtime.async_refresh())
+        try:
+            await asyncio.wait_for(reached.wait(), 3)
+            assert reads == 1, "A queued Bluetooth import held up the Wi-Fi cache"
+        finally:
+            if not blocked.done():
+                blocked.set_result(bluetooth)
+            await asyncio.wait_for(refresh, 3)
+        assert runtime.trends[-1]["wifi"] == 1
+        assert hass.states.get(sensor).state == "0"
+        discovery.assert_called_once_with(hass, connectable=False)
+
+        with patch.object(integration, "_loaded_bluetooth", return_value=None):
+            await runtime.async_refresh()
+        assert runtime.trends[-1]["wifi"] == 2 and runtime.trends[-1]["ble"] is None
+        assert runtime.ble.snapshot(time.monotonic())["state"] == "unavailable"
+        assert hass.states.get(sensor).state == "unavailable"
+        assert discovery.call_count == 1
+
+        await runtime.async_refresh()
+        assert runtime.trends[-1]["wifi"] == 3 and discovery.call_count == 2
+        assert hass.states.get(sensor).state == "0"
+        components.remove("bluetooth")
+        await runtime.async_refresh()
+        assert runtime.trends[-1]["wifi"] == 4 and discovery.call_count == 2
+        assert runtime.ble.snapshot(time.monotonic())["state"] == "not_setup"
+        assert hass.states.get(sensor).state == "unavailable"
+    print(
+        "PASS: Bluetooth startup, loss and recovery left four Wi-Fi observations independent"
+    )
+
+
 async def check_observation_opt_out(hass, entry, integration, signal_fixture):
     """Neither queued events nor pending reads can outlive an opt-out."""
     old = entry.runtime_data
@@ -573,6 +659,13 @@ async def check_observation_opt_out(hass, entry, integration, signal_fixture):
                 hass.states.async_remove(key)
                 entity_registry.async_get(hass).async_remove(key)
     assert entry.runtime_data.managed_signals is None
+    with (
+        patch.object(hass.config, "components", hass.config.components | {"bluetooth"}),
+        patch.object(integration, "_loaded_bluetooth") as lookup,
+    ):
+        entry.runtime_data._observe_bluetooth()
+        lookup.assert_not_called()
+        assert entry.runtime_data.ble.snapshot(time.monotonic())["state"] == "disabled"
     assert hass.config_entries.async_update_entry(entry, options=initial)
     await asyncio.wait_for(hass.async_block_till_done(), 12)
     fresh = entry.runtime_data.managed_signals

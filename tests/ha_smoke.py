@@ -30,6 +30,7 @@ from ha_fixture import (
     ws_call,
 )
 from ha_lifecycle import (
+    check_bluetooth_startup,
     check_collector_rotation,
     check_entry_rename,
     check_observation_opt_out,
@@ -707,6 +708,7 @@ async def check_managed_signals(hass, admin, ids, runtime, initial, entity_id):
 
 async def check_bluetooth_paths(hass, admin, ids, entry):
     """Use a fake HA cache, but exercise the actual refresh, entity and snapshot."""
+    integration = sys.modules[f"custom_components.{DOMAIN}.integration"]
     runtime = entry.runtime_data
     refresh = runtime.async_refresh
     origin = "fixture-address-not-exported"
@@ -736,7 +738,7 @@ async def check_bluetooth_paths(hass, admin, ids, entry):
     )
     with (
         patch.object(runtime, "async_refresh", new=idle),
-        patch.object(runtime, "bluetooth", fake),
+        patch.object(integration, "_loaded_bluetooth", return_value=fake),
         patch.object(hass.config, "components", components),
     ):
         await refresh()
@@ -1026,7 +1028,6 @@ async def check_bluetooth_paths(hass, admin, ids, entry):
             "PASS: Bluetooth provider failures preserved Wi-Fi refresh and recovered the advertiser sensor"
         )
     runtime.ble.clear()
-    integration = sys.modules[f"custom_components.{DOMAIN}.integration"]
     started, release = asyncio.Event(), asyncio.Event()
     reads = []
 
@@ -1049,7 +1050,7 @@ async def check_bluetooth_paths(hass, admin, ids, entry):
     cache_reads.clear()
     with (
         patch.object(integration, "read_wifi_cache", new=stalled),
-        patch.object(runtime, "bluetooth", fake),
+        patch.object(integration, "_loaded_bluetooth", return_value=fake) as lookup,
         patch.object(hass.config, "components", components),
     ):
         runtime.async_tick()
@@ -1090,9 +1091,33 @@ async def check_bluetooth_paths(hass, admin, ids, entry):
             assert origin not in json.dumps(snapshot)
             assert not runtime.ble.signal_history(time.monotonic())
             assert reads == ["wifi"] and cache_reads.count("discovery") == 4
+            components.remove("bluetooth")
+            runtime.async_tick()
+            assert lookup.call_count == 4
+            assert runtime.ble.snapshot(time.monotonic())["state"] == "not_setup"
+            assert hass.states.get(sensor).state == "unavailable"
+            components.add("bluetooth")
+            fixture.time = time.monotonic()
+            fixture.rssi = -46
+            replacement = SimpleNamespace(
+                async_discovered_service_info=discovered,
+                async_scanner_count=scanner_count,
+            )
+            lookup.return_value = replacement
+            runtime.async_tick()
+            assert lookup.call_count == 5 and reads == ["wifi"]
+            assert hass.states.get(sensor).state == "1"
+            assert runtime.trends[-1]["ble"] == 1
+            assert runtime.ble.snapshot(time.monotonic())["median_dbm"] == -46
+            assert not runtime.ble.signal_history(time.monotonic())
+            last_point = runtime.trends[-1]
         finally:
             release.set()
             await asyncio.wait_for(pending, 3)
+        assert runtime.trends[-1] is last_point
+    print(
+        "PASS: Bluetooth replacement recovered while the original Wi-Fi read was pending"
+    )
     print("PASS: pending Wi-Fi allows one Bluetooth cache pass per tick")
     print("PASS: zero scanners remove numbered reports from the panel snapshot")
     runtime.ble.clear()
@@ -1164,7 +1189,6 @@ async def check_scanner_selection(hass, admin, ids, entry):
             "Spectrum Sentinel must not start or subscribe a scanner"
         )
         with (
-            patch.object(runtime, "bluetooth", bluetooth),
             patch.object(
                 hass.config, "components", hass.config.components | {"bluetooth"}
             ),
@@ -3125,6 +3149,12 @@ async def run(config_dir):
                     ), local_links
                     await check_managed_signals(
                         hass, admin, admin_ids, runtime, empty, existing_signal
+                    )
+                    await check_bluetooth_startup(
+                        hass,
+                        entry,
+                        sys.modules[f"custom_components.{DOMAIN}.integration"],
+                        bluetooth,
                     )
                     await check_bluetooth_paths(hass, admin, admin_ids, entry)
                     await check_scanner_selection(hass, admin, admin_ids, entry)

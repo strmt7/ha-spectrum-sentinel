@@ -298,6 +298,24 @@ change. None survived the first poll at 4adec92. After 20 warmups the
 two medians moved from 20.36 and 20.16 ms to 19.71 and 19.21 ms.
 This small difference in a simulated DOM cannot establish a speedup
 inside Home Assistant.
+[Chrome at c51234f](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52521634422/job/162492263030)
+kept 915.005 MHz on one line at 320 px with 125% text. Both native
+architectures passed 749 panel checks.
+
+**First Bluetooth check.** The [Core fixture](../tests/ha_smoke.py)
+already holds Wi-Fi open during Bluetooth updates. Reverse the order.
+Delay the executor job for the Bluetooth module after Home Assistant
+has loaded it. Check the first Wi-Fi result, trend and advertiser
+entity. Use only a component Core has set up. Cover a missing provider,
+its return, removal during a pending Wi-Fi read and a disabled observer.
+Keep reload cancellation and sensor expiry in the same verification run.
+With that job held on Core 2026.12.2, c51234f reached the import
+before the first Wi-Fi read. The [lifecycle test](../tests/ha_lifecycle.py)
+now verifies four consecutive Wi-Fi results through Bluetooth startup,
+loss and recovery. The [reverse case](observation-continuity.md#what-changed)
+replaced the Bluetooth provider during a single Wi-Fi read. The
+advertiser sensor recovered and the late Wi-Fi result left the last
+trend point intact. Both passed in the isolated local Core fixture.
 
 Keep release and upstream review separate.
 The next work is a quality review of the app and repository. Use the

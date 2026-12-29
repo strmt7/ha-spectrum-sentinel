@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import sys
 import time
 from collections import deque
 from collections.abc import Callable
@@ -9,7 +10,6 @@ from contextlib import ExitStack
 from dataclasses import dataclass
 from datetime import timedelta
 from hashlib import file_digest
-from importlib import import_module
 from pathlib import Path
 from uuid import uuid4
 
@@ -86,6 +86,11 @@ class _RecordedRise:
         }
 
 
+def _loaded_bluetooth():
+    """Look up Core's Bluetooth API only after Core has set up the component."""
+    return sys.modules.get("homeassistant.components.bluetooth")
+
+
 class Runtime:
     def __init__(self, hass, entry):
         self.hass = hass
@@ -128,7 +133,6 @@ class Runtime:
         self._tick = 0
         self.wifi_hardware_task = None
         self.wifi_link_task = None
-        self.bluetooth = None
 
     async def async_options_updated(self, hass, entry):
         # Core also calls update listeners for metadata changes such as
@@ -300,7 +304,7 @@ class Runtime:
                 self.hass, self.async_refresh(), f"{DOMAIN} refresh"
             )
         elif self._wifi_pending:
-            # Bluetooth already loaded. Never queue another driver request.
+            # Keep sampling the Bluetooth cache without queuing a driver request.
             self._observe_bluetooth()
             self._record_trend()
         # A pending driver inventory must not occupy the observation slot.
@@ -330,13 +334,6 @@ class Runtime:
     async def async_refresh(self):
         if not self.active:
             return
-        if self.options.get(BLE) and "bluetooth" in self.hass.config.components:
-            if self.bluetooth is None:
-                self.bluetooth = await self.hass.async_add_executor_job(
-                    import_module, "homeassistant.components.bluetooth"
-                )
-                if not self.active:
-                    return
         self._observe_bluetooth()
         if self.wifi_hardware is not None:
             # Update the Bluetooth sensor and its deadline before waiting on Wi-Fi.
@@ -397,14 +394,13 @@ class Runtime:
 
     @callback
     def _observe_bluetooth(self):
-        if self.options.get(BLE):
-            if (
-                self.bluetooth is not None
-                and "bluetooth" in self.hass.config.components
-            ):
-                self._read_bluetooth_cache()
-            else:
-                self.ble.clear()
+        if not self.options.get(BLE):
+            return
+        # A Python module can exist before Core has set up the component.
+        if "bluetooth" not in self.hass.config.components:
+            self.ble.clear()
+            return
+        self._read_bluetooth_cache()
 
     @property
     def trends(self):
@@ -460,11 +456,15 @@ class Runtime:
 
     @callback
     def _read_bluetooth_cache(self):
+        bluetooth = _loaded_bluetooth()
+        if bluetooth is None:
+            self.ble.unavailable(time.time(), time.monotonic())
+            return
         try:
-            infos = self.bluetooth.async_discovered_service_info(
+            infos = bluetooth.async_discovered_service_info(
                 self.hass, connectable=False
             )
-            count = self.bluetooth.async_scanner_count(self.hass, connectable=False)
+            count = bluetooth.async_scanner_count(self.hass, connectable=False)
             if type(count) is not int or count < 0:
                 raise ValueError("Invalid Bluetooth scanner count")
         except Exception:
@@ -476,7 +476,7 @@ class Runtime:
         inventory = scanner_state = None
         if count:
             try:
-                list_scanners = getattr(self.bluetooth, "async_current_scanners", None)
+                list_scanners = getattr(bluetooth, "async_current_scanners", None)
                 if callable(list_scanners):
                     inventory = list_scanners(self.hass)
             except Exception:

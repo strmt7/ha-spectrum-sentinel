@@ -53,9 +53,26 @@ doesn't affect Recorder history or the monotonic expiry of radio reports.
 
 ## What changed
 
+The first Wi-Fi check used to wait for an executor job to import
+Bluetooth, even if Home Assistant had already loaded it. The integration
+now checks whether Core has set up Bluetooth before looking in the
+[Python module cache](https://contributors.home-assistant.io/core/internals/blocking-operations/#import_module).
+Core [loads the component](https://github.com/home-assistant/core/blob/2026.12.4/homeassistant/setup.py#L478)
+before [marking it ready for entry setup](https://github.com/home-assistant/core/blob/2026.12.4/homeassistant/setup.py#L602).
+A module can appear in the cache while its import is still running.
+Its presence alone does not establish readiness.
+
+The [startup fixture](../tests/ha_lifecycle.py) delays that executor
+job and checks the Wi-Fi trend and Bluetooth entity together. If the
+API disappears, the advertiser count becomes unavailable. If Core
+removes the component, the next check clears its history. A replacement
+can report on the following tick, even during a pending Wi-Fi read.
+Turning observation off skips the lookup entirely.
+
 The Core harness held one Wi-Fi read open. Before the fix only the first of
 two ticks read Bluetooth. Now each of four ticks reads the selected cache
-once while one Wi-Fi read remains pending. Later ticks publish Bluetooth
+once while one Wi-Fi read remains pending. A fifth tick sees the component
+removed and a sixth reads its replacement. Later ticks publish Bluetooth
 without starting more Wi-Fi work. Completion cannot append a duplicate
 trend point. The local Wi-Fi age starts at request time and expires at 40 s.
 The existing mesh, link, inventory and receiver tasks stay independent.
