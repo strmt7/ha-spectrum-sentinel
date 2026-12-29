@@ -56,6 +56,7 @@ async function callWS({type, view, ...extra}) {
   const reply = mode === 'old' ? recording.full[state.index]
     : mode === 'bluetooth' ? recording.bluetooth[state.index]
     : mode === 'wifi' ? recording.wifi[state.index]
+    : mode === 'mesh' ? recording.mesh[state.index]
     : mode === 'empty' ? recording.empty : recording.frames[state.index];
   if (!reply || view !== reply.view) reject('Wrong snapshot after setup or reconnect');
   return structuredClone(reply);
@@ -106,6 +107,36 @@ function bluetooth(step) {
     get('ble-tx-value').textContent === (step === 'ble-returned' ? '8 dBm' : '0 dBm') &&
     get('ble-peak').checkVisibility() && get('ble-tx-summary').checkVisibility();
 }
+function mesh(step) {
+  const action = get('go-sources'), table = get('paths-table');
+  const controller = step === 'mesh-start' || step === 'mesh-controller';
+  const restored = step === 'mesh-recovered' || step === 'mesh-back';
+  const count = controller ? 5 : restored ? 6 : 3;
+  const reports = [...table.querySelectorAll('[data-current-mesh]')];
+  if (reports.length !== count || !reports.some(row => /Zigbee · ZHA.*-68 dBm/.test(row.textContent)) ||
+      !reports.some(row => /Controller 2.*-95 dBm/.test(row.textContent)) ||
+      get('measure-power').textContent !== 'No report') return 'Lost a sibling report or inferred RF power';
+  const selected = table.querySelector('[data-mesh-outage][aria-current]');
+  const issue = table.querySelector('[data-mesh-outage]');
+  if (restored) {
+    if (issue || get('overview-mesh').textContent !== '6 diagnostic reports' ||
+        action.textContent !== 'View diagnostics') return 'Issue remained after recovery';
+    return step === 'mesh-back' ? root.activeElement === action && action.checkVisibility()
+      : root.activeElement === table && table.checkVisibility();
+  }
+  const title = controller ? 'Check Z-Wave JS' : 'Check Matter';
+  const symptom = controller ? /Controller 1.*Driver not ready/ : /Matter server 1.*Device list unavailable/;
+  if (get('signal-status').textContent !== title || !symptom.test(issue?.textContent) ||
+      action.textContent !== 'View issue' || !get('overview-mesh').textContent.includes('Partial coverage'))
+    return 'Overview and diagnostics disagree';
+  if (step === 'mesh-start' || step === 'mesh-changed') return action.checkVisibility() &&
+    action.offsetWidth >= 44 && action.offsetHeight >= 44 && (controller || root.activeElement === action);
+  if (root.activeElement !== table || !table.checkVisibility()) return 'Lost report list focus';
+  if (step === 'mesh-cleared') return !selected;
+  if (selected !== issue || !selected.checkVisibility()) return 'Wrong report selected';
+  const bounds = selected.getBoundingClientRect(), region = table.getBoundingClientRect();
+  return bounds.top >= Math.max(0, region.top) - 1 && bounds.top < Math.min(innerHeight, region.bottom);
+}
 function wifi(step) {
   const action = get('go-sources');
   if (step === 'wifi-start') return get('signal-status').textContent === '5 Wi-Fi adapters found' &&
@@ -125,7 +156,8 @@ function wifi(step) {
       get('wifi-channel-viz').checkVisibility()) return 'Missing setting or queue, or false channel list';
   const meter = get('wifi-busy-meter'), busy = get('wifi-busy-value'), noise = get('wifi-noise-value');
   if (step === 'wifi-settings' || step === 'wifi-gap') {
-    return get('wifi-select').selectedOptions[0].textContent.includes('Power setting') &&
+    const option = get('wifi-select').selectedOptions[0];
+    return option.textContent === 'radio-2 · Settings' && option.title.includes('Transmit power setting') &&
       !busy.checkVisibility() && !noise.checkVisibility() && !busy.textContent && !noise.textContent &&
       !meter.hasAttribute('aria-valuetext') && !get('wifi-survey-limits').checkVisibility();
   }
@@ -166,6 +198,7 @@ async function verify() {
   if (calls.at(-1) !== 'summary') return 'Scoped requests did not resume';
   if (step.startsWith('ble-')) return bluetooth(step);
   if (step.startsWith('wifi-')) return wifi(step);
+  if (step.startsWith('mesh-')) return mesh(step);
   if (step === 'empty') {
     const setup = get('overview-ble-setup').querySelector('a:not([hidden])');
     return !meter && get('page-overview').hasAttribute('data-adapter-help') &&
@@ -349,6 +382,20 @@ def exercise(origin, session, output, *, recording):
                     check(f"wifi-{state}", capture=state != "resumed")
                 activate("wifi-title")
                 check("wifi-back")
+                start(current, "mesh")
+                check("mesh-start")
+                activate("go-sources")
+                check("mesh-controller")
+                advance(1)
+                check("mesh-cleared", capture=False)
+                activate("coverage-title")
+                check("mesh-changed")
+                activate("go-sources")
+                check("mesh-matter")
+                advance(2)
+                check("mesh-recovered")
+                activate("coverage-title")
+                check("mesh-back")
                 start(current, "current")
                 check("installed")
 

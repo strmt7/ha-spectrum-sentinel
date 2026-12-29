@@ -3,6 +3,49 @@ import { test } from 'node:test';
 import { empty, live, pathView } from './fixtures.mjs';
 import { controlTimers, dom, mount, tick } from './harness.mjs';
 
+test('a single mesh issue gets a direct shortcut tied to its source, symptom and revision', async t => {
+  const timers = controlTimers(t);
+  const base = { kind: 'mesh_cache', scope: 'ha_mesh' };
+  const sensor = { ...base, family: 'zigbee', state: 'reported', lqi: [140, 140] };
+  const first = { ...base, family: 'zwave', source: 'Controller 1', state: 'unavailable',
+    driver_not_ready: true, outage_revision: '0123456789abcdef' };
+  const second = { ...first, source: 'Controller 2' };
+  let issues = [first];
+  const { root } = mount(t, () => ({ ...empty, receiver_paths: pathView(sensor, ...issues) }));
+  const get = id => root.getElementById(id);
+  const action = () => get('go-sources');
+  await tick();
+  const start = action();
+  assert.equal(get('signal-status').textContent, 'Check Z-Wave JS');
+  assert.match(get('signal-detail').textContent, /driver for Controller 1 isn’t ready/);
+  assert.equal(start.textContent, 'View issue');
+  await timers.advance(1);
+  assert.equal(action(), start);
+  for (const change of [{ outage_revision: 'aaaaaaaaaaaaaaaa' }, { server_connected: false }, { source: 'Controller 2' }]) {
+    const old = action();
+    old.focus();
+    Object.assign(first, change);
+    await timers.advance(1);
+    assert.ok(!old.isConnected);
+    assert.equal(root.activeElement, get('overview-title'));
+    old.click();
+    assert.equal(get('page-sources').hidden, true);
+  }
+  assert.match(get('signal-detail').textContent, /isn’t connected to Controller 2/);
+  action().click();
+  const table = get('paths-table');
+  assert.equal(root.activeElement, table);
+  assert.match(table.querySelector('[data-mesh-outage][aria-current]').textContent, /Controller 2.*No server connection/);
+  table.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(root.activeElement, action());
+  issues = [first, { ...second, source: 'Controller 1' }];
+  await timers.advance(1);
+  assert.equal(get('signal-status').textContent, '2 reports unavailable');
+  assert.equal(action().textContent, 'View diagnostics');
+  assert.equal(action().value, '');
+  assert.equal(get('mesh-outages').childElementCount, 2);
+});
+
 test('closed server links stay visible alongside usable Matter reports and clear on recovery', async t => {
   const base = {kind:'mesh_cache', scope:'ha_mesh', state:'unavailable', family:'matter', source:'Matter server 2', server_connected:false};
   const wifi = {...base, family:'matter_wifi', source:'Matter server 1', state:'reported', rssi_dbm:[-66,-66]};

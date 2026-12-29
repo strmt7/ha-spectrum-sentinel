@@ -589,14 +589,17 @@
   }
   const serverConnectionIssue = {
     key: 'connection', reason: 'No server connection',
+    detail: alias => 'Home Assistant isn’t connected to ' + alias + '.',
     guide: 'Check the connection to the server. Signal strength is unknown.',
   };
   const matterListIssue = {
     key: 'inventory', reason: 'Device list unavailable',
+    detail: alias => alias + ' didn’t return a device list.',
     guide: 'Open Matter to check your devices. The list may be incomplete.',
   };
   const zwaveDriverIssue = {
     key: 'driver', reason: 'Driver not ready',
+    detail: alias => 'The driver for ' + alias + ' isn’t ready.',
     guide: 'Checks run every 30 seconds, even with the panel closed.',
   };
   function meshServerIssue(row) {
@@ -609,11 +612,13 @@
     if (!meshUnavailable(row)) return null;
     const alias = meshServerAlias(row);
     const issue = meshServerIssue(row);
-    const name = alias && row.family === 'zwave' ? 'Z-Wave JS · ' + alias : alias || meshIntegration.get(row.family);
+    const integration = meshIntegration.get(row.family);
+    const name = alias && row.family === 'zwave' ? 'Z-Wave JS · ' + alias : alias || integration;
     // Both the source and the symptom must still match after the next refresh.
     const key = row.family + ':' + alias + ':' + (issue?.key ?? 'cache');
     const revision = alias && row.outage_revision !== undefined ? observationRevision(row.outage_revision) ?? null : undefined;
-    return { key, name, alias, revision, reason: issue?.reason ?? 'Cache unavailable' };
+    return { key, name, alias, revision, integration, reason: issue?.reason ?? 'Cache unavailable',
+      detail: issue?.detail(alias) ?? 'Home Assistant couldn’t read the saved reports' + (alias ? ' from ' + alias : '') + '.' };
   }
   function meshLimit(row) {
     if (row.kind !== 'mesh_cache' || row.scope !== 'ha_mesh' || row.state !== 'partial' ||
@@ -7098,7 +7103,7 @@
       : item.measuredBusy || item.channelBusy?.length ? 'Busy time'
       : item.airtime ? 'Airtime'
       : item.noiseLabel ? 'Noise'
-      : item.settings?.power ? 'Power setting'
+      : item.settings?.power ? 'Settings'
       : item.settings?.channels ? 'Channel'
       : item.queue ? 'Queue'
       : item.settings?.missing ? 'Links'
@@ -7106,7 +7111,7 @@
     const label = reading ? item.name + ' · ' + reading : item.name;
     const detail = [
       item.state === 'unavailable' && 'Access point list unavailable',
-      item.settings?.power && reading !== 'Power setting' && 'Power setting',
+      item.settings?.power && 'Transmit power setting',
       item.airtime && reading !== 'Airtime' && 'Airtime',
       item.radioTiming && reading !== 'Timing' && 'Radio timing',
       item.queue && reading !== 'Queue' && 'Transmit queue',
@@ -7857,7 +7862,7 @@
     return null;
   }
 
-  function activitySummary(fmt, data, model) {
+  function activitySummary(fmt, data, model, outages) {
     const { sensors, mesh, setup } = model;
     const sensorCount = sensors.length;
     if (model.wifi.length || model.bleCount > 0) return nearbySummary(fmt, data, model);
@@ -7897,7 +7902,14 @@
           : 'These are the Wi-Fi options the adapter reports as enabled.', 'quiet'];
     }
     if (model.radio.length) return ['External radio readings', 'These readings describe individual radio links. Check the time of each report before comparing them.', 'quiet'];
-    if (mesh.length) return ['Cached diagnostics available', 'Home Assistant saved these reports. Devices may have changed since the last update.', 'quiet'];
+    if (mesh.length) {
+      if (outages.size === 1) {
+        const issue = outages.values().next().value;
+        return ['Check ' + issue.integration, issue.detail + ' Other reports are still available.', 'quiet'];
+      }
+      if (outages.size) return [fmt.num(outages.size) + ' reports unavailable', 'You can still check the other devices.', 'quiet'];
+      return ['Cached diagnostics available', 'Home Assistant saved these reports. Devices may have changed since the last update.', 'quiet'];
+    }
     if (setup.length) {
       const failures = new Set(setup.filter(hasEntryError).map(row => meshIntegration.get(row.family)));
       const title = failures.size > 1 ? 'Check ' + fmt.num(failures.size) + ' integrations'
@@ -10313,6 +10325,8 @@
       next.textContent = label;
       next.dataset.target = target;
       next.dataset.observer = observer ?? '';
+      if (target === 'mesh-outage') next.value = identity.value;
+      else next.removeAttribute('value');
       this.#destination = identity;
       const active = current.getRootNode().activeElement === current;
       const visible = active && reportInView(current);
@@ -10370,7 +10384,8 @@
       // The button may be detached before Back is used. Keep its section.
       report.originHeading = from?.heading;
       const direct = target.id === 'wifi-link-table' || origin.closest('#measurements') ||
-        (target.id === 'paths-table' && origin === this.fallback && origin.dataset.target === target.id);
+        (target.id === 'paths-table' && origin === this.fallback &&
+          (origin.dataset.target === target.id || origin.dataset.target === 'mesh-outage'));
       report.region = direct && target.matches('[role="region"]') ? target : undefined;
       report.source = origin.dataset.interface ?? origin.dataset.observer;
       report.back.textContent = label;
@@ -12800,7 +12815,7 @@
       this.#meshPreview(shown);
       if (online) {
         const power = signalSummary(this.#fmt, data, model);
-        this.#summaryStatus = { power, activity: power ? null : activitySummary(this.#fmt, data, model) };
+        this.#summaryStatus = { power, activity: power ? null : activitySummary(this.#fmt, data, model, status.outages) };
         this.#showStatus();
       } else {
         this.#summaryStatus = undefined;
@@ -12812,6 +12827,7 @@
         : model.linkSignal ? [model.linkSignal.relay ? 'View relay signal' : 'View link signal', 'wifi-link-table']
         : model.station.detail ? ['View Wi-Fi link', 'wifi-link-detail']
         : model.radio.length ? ['View radio details', 'radio-table']
+        : mesh.length && status.outages.size === 1 ? ['View issue', 'mesh-outage']
         : mesh.length ? ['View diagnostics', 'mesh-report']
         : setup.length ? ['Check setup', 'mesh-setup']
         : bleCount === 0 || model.scanners.noneScanning ? ['View Bluetooth', 'ble-title']
@@ -12831,7 +12847,10 @@
       const guide = help === 'disabled';
       const adapterHelp = help === 'adapters';
       const observer = target === 'wifi-title' ? primary : null;
-      const identity = observer ? wifiInterfaceKey(observer) : previewLink ? linkKey(previewLink)
+      // The warning button survives a refresh only while the same source,
+      // symptom and revision are present. Retire its shortcut with it.
+      const identity = target === 'mesh-outage' ? this.$('mesh-outages').firstElementChild
+        : observer ? wifiInterfaceKey(observer) : previewLink ? linkKey(previewLink)
         : target === 'radio-table' ? model.radio[0].key : undefined;
       this.#sourceNav.setOverviewAction(adapterHelp ? 'Source status' : label, target, observer?.key, identity, focused);
       const cache = model.localWifi;

@@ -35,6 +35,7 @@ from marketplace_panel import (
     bluetooth_frames,
     existing_signal,
     installed_module,
+    mesh_frames,
     signal_frames,
     wifi_frames,
 )
@@ -275,6 +276,10 @@ async def first_use(hass, client, admin, ids):
     wifi = await wifi_frames(hass, entry, admin, ids)
     await remove_entry(hass, entry, admin, ids)
 
+    entry = await ready_entry(hass)
+    mesh = await mesh_frames(hass, entry, client, admin, ids)
+    await remove_entry(hass, entry, admin, ids)
+
     key = existing_signal(hass)
     entry = await setup_defaults(hass)
     assert await installed_module(client, admin, ids) == digest
@@ -292,6 +297,7 @@ async def first_use(hass, client, admin, ids):
         "frames": frames,
         "bluetooth": bluetooth,
         "wifi": wifi,
+        "mesh": mesh,
     }
 
 

@@ -1,8 +1,9 @@
 # Spectrum Sentinel implementation plan
 
 **29 December 2026 · v0.16.0 remains stable. v0.17.0 is on hold.**
-The passive Home Assistant integration has passed the automated install,
-upgrade, recovery and browser tests. We still need to see whether a new
+The passive Home Assistant integration has passed automated installation,
+upgrade and recovery. The latest browser run caught a narrow Wi-Fi
+picker label. We still need to see whether a new
 user can tell a quiet channel from a missing reading. We also lack a
 reviewed support profile for a physical spectrum receiver.
 
@@ -25,35 +26,35 @@ and next action here.
 
 ## What has been verified
 
-The latest verified baseline here is [581e19b](https://github.com/strmt7/ha-spectrum-sentinel/commit/581e19be468beda6430c85bc33ea9d78f6ed0893).
+The latest verified baseline here is [4be7d17](https://github.com/strmt7/ha-spectrum-sentinel/commit/4be7d173d31c0f453cddfd863f9aa93342e5fb7f).
 It differs from [v0.16.0](https://github.com/strmt7/ha-spectrum-sentinel/releases/tag/v0.16.0)
-by 618 commits and 306 paths, including 26 integration files. Review the
-[whole change](https://github.com/strmt7/ha-spectrum-sentinel/compare/v0.16.0...581e19b),
+by 619 commits and 309 paths, including 26 integration files. Review the
+[whole change](https://github.com/strmt7/ha-spectrum-sentinel/compare/v0.16.0...4be7d17),
 including installation instructions and changed defaults. This is a much
 larger release than the Bluetooth chart proposed on 17 December.
 
-| Evidence at 581e19b | Result | What it leaves open |
+| Evidence at 4be7d17 | Result | What it leaves open |
 | --- | --- | --- |
-| [Verification](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52570240603) | Core 2026.12.2 and 2026.12.4 on native Linux AMD64 and ARM64 passed setup, lifecycle, mesh and Marketplace rehearsals. | Physical HA OS, USB passthrough, host permissions and a real store download of the future tag. |
-| [Python and panel checks](verification.md) | 792 Python cases. Windows skipped 12 that ran on both Linux architectures. Each Linux run skipped the non-Linux guard covered on Windows. All 764 panel tests passed. | Test count alone cannot show untested branches or user comprehension. |
-| [Hosted Chrome](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52570240603/job/162660119433) | 364 layout cases, 263 captures and [52 install and upgrade screens](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52570240603/job/162660119928). Reviewed the first sensor, Bluetooth and empty states at 360 and 1360 CSS pixels. | Review of every changed journey, screen reader behavior and embedded clients. |
-| [Source and recovery](release-readiness.md) | The four native digests agreed. Local and hosted bundles matched. All 339 source members matched GitHub and all 29 runtime files matched Git. The failed update restored the prior installation. | Every commit, including this plan, changes the archive. Rebuild at freeze. |
-| [Marketplace](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52570240697) | All ten HACS checks and hassfest passed. Fourteen separate catalog PR checks passed. | [The reviewer](https://github.com/hacs/default/pull/16607#pullrequestreview-6538109495) requested changes. No v0.17.0 tag, approval or default listing. |
+| [Verification](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52574678869) | Core 2026.12.2 and 2026.12.4 on native Linux AMD64 and ARM64 passed setup, lifecycle, mesh and Marketplace rehearsals. | Physical HA OS, USB passthrough, host permissions and a real store download of the future tag. |
+| [Python and panel checks](verification.md) | 795 Python cases. Windows skipped 12 that ran on both Linux architectures. Each Linux run skipped the non-Linux guard covered on Windows. All 765 panel tests passed. | Test count alone cannot show untested branches or user comprehension. |
+| [Hosted Chrome](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52574678869/job/162675589450) | 364 layout cases, 263 captures and [52 install and upgrade screens](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52574678869/job/162675589982). Reviewed the first sensor, Bluetooth and empty states at 360 and 1360 CSS pixels. | Review of every changed journey, screen reader behavior and embedded clients. |
+| [Source and recovery](release-readiness.md) | The four native digests agreed. Local and hosted bundles matched. All 342 source members matched GitHub and all 29 runtime files matched Git. The failed update restored the prior installation. | Every commit, including this plan, changes the archive. Rebuild at freeze. |
+| [Marketplace](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52574678854) | All ten HACS checks and hassfest passed. Fourteen separate catalog PR checks passed. | [The reviewer](https://github.com/hacs/default/pull/16607#pullrequestreview-6538109495) requested changes. No v0.17.0 tag, approval or default listing. |
 
 ## Where the work lives
 
-The review indexed all 339 tracked paths at the baseline. Counts describe
+The review indexed all 342 tracked paths at the baseline. Counts describe
 that tree. Follow the links into the source for behavior and into tests
 for limits. A file inventory cannot stand in for a line-by-line audit.
 
 | Scope | Path through the system | Most important check |
 | --- | --- | --- |
 | [Core](../custom_components/spectrum_observatory/) · 29 files | Config flow → runtime → independent observers → snapshots → WebSocket and panel. Three sensors and two binary sensors publish without a browser. | A disabled, missing or delayed source must never keep another reading alive. |
-| [Tests](../tests/) · 85 | Unit cases, native Core, installer, browser, offline replay and virtual receiver. | Distinguish synthetic input, a real library and a physical observation. |
+| [Tests](../tests/) · 87 | Unit cases, native Core, installer, browser, offline replay and virtual receiver. | Distinguish synthetic input, a real library and a physical observation. |
 | [Benchmarks](../benchmarks/) · 27 | Projection, report refresh, Bluetooth payload, FFT and offline prediction. | Keep inputs, baselines, counterexamples and measurement scope together. |
 | [Collectors](../collectors/) · 8, [broker](../receiver_broker/) · 7, [deployment](../deploy/soapy/) · 2 | Optional readers and uploads, simulated scheduling and packaging. | No collector import, radio ownership or container requirement in Core. |
 | [Release tools](../release_tools/) · 3, [workflows](../.github/workflows/) · 4 | Candidate builder, optional image verification, native and browser jobs, validation and comparisons. | Tie each result to its inputs, revision and architecture. |
-| [Docs](./) · 158, root · 15, [example](../examples/corroborated_rf_advisory.yaml) · 1 | User guidance, policies, dependencies, receipts and an optional automation. | Load the shipped example in Core. Require independent contact evidence. RF alone must not trigger it. |
+| [Docs](./) · 159, root · 15, [example](../examples/corroborated_rf_advisory.yaml) · 1 | User guidance, policies, dependencies, receipts and an optional automation. | Load the shipped example in Core. Require independent contact evidence. RF alone must not trigger it. |
 
 ## Work order
 
@@ -276,8 +277,22 @@ then exposed conflicting first actions. The headline described a queue,
 the chart showed adapter bands and the shortcut offered transmit power.
 The local rerun now starts with the adapters, labels power as a setting
 and keeps current readings ahead of settings. Seven updates covered
-0%, 24%, a gap and 37% after recovery. Next review those screens in
-Chrome, then check partial mesh coverage and a settings change.
+0%, 24%, a gap and 37% after recovery. At 614d5ce the [installed
+screens](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52577343462/job/162684911736)
+passed at 360 and 1360 CSS pixels. The separate [320 px
+check](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52577343462/job/162684911015)
+caught an overlong picker label. Keep the compact **Settings** label
+and show **Transmit power setting** in the option details and the
+reading itself. Recheck the width with the same browser test.
+
+**Partial mesh coverage.** The [installed Core rehearsal](verification.md#mesh-networks-on-first-use)
+exposed a first screen that said only that diagnostics were available
+when a controller was missing. The panel now names the affected
+integration and opens its report. Five reports remained during the
+Z-Wave JS failure, three during a Matter device list failure, and six
+after recovery. The isolated Core 2026.12.2 and DOM checks passed.
+Verify both widths on hosted Chrome. Then compare a settings save
+with and without changes, including the effect on in-memory history.
 
 1. Follow the [custom link](marketplace-install.md) in isolated Core.
    Record the offered version, first setup title and sidebar registration.

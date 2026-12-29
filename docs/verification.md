@@ -1090,3 +1090,24 @@ The [DOM replay](../tests/installed_panel.mjs) also selects the second
 interface and checks its 0 dBm setting. The Core test independently
 switches to the simulated local `iw` listing and requires the same
 empty backlog without retaining an interval from another reader.
+
+### Mesh networks on first use
+
+The [installation test](../tests/marketplace_panel.py) seeds a disposable
+registry with [library models](../tests/ha_mesh.py). No coordinator,
+controller or server connects. Three checks, 30 seconds apart on the
+integration’s test timeline, follow two Z-Wave JS controllers, ZHA,
+an OpenThread Border Router entry and a Matter server.
+
+| What changes | Expected result |
+| --- | --- |
+| Controller 1 has no driver | Five reports. **View issue** opens Controller 1. Controller 2 still has a zero message count and a saved −95 dBm background reading. |
+| Controller 1 recovers and the Matter device list fails | Three reports. Clear the selection without moving focus to Matter. Return to Overview and open the new issue explicitly. |
+| Matter recovers | Six reports. Thread, Wi-Fi and Ethernet return. The warning clears. **Overview** leads back to **View diagnostics**. |
+
+Keep the ZHA signal at −68 dBm and its transmit setting at 0 dBm.
+The border router entry gives integration status only. Check both
+networks’ change histories. No step supplies a spectrum reading or
+an alarm. The [browser replay](../tests/installed_browser.py) uses the
+same responses at phone and desktop widths. The [refresh tests](../tests/panel/mesh-warnings.mjs)
+also change the source, symptom and revision separately between actions.

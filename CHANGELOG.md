@@ -20,6 +20,9 @@ the integration or saving unchanged settings keeps your events.
   showing readings from other controllers.
   Matter reports now distinguish an unreadable device list from a lost
   server connection. Readings return after a successful check.
+  When mesh reports are the main reading and one source is unavailable,
+  **View issue** opens that source. It won’t switch to a different
+  controller while you read.
 - When you change data sources, the integration stops accepting sensor
   updates under the old settings and cancels pending Wi-Fi tasks.
   A driver request already in progress can finish. The integration

@@ -4,6 +4,7 @@ import asyncio
 import gzip
 import json
 import sys
+import time
 from functools import partial
 from hashlib import sha256
 from unittest.mock import patch
@@ -18,6 +19,7 @@ from ha_bluetooth import (
 )
 from ha_fixture import DOMAIN, ORIGIN, ws_call
 from ha_lifecycle import count_entity
+from ha_mesh import mixed_mesh
 from habluetooth import BaseHaRemoteScanner, BluetoothScanningMode
 from homeassistant.helpers import entity_registry
 from marketplace_smoke import PANEL
@@ -255,6 +257,80 @@ async def wifi_frames(hass, entry, admin, ids):
         )
     print(
         "PASS: empty Wi-Fi cache kept zero, busy, missing and resumed surveys separate from settings"
+    )
+    return frames
+
+
+async def mesh_frames(hass, entry, session, admin, ids):
+    """Exercise a partial network, a different failure and full recovery."""
+    runtime = entry.runtime_data
+    module = sys.modules[type(runtime.mesh).__module__]
+    frames = []
+    period = module.CHECK_INTERVAL
+    start = time.monotonic() - 2 * period
+    wall = time.time() - 2 * period
+    background_ms = int((wall - period) * 1000)
+    # Keep three checks inside the stale window without changing Core's clock.
+    cache = runtime.mesh = module.MeshCache(hass)
+
+    async def record():
+        offset = len(frames) * period
+        cache.refresh(at=wall + offset, steady=start + offset)
+        frame = await ws_call(admin, next(ids), DOMAIN + "/snapshot", view="summary")
+        rows = [r for r in frame["receiver_paths"]["rows"] if r["kind"] == "mesh_cache"]
+        assert all(
+            r["basis"] == "cache_check" and r["at"] == wall + offset for r in rows
+        )
+        assert not frame["power_sources"] and frame["alarm"] is None
+        assert "fixture-private" not in json.dumps(frame)
+        [zigbee] = [r for r in rows if r["family"] == "zigbee"]
+        assert zigbee["rssi_dbm"] == [-68, -68] and zigbee["tx_power_dbm"] == 0
+        [thread] = [r for r in rows if r["family"] == "thread_router"]
+        assert thread["state"] == "loaded" and thread["routers"] == 1
+        controllers = {r["source"]: r for r in rows if r["family"] == "zwave"}
+        sibling = controllers["Controller 2"]
+        assert sibling["rx"] == 0 and sibling["background_dbm"] == [[0, -95]]
+        assert sibling["background_updated_ms"] == background_ms
+        first = controllers["Controller 1"]
+        matter = [r for r in rows if r["family"].startswith("matter")]
+        frames.append(frame)
+        return first, matter
+
+    with mixed_mesh(hass, session, background_ms=background_ms) as (controller, server):
+        with patch.object(controller, "driver", None):
+            warning, transports = await record()
+            assert warning["driver_not_ready"] is True and "rx" not in warning
+            assert len(transports) == 3 and all(
+                r["state"] == "reported" for r in transports
+            )
+        with patch.object(
+            server, "get_nodes", side_effect=ConnectionResetError("fixture-private")
+        ):
+            ready, [unavailable] = await record()
+            assert ready["rx"] == 0 and "driver_not_ready" not in ready
+            assert unavailable["node_list_unavailable"] is True
+            assert (
+                unavailable["state"] == "unavailable" and "rssi_dbm" not in unavailable
+            )
+        recovered, restored = await record()
+        assert recovered["state"] == "reported" and recovered["rx"] == 0
+        for before, after in zip(transports, restored, strict=True):
+            assert 2 * period <= before["check_age_s"] < module.CHECK_TTL
+            assert 0 <= after["check_age_s"] < period
+            assert after == {
+                **before,
+                "at": wall + 2 * period,
+                "check_age_s": after["check_age_s"],
+            }
+        history = frames[-1]["mesh_history"]
+        assert history["zwave"] == [[0, "partial"], [1, "reported"]]
+        assert history["matter"] == [
+            [0, "reported"],
+            [1, "unavailable"],
+            [2, "reported"],
+        ]
+    print(
+        "PASS: installed mesh diagnostics kept sibling readings through controller and Matter recovery"
     )
     return frames
 

@@ -11067,7 +11067,8 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   const selected = picker.selectedOptions[0];
   const context = document.createElement('canvas').getContext('2d');
   context.font = getComputedStyle(picker).font;
-  if (selected.parentElement.label !== 'studio' || selected.text !== 'Radio 2 · Power setting' ||
+  if (selected.parentElement.label !== 'studio' || selected.text !== 'Radio 2 · Settings' ||
+      !selected.title.includes('Transmit power setting') ||
       context.measureText(selected.text).width + 48 > picker.clientWidth)
     return done('Transmit power setting label clipped or missing source');
   const box = get('wifi-tx');

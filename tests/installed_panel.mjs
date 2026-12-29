@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { adminViewer } from './panel/fixtures.mjs';
 import { controlTimers, mount, tick } from './panel/harness.mjs';
 
-const { panel_sha256, frames, pending, empty, bluetooth, wifi } = JSON.parse(readFileSync(0, 'utf8'));
+const { panel_sha256, frames, pending, empty, bluetooth, wifi, mesh } = JSON.parse(readFileSync(0, 'utf8'));
 assert.equal(Boolean(pending), process.argv.includes('--upgrade'));
 const file = new URL('../custom_components/spectrum_observatory/panel.js', import.meta.url);
 assert.equal(createHash('sha256').update(readFileSync(file)).digest('hex'), panel_sha256);
@@ -72,6 +72,51 @@ if (!pending) test('a scanner with no recent addresses stays reachable through l
   assert.deepEqual(requests, Array(5).fill({ type: 'spectrum_observatory/snapshot', view: 'summary' }));
 });
 
+if (!pending) test('a mesh issue opens its own report and never follows a different outage', async t => {
+  const timers = controlTimers(t);
+  let index = 0;
+  const { root, requests } = mount(t, () => mesh[index++]);
+  const get = id => root.getElementById(id);
+  const table = get('paths-table');
+  const selected = () => table.querySelector('[data-mesh-outage][aria-current]');
+  const reports = count => {
+    const rows = [...table.querySelectorAll('[data-current-mesh]')];
+    assert.equal(rows.length, count);
+    assert.ok(rows.some(row => /Zigbee · ZHA.*-68 dBm/.test(row.textContent)));
+    assert.ok(rows.some(row => /Controller 2.*-95 dBm/.test(row.textContent)));
+    assert.equal(rows.filter(row => row.textContent.includes('Matter server')).length, count === 3 ? 0 : 3);
+    assert.equal(get('measure-power').textContent, 'No report');
+  };
+  await tick();
+  reports(5);
+  assert.equal(get('signal-status').textContent, 'Check Z-Wave JS');
+  const first = get('go-sources');
+  first.click();
+  assert.equal(root.activeElement, table);
+  assert.match(selected().textContent, /Controller 1.*Driver not ready/);
+  await timers.advance(1);
+  reports(3);
+  assert.equal(get('signal-status').textContent, 'Check Matter');
+  assert.equal(selected(), null);
+  assert.equal(root.activeElement, table);
+  assert.ok(!first.isConnected);
+  const back = get('coverage-title').nextElementSibling;
+  back.click();
+  assert.equal(root.activeElement, get('go-sources'));
+  get('go-sources').click();
+  assert.match(selected().textContent, /Matter server 1.*Device list unavailable/);
+  await timers.advance(1);
+  reports(6);
+  assert.equal(selected(), null);
+  assert.equal(table.querySelector('[data-mesh-outage]'), null);
+  assert.equal(root.activeElement, table);
+  back.click();
+  assert.equal(root.activeElement, get('go-sources'));
+  assert.equal(get('go-sources').textContent, 'View diagnostics');
+  assert.equal(get('overview-mesh').textContent, '6 diagnostic reports');
+  assert.deepEqual(requests, Array(3).fill({ type: 'spectrum_observatory/snapshot', view: 'summary' }));
+});
+
 if (!pending) test('Wi-Fi with no saved networks separates settings, busy time and gaps', async t => {
   const timers = controlTimers(t);
   let index = 0;
@@ -94,7 +139,8 @@ if (!pending) test('Wi-Fi with no saved networks separates settings, busy time a
   assert.equal(get('wifi-tx-levels').textContent, '20 dBm');
   assert.match(get('wifi-queue-readings').textContent, /Packets waiting0Bytes waiting0/);
   select('radio-3');
-  assert.match(picker.selectedOptions[0].textContent, /Power setting/);
+  assert.equal(picker.selectedOptions[0].textContent, 'radio-3 · Settings');
+  assert.match(picker.selectedOptions[0].title, /Transmit power setting/);
   assert.equal(get('wifi-tx-levels').textContent, '0 dBm');
   assert.match(get('wifi-tx-note').textContent, /radio is idle/);
   assert.equal(get('wifi-busy-viz').hidden, true);

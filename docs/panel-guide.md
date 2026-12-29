@@ -158,6 +158,12 @@ You can leave its statistics sensors disabled. If you have several Matter
 servers, only the first one Home Assistant loads contributes readings.
 **Source status** shows when a check covers only part of your setup.
 
+When Overview shows device diagnostics and one source is unavailable,
+choose **View issue** to open its report. You can still use the other
+readings. If the problem clears while you’re reading, the selection
+clears too. Choose **Overview** to see what’s changed. If several
+sources are unavailable, check each one under **Mesh networks**.
+
 In **Sources → Mesh history**, use **Previous change** and **Next change**
 to see which networks changed together. If the only change is at the
 latest check, choose **Before change**. A hollow mark means Home Assistant
