@@ -6,9 +6,12 @@ development now uses Core helpers for the registered Z-Wave controller and
 first loaded Matter adapter. [Reader limits](mesh-diagnostics.md) include
 the remaining client size check. The [isolated Core fixture](../tests/mesh_ha_smoke.py)
 passed 21 checks on 2026.12.2, including driver loss, recovery and partial
-coverage. Repeat on both architectures and pinned Core versions. Recheck
-the [overlapping survey touch failure](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52394528575)
-after waiting for layout to settle and recording each actual click.
+coverage. All four [native jobs](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52472033603)
+passed at d714817. Its browser job failed. The [67c467a browser run](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52473680648/job/162331154781)
+passed the held key, mouse, touch and overlapping frequency checks.
+All 700 local panel tests passed. The older phone examples still model
+multiple server reports. Keep that legacy coverage and add the two new
+limits with realistic source rows, settings links and enlarged text.
 Keep release and upstream review separate.
 The next work is a quality review of the app and repository. Use the
 [review order below](#quality-review) before further feature work. The

@@ -5187,7 +5187,13 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
   link.click();
   const target = root.querySelector('[data-mesh-' + shortcut + ']');
   const box = target.getBoundingClientRect();
-  if (root.activeElement.id !== 'paths-table' || !target.textContent.includes('Matter server 2') ||
+  const controller = mode === 'controller-limit';
+  const source = controller ? 'Controller 1' : mode === 'matter-first' ? 'Matter diagnostics' : 'Matter server 2';
+  const action = target.querySelector('.mesh-action');
+  const integration = controller ? 'zwave_js' : 'matter';
+  if (!action || action.getAttribute('href') !== '/config/integrations/integration/' + integration ||
+      action.getBoundingClientRect().height < 44 || target.scrollWidth > target.clientWidth + 1 ||
+      root.activeElement.id !== 'paths-table' || !target.textContent.includes(source) ||
       !target.textContent.includes(expectedDetail) || box.bottom > innerHeight || box.top < 28 ||
       document.documentElement.scrollWidth > innerWidth + 1) return next('Wrong mesh target for ' + mode);
   next('ok');
@@ -13501,6 +13507,18 @@ return !root.querySelector('#radio-rows [aria-current]') &&
     print("PASS: keyboard search to matching external radio and back at 320 CSS pixels")
     for mode, shortcut, status, detail in (
         ("mesh-limit", "limit", "Some checks were skipped", "4,096 endpoints"),
+        (
+            "matter-first",
+            "limit",
+            "Some checks were skipped",
+            "first Matter server to load",
+        ),
+        (
+            "controller-limit",
+            "limit",
+            "Some checks were skipped",
+            "first 256 registered devices",
+        ),
         (
             "mesh-connection",
             "outage",

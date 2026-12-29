@@ -13803,9 +13803,11 @@ test('mesh limits distinguish device, gateway and integration entry budgets', as
   const rows = root.querySelectorAll('[data-mesh-limit]');
   assert.equal(rows.length, 7);
   for (const [i, reason] of [/256 devices/, /one loaded ZHA gateway/, /256 nodes.*Retry scheduled/, /8 integration entries/,
-    /only the first loaded Matter server/, /first 256 registered devices/, /4 enabled integration entries/].entries()) {
+    /Only the first Matter server to load/, /first 256 registered devices/, /4 enabled integration entries/].entries()) {
     assert.match(rows[i].textContent, reason);
   }
+  assert.match(rows[4].textContent, /Check the other servers in Matter/);
+  assert.match(rows[5].textContent, /controller is enabled in Z-Wave JS/);
   assert.match(root.querySelector('#overview-mesh').textContent, /Some checks were skipped.*not loaded/);
   assert.match(root.querySelector('#trend-note').textContent, /skipped/);
 });

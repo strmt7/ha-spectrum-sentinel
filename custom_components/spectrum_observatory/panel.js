@@ -280,7 +280,11 @@
     if (row.kind === 'mesh_cache' && row.family === 'matter_wifi' && channelCounts(row).length) return 'The Wi-Fi version alone can’t tell you the current route or the fastest mode the radio supports.';
     if (serverClosed(row)) return 'Check the connection to the server. Signal strength is unknown.';
     if (meshUnavailable(row)) return 'Check Devices & services. Signal strength is unknown.';
-    if (meshLimit(row)) return 'Open the integration to check its devices.';
+    if (meshLimit(row)) {
+      if (row.cache_limit === 'first_server') return 'Check the other servers in Matter.';
+      if (row.cache_limit === 'devices') return 'Check that your controller is enabled in Z-Wave JS.';
+      return 'Open the integration to check its devices.';
+    }
     if (row.kind === 'mesh_cache' && row.state === 'not_loaded') return 'Check the integration in Settings → Devices & services.';
     if (controllerSettings(fmt, row).length) return 'Controller settings can change. They don’t tell you the range or actual transmit power.';
     if (row.kind === 'mesh_cache' && row.family === 'zigbee' && zigbeeSettings(fmt, row).length) return 'These settings apply to the coordinator. Open ZHA for device details.';
@@ -587,8 +591,8 @@
       case 'registry': return 'More than 8 integration entries, including disabled entries';
       case 'enabled_entries': return 'More than 4 enabled integration entries';
       case 'gateways': return row.family === 'zigbee' ? 'More than one loaded ZHA gateway' : '';
-      case 'first_server': return row.family === 'matter' ? 'Home Assistant exposes only the first loaded Matter server' : '';
-      case 'devices': return row.family === 'zwave' ? 'Controller not found in the first 256 registered devices' : '';
+      case 'first_server': return row.family === 'matter' ? 'Only the first Matter server to load is included.' : '';
+      case 'devices': return row.family === 'zwave' ? 'No controller found among the first 256 registered devices.' : '';
       case 'nodes': return row.family === 'matter' ? 'More than 256 nodes on this server'
         : row.family === 'zigbee' ? 'More than 256 devices in the ZHA cache' : '';
       case 'endpoints': return row.family === 'matter' ? 'More than 4,096 endpoints on this server' : '';
