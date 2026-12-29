@@ -427,6 +427,17 @@ with different counts. Check the filter stays on All adapters. The
 describes the radios currently registered. The number alone can’t
 establish that a returning adapter is the same physical device.
 
+## Receiver report search
+
+The [receiver search tests](../tests/panel/reports.mjs) check that a
+number in a channel or node count cannot select a different source. In
+the hosted legacy Matter fixture, search for `Matter server 2 channel 11`
+and press Enter. Only the Wi-Fi report from the second server should
+remain. At 320 pixels with enlarged text, compare the result in
+`mesh-search-phone.png` with `matter-inventory-large-text-phone.png`.
+Every line of the source name and type should start above the status
+value. Guidance and readings use the full row.
+
 ## Waterfall selection
 
 The [waterfall tests](../tests/panel/waterfall.mjs) cover the selected

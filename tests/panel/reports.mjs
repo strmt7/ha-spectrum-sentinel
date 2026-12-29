@@ -15,6 +15,61 @@ function search(input, text) {
   input.dispatchEvent(new dom.window.Event('input'));
 }
 
+test('a controller number cannot come from a channel, message count or relay name', async t => {
+  const mesh = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'zwave', state: 'reported',
+    background_dbm: [[0, -89], [1, -92]], background_status: [[2, 'saturated']], rx: 12 };
+  const rows = [1, 2].map(n => ({ ...mesh, source: 'Controller ' + n }));
+  const { root, requests } = mount(t, () => ({ ...empty,
+    receiver_paths: pathView(...rows, powerPath('Controller 1 backup', 1)) }), {}, false, 'sources');
+  await tick();
+  const field = root.getElementById('path-filter');
+  const results = term => {
+    search(field, term);
+    return [...root.querySelectorAll('#coverage-rows tr:not([hidden])')].map(tr => tr.cells[0].firstChild.textContent);
+  };
+  assert.deepEqual(results('controller'), ['Controller 1', 'Controller 2', 'Controller 1 backup']);
+  assert.deepEqual(results('Controller 1'), ['Controller 1']);
+  assert.deepEqual(results('channel 1 CONTROLLER 2'), ['Controller 2']);
+  assert.deepEqual(results('Controller 1 channel 0'), ['Controller 1']);
+  assert.deepEqual(results('Controller 1 channel 3'), []);
+  assert.deepEqual(results('Controller 1 Controller 2'), []);
+  assert.equal(field.getAttribute('aria-invalid'), 'true');
+  assert.match(root.getElementById('path-count').textContent, /one controller or Matter server/);
+  assert.deepEqual(results('Controller 2 unavailable'), []);
+  assert.ok(!field.hasAttribute('aria-invalid'));
+  assert.equal(requests.length, 1);
+});
+
+test('numbered Matter searches keep the chosen server through a refresh and old multi-server reports', async t => {
+  const timers = controlTimers(t);
+  const mesh = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'matter_wifi', state: 'reported',
+    channels: [11], channel_reports: 2, rssi_dbm: [-81, -52], rssi_reports: 2,
+    channel_rssi_dbm: [[11, 2, -81, -52]] };
+  const first = { ...mesh, source: 'Matter server 1' };
+  const second = { ...mesh, source: 'Matter server 2' };
+  const thread = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'matter_thread', state: 'reported',
+    source: second.source, channels: [11], channel_reports: 2 };
+  let paths = pathView(first, second, thread);
+  const { root, requests } = mount(t, () => ({ ...empty, receiver_paths: paths }), {}, false, 'sources');
+  await tick();
+  const field = root.getElementById('path-filter');
+  const rows = () => [...root.querySelectorAll('#coverage-rows tr:not([hidden])')];
+  search(field, 'Matter server 1');
+  assert.deepEqual(rows().map(tr => tr.cells[0].firstChild.textContent), ['Matter server 1']);
+  search(field, 'channel 11 Matter server 2');
+  assert.deepEqual(rows().map(tr => tr.cells[0].firstChild.textContent), ['Matter server 2', 'Matter server 2']);
+  search(field, 'Wi-Fi Matter  SERVER 2 < -70 dBm channel 11');
+  assert.deepEqual(rows().map(tr => tr.cells[0].firstChild.textContent), ['Matter server 2']);
+  paths = pathView(first);
+  await timers.advance(1);
+  assert.equal(rows().length, 0);
+  assert.equal(root.activeElement, field);
+  paths = pathView(second, first);
+  await timers.advance(1);
+  assert.deepEqual(rows().map(tr => tr.cells[0].firstChild.textContent), ['Matter server 2']);
+  assert.equal(requests.length, 3);
+});
+
 test('text search reads a report once and indexes the replacement even when its alias stays the same', async t => {
   const timers = controlTimers(t);
   const row = { kind: 'ble_scanner', scope: 'ha', basis: 'check', state: 'reported',

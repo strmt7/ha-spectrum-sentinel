@@ -1410,7 +1410,7 @@
         display: inline-block; max-width: 100%;
       }
       .signal-gap-age, .report-elapsed { font-variant-numeric: tabular-nums; text-wrap: balance; }
-      #coverage-rows :is([data-signal-gap], .scanner-row) .path-guide { font-size: var(--note); text-wrap: pretty; }
+      #coverage-rows .path-guide, #coverage-rows td:first-child > .muted { font-size: var(--note); text-wrap: pretty; }
       .signal-comparison {
         font-size: var(--note); color: var(--muted); font-variant-numeric: tabular-nums; margin-top: .25rem;
       }
@@ -2825,8 +2825,13 @@
           font-weight: 650; color: var(--muted);
         }
         #coverage-rows td:first-child { font-weight: 650; }
-        #coverage-rows :is(td:first-child, td.mesh-evidence) { padding-inline-start: .25rem; }
-        #coverage-rows :is(td:first-child, td.mesh-evidence)::before { position: static; display: inline-block; min-width: var(--label-width); }
+        /* The label and name share a line. Details use the full row below them. */
+        #coverage-rows :is(td:first-child, td.mesh-evidence) {
+          padding-inline-start: .25rem; display: grid; align-items: baseline;
+          grid-template-columns: var(--label-width) minmax(0, 1fr);
+        }
+        #coverage-rows :is(td:first-child, td.mesh-evidence)::before { position: static; }
+        #coverage-rows td:first-child > div, #coverage-rows td.mesh-evidence > * { grid-column: 1 / -1; }
         #coverage-rows td .muted { font-weight: 400; }
         #coverage-rows .path-guide { margin-top: .2rem; }
         #coverage-rows [data-signal-gap] {
@@ -2834,6 +2839,7 @@
           align-items: baseline; gap: .25rem .4rem; padding-inline: .3rem;
         }
         #coverage-rows [data-signal-gap] td { min-height: 0; padding: 0; }
+        #coverage-rows [data-signal-gap] td:first-child { display: block; }
         #coverage-rows [data-signal-gap] td::before { content: none; }
         #coverage-rows [data-signal-gap] td:first-child .muted {
           position: absolute; inset: 0 auto auto 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
@@ -2856,7 +2862,7 @@
           gap: .15rem .25rem; padding: .6rem .3rem;
         }
         #paths-table[data-signals-only] #coverage-rows [data-current-signal] td { padding: 0; min-height: 0; }
-        #paths-table[data-signals-only] [data-current-signal] td:first-child { text-wrap: balance; }
+        #paths-table[data-signals-only] [data-current-signal] td:first-child { display: block; text-wrap: balance; }
         #paths-table[data-signals-only] #coverage-rows [data-current-signal] td::before { content: none; }
         #paths-table[data-signals-only] #coverage-rows [data-current-signal] :is(td:first-child .muted, td[headers="path-state"], .signal-shared,
             .signal-received) {
@@ -3949,9 +3955,18 @@
     if (channel) {
       search = search.replace(channel[0], ' ');
       if (channelPattern.test(search)) return { terms: [], invalid: 'channel' };
-      return { terms: search.split(/\s+/).filter(Boolean), level, channel: Number(channel[1]) };
+    }
+    // A channel number or device count cannot identify the controller or server.
+    const sourcePattern = /(?:^|\s)((?:matter server|controller) [1-9]\d*)(?=\s|$)/;
+    const source = sourcePattern.exec(search);
+    if (source) {
+      search = search.replace(source[0], ' ');
+      if (sourcePattern.test(search)) return { terms: [], invalid: 'source' };
     }
     const terms = search.split(/\s+/).filter(Boolean);
+    if (channel || source) {
+      return { terms, level, channel: channel ? Number(channel[1]) : undefined, meshSource: source?.[1] };
+    }
     // Typing a number can narrow a sensor list. The full label is an exact match.
     const offset = terms[0] === 'ha' ? 1 : 0;
     if (terms[offset] === 'signal' && /^[1-9]\d*$/.test(terms[offset + 1])) {
@@ -3978,7 +3993,8 @@
   }
 
   function pathMatches(row, query) {
-    if (query.invalid || (query.connection && pathReadings.get(row)?.connection !== query.connection) ||
+    if (query.invalid || (query.meshSource && row.dataset.meshSource !== query.meshSource) ||
+        (query.connection && pathReadings.get(row)?.connection !== query.connection) ||
         (query.channel !== undefined && !pathReadings.get(row)?.channels?.includes(query.channel)) ||
         (query.level && !levelMatches(row, query.level, query.channel))) return false;
     let { terms } = query;
@@ -4025,7 +4041,8 @@
 
   function matchReportRows(rows, query, kinds, rotating) {
     const { terms } = query;
-    const filtering = Boolean(terms.length || query.level || query.connection || query.channel !== undefined || query.invalid);
+    const filtering = Boolean(terms.length || query.meshSource || query.level || query.connection ||
+      query.channel !== undefined || query.invalid);
     let waitingForScanner = rotating && boundedInt(query.number, 1, 128);
     const matches = new Map();
     const visible = new Set();
@@ -13985,11 +14002,12 @@
       this.$('path-clear').hidden = !filter.value && !kinds;
       if (query.invalid) filter.setAttribute('aria-invalid', 'true');
       else filter.removeAttribute('aria-invalid');
-      const waitingForCapacity = rotating && !query.scanner && (query.connection || query.level?.unit === 'slots');
+      const waitingForCapacity = rotating && !query.scanner && !query.meshSource && (query.connection || query.level?.unit === 'slots');
       const waitingForGroup = !total && (waitingForScanner || waitingForCapacity);
-      const freeOnly = query.connection === 'free slots' && !terms.length && !query.level && query.channel === undefined;
+      const freeOnly = query.connection === 'free slots' && !terms.length && !query.meshSource && !query.level && query.channel === undefined;
       this.#text('path-count', !searchable ? ''
         : query.invalid === 'channel' ? 'Search for one channel at a time, like channel 6.'
+        : query.invalid === 'source' ? 'Search for one controller or Matter server at a time.'
         : query.invalid === 'slots' ? 'Use a whole number of free slots, like ≥ 2 slots.'
         : query.invalid === 'connection' ? 'Choose one Bluetooth connection filter at a time.'
         : query.invalid ? 'Use one comparison with a unit, like < -70 dBm or ≥ 10 dB.'
@@ -14055,22 +14073,18 @@
       if (resetScroll) table.scrollTop = 0;
     }
 
-    #createReport(row, { headers, options, comparisons, kind, group }, model) {
-      const { validSignal, gap, invalidSignal, basis, when, splitTime, change, match } = model;
-      const tr = element('tr', '');
-      tr.dataset.pathKind = row.kind;
-      const outage = meshOutage(row);
-      const controller = row.kind === 'mesh_cache' && row.family === 'zwave' ? controllerGroups(this.#fmt, row) : undefined;
-      if (gap) tr.dataset.signalGap = '';
-      if (gap?.action) tr.dataset.sensorAction = gap.action;
-      if (disabledSignal(row)) tr.dataset.sensorAction = 'entities';
-      if (gap && row.state === 'waiting' && row.waiting_reason === 'missing') tr.dataset.missingSensor = '';
-      if (selectedSensor(row) && (validSignal || gap)) tr.dataset.selectedSensor = '';
+    #reportSource(tr, row, { validSignal, gap, match }, options, outage, controller) {
       const label = outage ? outage.alias || null : sensorKind(row) && !signalAlias(row.source) ? null : row.source;
       if (sensorKind(row) && label) tr.dataset.signalAlias = label;
+      if (row.kind === 'ble_scanner' && label) tr.dataset.scannerAlias = label;
+      if (row.kind === 'mesh_cache' && row.scope === 'ha_mesh' && typeof label === 'string') {
+        tr.dataset.meshSource = pathSearchText(label);
+      }
       const source = element('td', label ?? pathScope.get(row.scope));
       if (match) source.replaceChildren(radioButton(match));
-      if (label && (row.scope === 'relay' || row.scope === 'ha_entity')) source.append(Object.assign(element('div', pathScope.get(row.scope)), { className: 'muted' }));
+      if (label && (row.scope === 'relay' || row.scope === 'ha_entity')) {
+        source.append(Object.assign(element('div', pathScope.get(row.scope)), { className: 'muted' }));
+      }
       if (match) {
         const levels = {};
         for (const { key, value } of match.readings) {
@@ -14092,6 +14106,21 @@
         if (row.kind === 'mesh_cache') this.#appendMeshAction(guide, row, row.state === 'disabled' && options.providers.has(row));
         source.append(guide);
       }
+      return source;
+    }
+
+    #createReport(row, { headers, options, comparisons, kind, group }, model) {
+      const { validSignal, gap, invalidSignal, basis, when, splitTime, change } = model;
+      const tr = element('tr', '');
+      tr.dataset.pathKind = row.kind;
+      const outage = meshOutage(row);
+      const controller = row.kind === 'mesh_cache' && row.family === 'zwave' ? controllerGroups(this.#fmt, row) : undefined;
+      if (gap) tr.dataset.signalGap = '';
+      if (gap?.action) tr.dataset.sensorAction = gap.action;
+      if (disabledSignal(row)) tr.dataset.sensorAction = 'entities';
+      if (gap && row.state === 'waiting' && row.waiting_reason === 'missing') tr.dataset.missingSensor = '';
+      if (selectedSensor(row) && (validSignal || gap)) tr.dataset.selectedSensor = '';
+      const source = this.#reportSource(tr, row, model, options, outage, controller);
       const evidence = element('td', row.kind === 'mesh_cache' ? meshNames.get(row.family) ?? 'Mesh diagnostics' : pathKind.get(row.kind));
       let detail = wifiPaths.get(row.method);
       if (row.kind === 'wifi_interface') {
@@ -14111,7 +14140,6 @@
       if (sensorKind(row)) detail = validSignal ? sensorValue(this.#fmt, row, sensorLevel(row)) : '';
       if (row.kind === 'ble_scanner') {
         tr.className = 'scanner-row';
-        if (label) tr.dataset.scannerAlias = label;
         if (scannerStopped(row)) tr.dataset.scannerStopped = '';
         if (scannerActivity(row)) tr.dataset.scannerActivity = row.scan_state;
         const mode = runningScanMode(row);

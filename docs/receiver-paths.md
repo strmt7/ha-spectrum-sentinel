@@ -32,6 +32,10 @@ Press Enter in **Search reports** to move to the first match. Press
 Escape while the table has focus to return to the search box.
 The search skips help text and changing ages.
 
+Use the full name of a numbered source, like `Controller 1` or `Matter server 1`.
+You can add a channel, as in `Controller 1 channel 0`. A channel number
+or device count on a different controller won’t match.
+
 Type `HA signal 1` for exactly that sensor. The shorter search `signal 1`
 also matches sensor numbers starting with 1, such as 10. Type `-62 dBm`
 to find a current power level. Use `dB` to find relative levels without

@@ -5254,6 +5254,25 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
   const action = target.querySelector('.mesh-action');
   const integration = controller ? 'zwave_js' : 'matter';
   const age = target.cells[3].querySelector('.report-elapsed');
+  const lines = cell => {
+    const range = document.createRange();
+    range.selectNodeContents(cell.firstChild);
+    return [...range.getClientRects()];
+  };
+  for (const row of root.querySelectorAll('#coverage-rows tr:not([hidden])')) {
+    const [name, type, state] = row.cells;
+    const start = lines(state)[0].left;
+    for (const cell of [name, type]) {
+      if (lines(cell).some(rect => Math.abs(rect.left - start) > 1))
+        return next('Wrapped value under ' + cell.dataset.label + ' for ' + mode);
+    }
+    const guide = name.querySelector('.path-guide');
+    if (!guide || guide.clientWidth < name.clientWidth * .9 ||
+        parseFloat(getComputedStyle(guide).fontSize) >= parseFloat(getComputedStyle(name).fontSize))
+      return next('Missing or crowded guidance for ' + mode);
+  }
+  if (mode === 'matter-inventory' && lines(target.nextElementSibling.cells[0]).length < 2)
+    return next('Expected a wrapped integration name');
   if (!age || age.textContent !== '4 s ago') return next('Missing cache age for ' + mode);
   const units = document.createRange();
   units.selectNodeContents(age);
@@ -13379,6 +13398,44 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         )
     save_capture(output / "mesh-pages-phone.png", screenshot(root, session, 320, 1080))
     print("PASS: Matter server paging at 320 CSS pixels and 125% text")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+root.getElementById('tab-sources').click();
+const field = root.getElementById('path-filter');
+field.focus();
+field.value = 'Matter server 2 channel 11';
+field.dispatchEvent(new Event('input'));
+return root.activeElement === field && root.getElementById('path-count').textContent === '1 of 5 reports';
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Search mixed a Matter server number with a node count")
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const table = root.getElementById('paths-table');
+const rows = table.querySelectorAll('tbody tr:not([hidden])');
+const rect = table.getBoundingClientRect();
+return root.activeElement === table && rows.length === 1 &&
+  rows[0].cells[0].firstChild.textContent === 'Matter server 2' &&
+  rows[0].cells[1].textContent.includes('Matter · Wi-Fi') &&
+  table.scrollWidth <= table.clientWidth + 1 && rect.top > 24 && rect.bottom <= innerHeight;
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError(
+            "Enter missed the matching Matter server or clipped the report"
+        )
+    save_capture(output / "mesh-search-phone.png", screenshot(root, session, 320, 1080))
+    print("PASS: exact Matter server and channel with keyboard at 320 CSS pixels")
     result = post("/execute/async", {"script": EXTERNAL, "args": []})
     if result != "ok":
         raise AssertionError(result)

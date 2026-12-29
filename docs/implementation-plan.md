@@ -42,7 +42,21 @@ through a refresh, a reconnect and a change of administrator. Check
 [Spectrum](../tests/panel/waterfall.mjs) before the next reply and after
 it arrives. Keep the same reader’s Peak hold choice across a reconnect.
 Restore the default for a new reader or connection, clear the old slider
-range and check the chart and its spoken reading together.
+range and check the chart and its spoken reading together. At fa299d6
+the [browser checks](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52479221740/job/162349360206)
+passed at 320 and 1,360 pixels, including loss and recovery of peak data.
+All four [Core jobs](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52479221740)
+passed upgrade and rollback. The 327 archive files matched the public ZIP.
+
+**Receiver reports on narrow screens.** The second line of “Home Assistant
+integration” wraps under the Source label at 320 pixels with enlarged text.
+Keep each value in its own column and leave the full row for guidance and
+measurements. Check [reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html)
+and [column headers](https://www.w3.org/WAI/tutorials/tables/one-header/).
+Separate source rendering from measurements. Check that a numbered
+controller or Matter server search uses the source name even when another
+row contains that number in a channel, reading or count. Include legacy
+reports with multiple Matter servers and repeat after a refresh.
 
 Keep release and upstream review separate.
 The next work is a quality review of the app and repository. Use the
