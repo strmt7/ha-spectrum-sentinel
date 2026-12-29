@@ -134,3 +134,57 @@ test('losing and regaining the scanner group keeps all 66 later reports mounted'
   }
   assert.equal(requests.length, 3);
 });
+
+test('mesh warning replacement keeps sibling reports and lets the reader reopen the current warning', async t => {
+  const timers = controlTimers(t);
+  const payload = reports();
+  const rows = payload.receiver_paths.rows;
+  const controller = n => rows.findIndex(row => row.family === 'zwave' && row.source === 'Controller ' + n);
+  const first = controller(1), second = controller(2);
+  assert.ok(first >= 0 && second > first);
+  const offline = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'zwave', state: 'unavailable' };
+  rows[first] = { ...offline, source: 'Controller 1', server_connected: false };
+  rows[second] = { ...offline, source: 'Controller 2', driver_not_ready: true, outage_revision: '0000000000000001' };
+  const { root, requests } = mount(t, () => structuredClone(payload));
+  const get = id => root.getElementById(id);
+  await tick();
+  const list = get('mesh-outages'), table = get('paths-table'), notice = get('mesh-change');
+  const body = get('coverage-rows');
+  assert.equal(body.childElementCount, 89);
+  assert.equal(list.childElementCount, 2);
+  const sibling = list.firstElementChild;
+  list.lastElementChild.click();
+  const refresh = [], reopen = [];
+  const selectedLink = () => {
+    const row = body.children[second];
+    assert.equal(row.getAttribute('aria-current'), 'true');
+    const links = table.querySelectorAll('tr:not([hidden]) .mesh-action:not([hidden])');
+    assert.equal(links.length, 1);
+    assert.ok(row.contains(links[0]));
+    return links[0];
+  };
+  for (let i = 0; i < 21; i++) {
+    selectedLink().focus();
+    const previous = [...body.children];
+    const retired = list.lastElementChild;
+    rows[second].outage_revision = (i + 2).toString(16).padStart(16, '0');
+    const start = performance.now();
+    await timers.advance(1);
+    refresh.push(performance.now() - start);
+    assert.equal(root.activeElement, notice);
+    assert.ok(!retired.isConnected);
+    assert.equal(list.firstElementChild, sibling);
+    assert.equal(table.querySelector('[aria-current]'), null);
+    assert.equal(body.childElementCount, previous.length);
+    assert.ok(previous.every((row, index) => index === second || body.children[index] === row));
+    const action = performance.now();
+    notice.click();
+    reopen.push(performance.now() - action);
+    assert.equal(root.activeElement, table);
+    assert.ok(notice.hidden);
+    selectedLink();
+    assert.equal(requests.length, i + 2);
+  }
+  t.diagnostic(JSON.stringify({ replacements: refresh.length, requests: requests.length,
+    refresh: distribution(refresh), reopen: distribution(reopen), peak_rss_kib: process.resourceUsage().maxRSS }));
+});

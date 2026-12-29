@@ -164,15 +164,26 @@ after a blur would miss a keyboard interruption.
 
 The [comparison workflow](../.github/workflows/report-comparison.yml)
 runs on request or when the workflow itself changes on main. Each
-architecture uses one job for both pairs of revisions. Compare
+architecture uses one job for three pairs of revisions. Compare
 [d613932](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52482839757)
 and [31f63ae](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52485341682)
 to investigate the change across ARM64 runners. Then compare
 [7a26acf](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52494407400)
+with the current panel. Finally compare [92571e2](https://github.com/strmt7/ha-spectrum-sentinel/commit/92571e2e998b331938f13e9cdb873043a4421224)
 with the current panel. For each comparison, alternate AB, BA, AB, BA.
-Only the panel changes in the trial directory. The first workload is
-shared by all revisions. The regular Verification workflow runs both
-workloads on the current panel.
+Only the panel changes in the trial directory. Each pair has its own
+control. Keep the two sets of current panel samples separate.
+
+All three pairs run the [search workload](../benchmarks/report_search.mjs).
+The last pair also exercises warning recovery in separate Node processes.
+Replace two controller reports in the same fixture with a disconnected
+server and a driver that is starting. Focus the second controller’s link,
+replace its controller on each of 21 polls and follow the change notice.
+Require 22 total requests, the original sibling shortcut, 88 unchanged
+rows, no inherited selection and one visible link on the reopened report.
+Compare refresh time, time to reopen and peak RSS for this workload
+separately. The regular Verification workflow runs both workloads and
+the scanner removal case on the current panel.
 
 Check all four pairs, the panel blob IDs, 22 requests, 88 unchanged
 receiver rows per poll and the median of each set of four process

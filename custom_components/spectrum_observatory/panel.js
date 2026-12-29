@@ -3971,9 +3971,6 @@
   function preferredReport(table, selector) {
     return table.querySelector(selector + ':not([hidden])') ?? table.querySelector(selector);
   }
-  function outageReport(table, key) {
-    return [...table.querySelectorAll('[data-mesh-outage]')].find(row => row.dataset.meshOutage === key);
-  }
 
   // Updates can reorder the list. Keep the actual button and keyboard focus with its source.
   function sourceButtons(list, items, fallback, render) {
@@ -9431,6 +9428,149 @@
 
   const plainEscape = event => event.key === 'Escape' && plainKey(event);
 
+  // The overview shortcuts and the reports table share one warning selection.
+  // Retire changed identities while the old rows still hold the user's focus.
+  class MeshWarnings {
+    #root;
+    #list;
+    #notice;
+    #table;
+    #revisions = new WeakMap();
+
+    constructor(root, inspect) {
+      this.#root = root;
+      this.#list = root.getElementById('mesh-outages');
+      this.#notice = root.getElementById('mesh-change');
+      this.#table = root.getElementById('paths-table');
+      this.#list.addEventListener('click', event => {
+        const button = event.target.closest('button');
+        if (button && !button.closest('[hidden]')) inspect(button);
+      });
+      this.#notice.addEventListener('click', ({ currentTarget }) => {
+        if (currentTarget.closest('[hidden]')) return;
+        // Resolve on activation. A second check may have replaced the
+        // shortcut again while the reader was considering the notice.
+        const key = currentTarget.dataset.issue;
+        const origin = Array.from(this.#list.children).find(button => button.value === key);
+        if (origin && this.report(key)) inspect(origin);
+      });
+    }
+
+    report(key) {
+      return [...this.#table.querySelectorAll('[data-mesh-outage]')].find(row => row.dataset.meshOutage === key);
+    }
+
+    get #selected() {
+      return this.#table.querySelector('[data-mesh-outage][aria-current]');
+    }
+
+    get selectedKey() {
+      return this.#selected?.dataset.meshOutage;
+    }
+
+    select(row) {
+      row.setAttribute('aria-current', 'true');
+      this.syncSettings(this.#table);
+    }
+
+    clear() {
+      const current = this.#selected;
+      if (current) {
+        current.removeAttribute('aria-current');
+        this.syncSettings(this.#table);
+      }
+      this.#clearNotice();
+    }
+
+    #clearNotice() {
+      const notice = this.#notice;
+      if (notice.hidden) return;
+      if (this.#root.activeElement === notice) {
+        const overview = this.#root.getElementById('page-sources').hidden;
+        this.#root.getElementById(overview ? 'go-sources' : 'coverage-title').focus({ preventScroll: true });
+      }
+      notice.hidden = true;
+      notice.textContent = '';
+      delete notice.dataset.issue;
+    }
+
+    #retire(button, issue) {
+      const table = this.#table;
+      const row = this.report(issue.key);
+      const active = this.#root.activeElement;
+      const fromOverview = active === button || active?.closest('#setup-preview li')?.dataset.issue === issue.key;
+      const selected = row?.hasAttribute('aria-current');
+      const moveFocus = fromOverview || row?.contains(active) || (selected && active === table);
+      const visible = fromOverview && reportInView(active);
+      row?.removeAttribute('aria-current');
+      button.remove();
+      const notice = this.#notice;
+      if (!moveFocus && (!selected || active === notice)) return;
+      const anchor = fromOverview ? this.#root.getElementById('overview-mesh') : table;
+      anchor.before(this.#root.getElementById('mesh-change-status'));
+      notice.dataset.issue = issue.key;
+      notice.replaceChildren(element('span', issue.alias + ' may have changed.'), element('strong', 'View current report'));
+      notice.hidden = false;
+      if (moveFocus) {
+        notice.focus({ preventScroll: true });
+        if (visible) notice.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+      }
+    }
+
+    update(outages) {
+      const list = this.#list;
+      const notice = this.#notice;
+      if (!notice.hidden && !outages.has(notice.dataset.issue)) this.#clearNotice();
+      if (!list.childElementCount && !outages.size) return;
+      for (const button of Array.from(list.children)) {
+        const issue = outages.get(button.value);
+        // Two legacy snapshots can both omit the marker. Never match a
+        // malformed value or carry focus across an upgrade or downgrade.
+        if (issue && (issue.revision === null || issue.revision !== this.#revisions.get(button))) {
+          this.#retire(button, issue);
+        }
+      }
+      sourceButtons(list, outages.values(), this.#root.getElementById('go-sources'), (button, { name, reason, revision }) => {
+        if (button.firstChild) return;
+        this.#revisions.set(button, revision);
+        button.className = 'source-count';
+        button.setAttribute('aria-controls', 'paths-table');
+        button.setAttribute('aria-label', name + '. ' + reason + '. View report');
+        const label = element('span', name);
+        label.append(element('small', reason));
+        button.append(label);
+      });
+    }
+
+    appendSettings(parent, row, disabled = false) {
+      const failure = meshServerIssue(row) || hasEntryError(row);
+      if (!failure && !disabled && !meshLimit(row)) return;
+      const destination = Array.from(this.#root.getElementById('mesh-destinations').children)
+        .find(item => item.dataset.families.split(' ').includes(row.family));
+      if (!destination) return;
+      const link = destination.cloneNode(true);
+      link.toggleAttribute('data-skipped', !failure && !disabled);
+      parent.append(link);
+    }
+
+    // Keep the single settings link beside the selected warning. Otherwise
+    // prefer the first visible failure to a skipped check.
+    syncSettings(container) {
+      const chosen = new Map();
+      const links = container.querySelectorAll('.mesh-action');
+      for (const link of links) {
+        const row = link.closest('tr');
+        if (row?.hidden) continue;
+        const key = link.dataset.families;
+        const previous = chosen.get(key);
+        if (!previous || row?.hasAttribute('aria-current') ||
+            (previous.hasAttribute('data-skipped') && !link.hasAttribute('data-skipped'))) chosen.set(key, link);
+      }
+      // Avoid hiding a focused link even briefly while comparing siblings.
+      for (const link of links) link.hidden = chosen.get(link.dataset.families) !== link;
+    }
+  }
+
   // One return per report. Keep the actual caller, never a row number that
   // could point to a different radio after a refresh.
   class SourceNavigation {
@@ -10045,7 +10185,7 @@
     #channelIndex = [];
     #measurementIds = new WeakMap();
     #signalOrigin;
-    #outageRevisions = new WeakMap();
+    #meshWarnings;
     #channelLists = new WeakMap();
     #channelSource;
     #channelQuery = '';
@@ -10084,6 +10224,7 @@
       super();
       this.attachShadow({ mode: 'open' }).append(tpl.content.cloneNode(true));
       this.#surveyActions = new SurveyActions(this.shadowRoot);
+      this.#meshWarnings = new MeshWarnings(this.shadowRoot, button => this.#inspectSource('mesh-outage', button));
       for (const link of this.$('ble-setup').children) {
         this.$('overview-ble-setup').append(link.cloneNode(true));
       }
@@ -10177,18 +10318,6 @@
           if (!currentTarget.closest('[hidden]')) this.#inspectSource(target, currentTarget);
         });
       }
-      this.$('mesh-outages').addEventListener('click', event => {
-        const button = event.target.closest('button');
-        if (button && !button.closest('[hidden]')) this.#inspectSource('mesh-outage', button);
-      });
-      this.$('mesh-change').addEventListener('click', ({ currentTarget }) => {
-        if (currentTarget.closest('[hidden]')) return;
-        // Resolve on activation. A second check may have replaced the
-        // shortcut again while the reader was considering the notice.
-        const key = currentTarget.dataset.issue;
-        const origin = Array.from(this.$('mesh-outages').children).find(button => button.value === key);
-        if (origin && outageReport(this.$('paths-table'), key)) this.#inspectSource('mesh-outage', origin);
-      });
       for (const [id, group] of [['mesh-count-link', 'Mesh'], ['sensor-count-link', 'Sensors']]) {
         this.$(id).addEventListener('click', ({ currentTarget }) => {
           if (!currentTarget.closest('[hidden]')) this.#inspectPathGroup(group, currentTarget);
@@ -11755,7 +11884,7 @@
       // reading directly under the notice with its name out of view.
       if (!this.$('page-sources').hidden) {
         const table = this.$('paths-table');
-        const row = notice.dataset.issue ? outageReport(table, notice.dataset.issue)
+        const row = notice.dataset.issue ? this.#meshWarnings.report(notice.dataset.issue)
           : table.querySelector('[data-signal-alias]:not([hidden])');
         if (row && !row.hidden) {
           const viewport = table.getBoundingClientRect().top + table.clientTop;
@@ -11836,12 +11965,7 @@
     }
 
     #clearReportSelection() {
-      const current = this.$('coverage-rows').querySelector('[data-mesh-outage][aria-current]');
-      if (current) {
-        current.removeAttribute('aria-current');
-        this.#meshActions(this.$('paths-table'));
-      }
-      this.#clearMeshChange();
+      this.#meshWarnings.clear();
       this.#clearSignalRow();
     }
 
@@ -11925,7 +12049,7 @@
         : id === 'wifi-link-detail' ? target.querySelector('[data-link-detail]')
         : id === 'wifi-link-table' ? target.querySelector('[data-link-signal]')
         : id === 'mesh-entry' ? preferredReport(target, '[data-mesh-failed]') ?? preferredReport(target, '[data-mesh-entry]')
-        : id === 'mesh-outage' ? outageReport(target, origin.value)
+        : id === 'mesh-outage' ? this.#meshWarnings.report(origin.value)
         : id === 'mesh-limit' ? preferredReport(target, '[data-mesh-limit]')
         : id === 'mesh-setup' ? preferredReport(target, '[data-mesh-failed]') ??
           (this.$('overview-setup-pages').hidden ? preferredReport(target, '[data-mesh-setup]')
@@ -11935,10 +12059,7 @@
         : mesh ? preferredReport(target, '[data-current-mesh]')
         : id === 'paths-table' && preferredReport(target, '[data-current-signal]'));
       if (target.id === 'paths-table' && (row?.hidden || target.hidden)) this.#clearPathFilter(true);
-      if (id === 'mesh-outage' && row) {
-        row.setAttribute('aria-current', 'true');
-        this.#meshActions(target);
-      }
+      if (id === 'mesh-outage' && row) this.#meshWarnings.select(row);
       if (signalRow) {
         if (this.$('measure-signal').contains(origin)) this.#signalOrigin = origin;
         this.#markSignalRow(signalRow);
@@ -11957,92 +12078,6 @@
           (id === 'coverage-title' && origin?.id === 'go-sources')) {
         target.scrollIntoView?.({ block: 'start', behavior: 'instant' });
       }
-    }
-
-    #clearMeshChange() {
-      const notice = this.$('mesh-change');
-      if (notice.hidden) return;
-      if (this.shadowRoot.activeElement === notice) {
-        this.$(this.$('page-sources').hidden ? 'go-sources' : 'coverage-title').focus({ preventScroll: true });
-      }
-      notice.hidden = true;
-      notice.textContent = '';
-      delete notice.dataset.issue;
-    }
-
-    #retireMeshWarning(button, issue) {
-      const table = this.$('paths-table');
-      const row = outageReport(table, issue.key);
-      const active = this.shadowRoot.activeElement;
-      const fromOverview = active === button || active?.closest('#setup-preview li')?.dataset.issue === issue.key;
-      const selected = row?.hasAttribute('aria-current');
-      const moveFocus = fromOverview || row?.contains(active) || (selected && active === table);
-      const visible = fromOverview && reportInView(active);
-      row?.removeAttribute('aria-current');
-      button.remove();
-      const notice = this.$('mesh-change');
-      if (!moveFocus && (!selected || active === notice)) return;
-      (fromOverview ? this.$('overview-mesh') : table).before(this.$('mesh-change-status'));
-      notice.dataset.issue = issue.key;
-      notice.replaceChildren(element('span', issue.alias + ' may have changed.'), element('strong', 'View current report'));
-      notice.hidden = false;
-      if (moveFocus) {
-        notice.focus({ preventScroll: true });
-        if (visible) notice.scrollIntoView?.({ block: 'center', behavior: 'instant' });
-      }
-    }
-
-    #meshOutages(outages) {
-      const list = this.$('mesh-outages');
-      const notice = this.$('mesh-change');
-      if (!notice.hidden && !outages.has(notice.dataset.issue)) this.#clearMeshChange();
-      if (!list.childElementCount && !outages.size) return;
-      for (const button of Array.from(list.children)) {
-        const issue = outages.get(button.value);
-        // Two legacy snapshots can both omit the marker. Never match a
-        // malformed value or carry focus across an upgrade or downgrade.
-        if (issue && (issue.revision === null || issue.revision !== this.#outageRevisions.get(button))) {
-          this.#retireMeshWarning(button, issue);
-        }
-      }
-      sourceButtons(list, outages.values(), this.$('go-sources'), (button, { name, reason, revision }) => {
-        if (button.firstChild) return;
-        this.#outageRevisions.set(button, revision);
-        button.className = 'source-count';
-        button.setAttribute('aria-controls', 'paths-table');
-        button.setAttribute('aria-label', name + '. ' + reason + '. View report');
-        const label = element('span', name);
-        label.append(element('small', reason));
-        button.append(label);
-      });
-    }
-
-    #appendMeshAction(parent, row, disabled = false) {
-      const failure = meshServerIssue(row) || hasEntryError(row);
-      if (!failure && !disabled && !meshLimit(row)) return;
-      const destination = Array.from(this.$('mesh-destinations').children)
-        .find(item => item.dataset.families.split(' ').includes(row.family));
-      if (!destination) return;
-      const link = destination.cloneNode(true);
-      link.toggleAttribute('data-skipped', !failure && !disabled);
-      parent.append(link);
-    }
-
-    // Keep the single settings link beside the selected warning. Otherwise
-    // prefer the first visible failure to a skipped check.
-    #meshActions(container) {
-      const chosen = new Map();
-      const links = container.querySelectorAll('.mesh-action');
-      for (const link of links) {
-        const row = link.closest('tr');
-        if (row?.hidden) continue;
-        const key = link.dataset.families;
-        const previous = chosen.get(key);
-        if (!previous || row?.hasAttribute('aria-current') ||
-            (previous.hasAttribute('data-skipped') && !link.hasAttribute('data-skipped'))) chosen.set(key, link);
-      }
-      // Avoid hiding a focused link even briefly while comparing siblings.
-      for (const link of links) link.hidden = chosen.get(link.dataset.families) !== link;
     }
 
     #setupPreview(rows) {
@@ -12070,10 +12105,10 @@
         for (const setting of zigbeeSettings(this.#fmt, row)) item.append(element('span', setting));
         appendControllerSettings(item, controller);
         item.append(element('small', description || pathGuide(this.#fmt, row)));
-        this.#appendMeshAction(item, row);
+        this.#meshWarnings.appendSettings(item, row);
         return item;
       }));
-      this.#meshActions(list);
+      this.#meshWarnings.syncSettings(list);
     }
 
     #showStatus() {
@@ -12151,12 +12186,12 @@
         }
         const context = meshCoverage(this.#fmt, row);
         if (context) item.append(element('small', context));
-        this.#appendMeshAction(item, row);
+        this.#meshWarnings.appendSettings(item, row);
         return item;
       }));
       zigbeeGuide(this.$('zigbee-guide'), zigbeeTerms);
       matterGuide(this.$('matter-guide'), matterTerms);
-      this.#meshActions(preview);
+      this.#meshWarnings.syncSettings(preview);
     }
 
     #overview(data, online, model, focused) {
@@ -12166,7 +12201,7 @@
       const { wifi, paths, mesh, setup, wifiCount, bleCount, hasPower, sensors } = model;
       // Check focused warnings before the setup preview replaces its links.
       const status = meshStatus(this.#fmt, online && paths ? paths : [], online ? mesh.length : 0);
-      this.#meshOutages(status.outages);
+      this.#meshWarnings.update(status.outages);
       this.#coverageLinks(model, online);
       this.#compareSurveys(online ? surveyComparison(model.observers) : []);
       const hasSurvey = model.surveySource || model.observers.radioSource;
@@ -14429,7 +14464,7 @@
       }
       this.#text('paths-note', notes.join(' '));
       this.$('paths-note').hidden = !notes.length;
-      if (matches.has('mesh_cache')) this.#meshActions(table);
+      if (matches.has('mesh_cache')) this.#meshWarnings.syncSettings(table);
       table.hidden = !count;
       // Keep one native link per destination. Place it inside the first
       // matching explanation so it stays out of the report search text.
@@ -14478,7 +14513,9 @@
       } else if (!validSignal && !gap) {
         const guide = element('div', pathGuide(this.#fmt, row, controller, options));
         guide.className = 'muted path-guide';
-        if (row.kind === 'mesh_cache') this.#appendMeshAction(guide, row, row.state === 'disabled' && options.providers.has(row));
+        if (row.kind === 'mesh_cache') {
+          this.#meshWarnings.appendSettings(guide, row, row.state === 'disabled' && options.providers.has(row));
+        }
         source.append(guide);
       }
       return source;
@@ -14628,7 +14665,7 @@
       const sensorAction = table.contains(active) && active.classList.contains('sensor-action');
       const actionSource = sensorAction && active.closest('tr').dataset.signalAlias;
       const selected = table.querySelector('[data-signal-alias][aria-current]');
-      const selectedOutage = table.querySelector('[data-mesh-outage][aria-current]')?.dataset.meshOutage;
+      const selectedOutage = this.#meshWarnings.selectedKey;
       const restoreSignal = !sensorAction && selected?.contains(active);
       const timeFocus = table.contains(active) && active.classList.contains('signal-time-toggle')
         ? active.closest('tr').dataset.currentSignal : null;
@@ -14686,7 +14723,7 @@
       else this.#checkReviewRoster();
       this.#scannerReviewKind = kind;
       this.#pathScannerGroup = group;
-      const sameOutage = selectedOutage && outageReport(table, selectedOutage);
+      const sameOutage = selectedOutage && this.#meshWarnings.report(selectedOutage);
       if (sameOutage) sameOutage.setAttribute('aria-current', 'true');
       this.#filterPaths();
       if (sameOutage?.hidden) sameOutage.removeAttribute('aria-current');

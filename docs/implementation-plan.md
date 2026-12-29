@@ -8,8 +8,8 @@ reviewed support profile for a physical spectrum receiver.
 
 **Next engineering change**
 
-Separate warning selection and recovery from
-the main panel class in [UI-3](#ui-3-receiver-reports). Start the
+Check the [UI-3 warning extraction](#ui-3-receiver-reports) against its
+control before moving report filtering out of the panel. Start the
 [usability study](#ux-1-first-use-and-accessibility) as soon as a consenting
 new user is available. If a session reveals a misleading reading, fix it
 ahead of structural work. Do not wait for hardware to improve the passive
@@ -104,6 +104,20 @@ has 15,379 lines. `SpectrumPanel` starts 5,386 lines from the end. The main
 the [focused suites](../tests/panel/) were introduced. This raises the
 cost of reviewing one interaction. It does not measure browser speed.
 
+**Warning extraction in development.** `MeshWarnings` now owns shortcut
+identity, replacement notices, current report lookup and settings link
+placement. The panel still decides when to refresh, which rows a viewer
+can see and how to navigate. Check revisions before replacing any rows.
+Otherwise a new controller in the same slot can inherit the old focus.
+
+The [focused suite](../tests/panel/mesh-warnings.mjs) preserves the 19
+original cases unchanged. All 19 and a new search restoration case passed
+on both sides of the extraction. The new case opens a hidden Matter report,
+replaces it, follows the notice and uses Escape to restore the previous
+Z-Wave search. Verify the full test name list, hosted Chrome and the
+[matched workloads](verification.md#comparing-hosted-runners) on the
+pushed commit before step 4. Keep row ordering in a separate change.
+
 1. Capture the current warning behavior. Move the related tests to a
    focused mesh suite imported by the existing entry point. Compare test
    names and counts before and after the move. Keep the existing harness.
@@ -130,9 +144,9 @@ alternated two revisions on each runner. The 89-row report test retained
 on AMD64 and 98.2 to 75.3 ms on ARM64 between 7a26acf and 92571e2.
 These are jsdom results. They exclude browser layout and paint.
 
-For UI-3, compare against **92571e2** as well as the historical control.
-The workflow currently fixes the older control in its script. Use the same
-fixture, Node version, lockfile and runner for both sides. Alternate the
+For UI-3, the workflow compares against **92571e2** as well as the
+historical control. Use the same fixture, Node version, lockfile and
+runner for both sides. Alternate the
 order for at least three pairs. Keep all samples, including failures.
 Investigate any repeatable p95 or peak memory increase over 20% before
 accepting the change. Never trade away an assertion for speed.

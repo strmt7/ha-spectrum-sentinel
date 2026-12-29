@@ -48,17 +48,23 @@ jobs:
           measure() {
             git show "$1:$panel" > "$panel"
             printf 'Revision %s, panel %s\n' "$1" "$(git hash-object "$panel")"
-            # The older panels predate the separate scanner removal test.
+            # Run each workload in a fresh process so peak RSS belongs to that workload.
             node --max-old-space-size=384 --test-name-pattern='^report search follows' \
               benchmarks/report_search.mjs < "$RUNNER_TEMP/reports.json" | tee "$RUNNER_TEMP/sample.log"
             grep -q '"retained_per_poll":88,"requests":22,' "$RUNNER_TEMP/sample.log"
+            if [[ "$2" == warnings ]]; then
+              node --max-old-space-size=384 --test-name-pattern='^mesh warning replacement' \
+                benchmarks/report_search.mjs < "$RUNNER_TEMP/reports.json" | tee "$RUNNER_TEMP/warnings.log"
+              grep -q '"replacements":21,"requests":22,' "$RUNNER_TEMP/warnings.log"
+            fi
           }
           compare() {
             for pair in 1 2 3 4; do
-              if (( pair % 2 )); then measure "$1"; measure "$2"
-              else measure "$2"; measure "$1"; fi
+              if (( pair % 2 )); then measure "$1" "$3"; measure "$2" "$3"
+              else measure "$2" "$3"; measure "$1" "$3"; fi
             done
           }
-          # The original cross-run timing change, then the current panel.
-          compare d61393235f971fc21da5545a826dd46ee2d0cbdb 31f63ae5810b8c6ebc05dae88ebbd879640e6a9c
-          compare 7a26acfe3df7b7242df357c6f61d760d04d0a5be "$GITHUB_SHA"
+          # Historical controls predate warning recovery. Only the UI-3 pair can exercise it.
+          compare d61393235f971fc21da5545a826dd46ee2d0cbdb 31f63ae5810b8c6ebc05dae88ebbd879640e6a9c search
+          compare 7a26acfe3df7b7242df357c6f61d760d04d0a5be "$GITHUB_SHA" search
+          compare 92571e2e998b331938f13e9cdb873043a4421224 "$GITHUB_SHA" warnings
