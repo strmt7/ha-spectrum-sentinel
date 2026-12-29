@@ -84,6 +84,31 @@ test('radio refresh updates only changed values, clears old measurements and ret
     root.getElementById(cell.headers).textContent === cell.dataset.label));
 });
 
+test('radio preview separates channel and time labels as reports change', async t => {
+  const timers = controlTimers(t);
+  const source = { ...sample(), center_hz: 868100001, bandwidth_hz: 125000, window_s: 2.25 };
+  const { root, setViewer } = mount(t, () => ({ ...empty, radio_sources: [{ ...source }] }));
+  await tick();
+  const facts = root.querySelector('#radio-preview small');
+  const labels = () => [...facts.children].map(node => node.textContent);
+  const format = number_format => setViewer(adminViewer, true, { locale: { number_format } });
+  format('comma_decimal');
+  assert.deepEqual(labels(), ['868.100001 MHz', '125 kHz wide', '2 s ago', '2.25 s window']);
+  const channel = facts.firstElementChild;
+  source.measured_at -= 3;
+  await timers.advance(1);
+  assert.equal(facts.firstElementChild, channel);
+  assert.equal(labels()[2], '5 s ago');
+  format('decimal_comma');
+  assert.deepEqual(labels(), ['868,100001 MHz', '125 kHz wide', '5 s ago', '2,25 s window']);
+  delete source.center_hz;
+  delete source.bandwidth_hz;
+  delete source.window_s;
+  await timers.advance(1);
+  assert.deepEqual(labels(), ['5 s ago']);
+  assert.doesNotMatch(facts.textContent, /MHz|wide|window|·/);
+});
+
 test('moving a radio never disconnects the focused shortcut or table row', async t => {
   const timers = controlTimers(t);
   const data = { ...empty, radio_sources: ['a','b','c','d'].map(id => ({ ...sample(), id })) };

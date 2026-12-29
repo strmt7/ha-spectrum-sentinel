@@ -5229,6 +5229,9 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
       !preview.textContent.includes('125 kHz') || !/Loss 0[.,]02%/.test(preview.textContent) ||
       !preview.textContent.includes('Busy 0%') || root.querySelector('#measure-power').textContent !== 'No report')
     return next('Ambiguous or clipped external telemetry');
+  if (preview.firstElementChild.querySelectorAll('small span').length !== 4 ||
+      preview.lastElementChild.querySelectorAll('small span').length !== 2)
+    return next('Missing channel or timing labels');
   for (const span of preview.querySelectorAll('span')) {
     const range = document.createRange();
     range.selectNodeContents(span);
@@ -5244,6 +5247,7 @@ root.querySelector('#go-sources').click();
 const target = root.querySelector('[data-current-radio]');
 const table = root.querySelector('#radio-table');
 const box = target.getBoundingClientRect();
+const column = target.cells[0].firstElementChild.getBoundingClientRect().left;
 return root.activeElement === table && target.textContent.includes('relay-north') &&
   table.scrollWidth <= table.clientWidth + 1 && box.bottom > 0 && box.top < innerHeight &&
   box.height <= table.clientHeight + 1 && root.getElementById('radio-medium').textContent === 'Radio label' &&
@@ -5251,8 +5255,12 @@ return root.activeElement === table && target.textContent.includes('relay-north'
   [...target.cells].every(cell => {
     const header = root.getElementById(cell.headers);
     const label = getComputedStyle(cell, '::before');
+    const value = cell.firstElementChild.getBoundingClientRect();
+    const bounds = cell.getBoundingClientRect();
     const words = header.textContent.split(' ').length;
     return header.scope === 'col' && label.content.includes(header.textContent) &&
+      Math.abs(value.left - column) < 1 && value.left > bounds.left + parseFloat(label.width) &&
+      value.top < bounds.top + parseFloat(label.lineHeight) && value.right <= bounds.right + 1 &&
       parseFloat(label.height) <= words * parseFloat(label.lineHeight) + 1 &&
       cell.scrollWidth <= cell.clientWidth + 1;
   });
@@ -13681,7 +13689,14 @@ const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
 const help = root.getElementById('radio-help');
 help.scrollIntoView({block:'center', behavior:'instant'});
 const notes = [...help.querySelectorAll('[data-metric]')].filter(note => note.getClientRects().length);
+const snr = help.querySelector('[data-metric="snr_db"]').lastChild;
+const start = snr.textContent.indexOf('0 dB');
+if (start < 0) return false;
+const unit = document.createRange();
+unit.setStart(snr, start);
+unit.setEnd(snr, start + 4);
 return help.open && root.activeElement === help.querySelector('summary') &&
+  unit.getClientRects().length === 1 &&
   root.activeElement.offsetHeight >= 44 && help.scrollWidth <= help.clientWidth + 1 &&
   notes.map(note => note.dataset.metric).join() === 'rssi_dbm,snr_db,lqi,busy_pct,loss_pct' &&
   document.documentElement.scrollWidth <= innerWidth + 1;

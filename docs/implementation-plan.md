@@ -158,6 +158,19 @@ mutations in either item. All 46 focused checks passed. The local
 scanner workload retained all 40 radio cells on removal and return.
 The [comparison](verification.md#comparing-hosted-runners) runs separately
 from the regular checks.
+The [matched jobs at 6859600](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52497530122)
+did not reproduce the original jump. The [measured comparison](verification.md#comparing-hosted-runners)
+found lower refresh medians in all four pairs on each architecture.
+The [Chrome test](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52497530166/job/162410819153)
+kept the same shortcut and selected radio focused without a blur.
+
+**Reading a radio on a phone.** At 320 pixels and enlarged text,
+`external-large-text-phone` shows a separator stranded before the age.
+In `external-selected-phone` every label sits above its value despite
+the two-column rule. Check [selector precedence](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_cascade/Specificity)
+and verify actual cell positions. Keep the time, channel and each
+measurement together where space permits. Recheck the SNR example in
+`external-help-phone`, wide and narrow tables, search and keyboard return.
 
 Keep release and upstream review separate.
 The next work is a quality review of the app and repository. Use the

@@ -181,6 +181,35 @@ process memory on Linux, so its digest can differ between machines.
 Keep the raw timings in the run log. No timing threshold determines
 whether a build passes.
 
+[Run 52497530122](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52497530122)
+completed 16 processes per architecture. The original 36.7 to
+99.8 ms change between ARM64 jobs did not recur on a single runner.
+Its cause remains unknown. These are jsdom refresh times in milliseconds
+on Node 26.15.1. The measurements exclude layout and paint.
+
+| Panel | ARM64 p50 | ARM64 p95 | AMD64 p50 | AMD64 p95 |
+| --- | ---: | ---: | ---: | ---: |
+| d613932 | 96.55 | 99.82 | 49.71 | 53.29 |
+| 31f63ae | 95.74 | 104.27 | 48.60 | 53.96 |
+| 7a26acf | 96.07 | 101.93 | 48.35 | 53.33 |
+| 6859600 | 73.27 | 79.48 | 34.97 | 38.12 |
+
+In the second comparison refresh medians fell in all eight pairs.
+Search edits took about 12 ms on ARM64 and 7 ms on AMD64 with both
+panels. Do not extrapolate these timings to an installed Home Assistant
+server. The browser does the work of rendering the panel.
+
+### Radio readings on a phone
+
+In the 320 pixel Chrome exercise with 125% text, check
+`external-large-text-phone` for separate frequency, width, age and
+window values. Each short value should fit on a single line. Open
+**View radio details** and check the first live report. All five
+values should start in the same column next to their labels. Open
+**What do these readings mean?** and check that 0 dB stays together.
+Test with the actual width of the value and generated label as well
+as the table’s [column headers](https://www.w3.org/WAI/tutorials/tables/one-header/).
+
 ### Receiver row identity
 
 The panel compares incoming reports with the rows still in the table.

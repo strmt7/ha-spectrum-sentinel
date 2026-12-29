@@ -1052,8 +1052,7 @@
     if (!item.childElementCount) {
       item.append(radioButton(report, true), element('small', ''), element('div', ''));
     }
-    const timing = [...report.channel, ...report.timing].join(' · ');
-    if (item.children[1].textContent !== timing) item.children[1].textContent = timing;
+    radioLines(item.children[1], 'span', [...report.channel, ...report.timing]);
     radioLines(item.lastElementChild, 'span', report.readings.map(reading => reading.text));
   }
 
@@ -2547,8 +2546,9 @@
       }
       :is(#radio-rows, #coverage-rows) tr[aria-current] { background: var(--wash); box-shadow: inset 3px 0 var(--wave); }
       :is(#radio-rows, #coverage-rows) tr:focus { outline: 2px solid var(--wave); outline-offset: -2px; box-shadow: none; }
-      #radio-preview small { color: var(--muted); line-height: 1.4; font-size: var(--note); text-wrap: pretty; }
-      #radio-preview li > div { display: flex; flex-wrap: wrap; gap: .35rem .85rem; font-variant-numeric: tabular-nums; }
+      #radio-preview li > :is(small, div) { display: flex; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+      #radio-preview small { color: var(--muted); line-height: 1.4; font-size: var(--note); gap: .125rem .75rem; }
+      #radio-preview li > div { gap: .35rem .85rem; }
       #radio-preview span { max-width: 100%; }
       #coverage-rows .radio-facts { display: flex; flex-wrap: wrap; gap: .25rem .75rem; margin-top: .3rem;
         font-weight: 400; font-variant-numeric: tabular-nums; }
@@ -2892,16 +2892,16 @@
         #paths-table, #radio-table, #wifi-link-table, #wifi-table { max-height: 60vh; }
         :is(#radio-table, #wifi-link-table) > table,
         :is(#radio-rows, #wifi-link-rows), :is(#radio-rows, #wifi-link-rows) > tr,
-        :is(#radio-rows, #wifi-link-rows) > tr > td { display: block; }
+        #wifi-link-rows > tr > td { display: block; }
         :is(#radio-rows, #wifi-link-rows) > tr { padding: .7rem 0; border-bottom: 1px solid var(--line); }
         #wifi-link-rows .link-state::before { display: none; }
         #wifi-link-rows td.link-state { padding-top: 0; }
         :is(#radio-rows, #wifi-link-rows) > tr > td { border: 0; padding: .35rem .25rem; line-height: 1.4; }
         :is(#radio-rows, #wifi-link-rows) > tr > td::before { content: attr(data-label) / ""; display: block; color: var(--muted); font-weight: 650; }
-        #radio-rows td { display: grid; grid-template-columns: min(5.1rem, 36%) minmax(0, 1fr);
+        #radio-rows > tr > td { display: grid; grid-template-columns: min(5.1rem, 36%) minmax(0, 1fr);
           column-gap: .5rem; padding-block: .25rem; font-variant-numeric: tabular-nums; }
-        #radio-rows td::before { align-self: start; font-size: var(--note); }
-        #radio-rows td:first-child { font-weight: 650; color: var(--wave); }
+        #radio-rows > tr > td::before { align-self: start; font-size: var(--note); }
+        #radio-rows > tr > td:first-child { font-weight: 650; color: var(--wave); }
         #paths-table :is(table, tbody, tr, td) { display: block; }
         #paths-table thead, #radio-table thead, #wifi-link-table > table > thead {
           position: absolute; width: 1px; height: 1px; overflow: hidden;
@@ -3752,16 +3752,16 @@
         <button type="button" class="secondary" id="radio-back" hidden>Back to overview</button>
         <details id="radio-help" class="muted">
           <summary>What do these readings mean?</summary>
-          <p>The sender supplies the radio label. It may name a network or signal type.</p>
+          <p>The radio label comes from the sender. It can name a network or a signal type.</p>
           <p data-metric="rssi_dbm"><strong>RSSI</strong> is the received signal strength. On one receiver, −60 dBm is stronger than −80 dBm.</p>
-          <p data-metric="snr_db"><strong>SNR</strong> compares the signal with background noise. Below 0 dB, the signal is weaker than the noise.</p>
+          <p data-metric="snr_db"><strong>SNR</strong> compares the signal with background noise. Below 0 dB, the noise is stronger.</p>
           <p data-metric="noise_dbm"><strong>Noise</strong> is the background level the receiver reports. Different radios may estimate it differently.</p>
           <p data-metric="lqi"><strong>LQI</strong> is a link quality score. Check the receiver’s scale before comparing devices.</p>
-          <p data-metric="busy_pct"><strong>Busy</strong> is the share of time the receiver found the channel in use.</p>
-          <p data-metric="retry_pct"><strong>Retries</strong> are repeat attempts to send the same data.</p>
+          <p data-metric="busy_pct"><strong>Busy</strong> shows how much of the time the channel was in use.</p>
+          <p data-metric="retry_pct"><strong>Retries</strong> are attempts to send the same data again.</p>
           <p data-metric="loss_pct"><strong>Loss</strong> is the share of traffic reported as lost.</p>
-          <p id="radio-window" hidden>Percentages cover the time window under Last report. If the radio reports 0%, you’ll see it here.</p>
-          <p id="radio-expiry" hidden>Readings expire after 45 seconds. The source, label and age stay visible.</p>
+          <p id="radio-window" hidden>Percentages cover the window under <strong>Last report</strong>. Missing readings are left out. A reported zero appears as 0%.</p>
+          <p id="radio-expiry" hidden>After 45 seconds, the readings expire. You can still see the source, radio label and age.</p>
         </details>
       </section>
       <section class="sheet coverage" id="mesh-history" aria-labelledby="mesh-title" hidden>
