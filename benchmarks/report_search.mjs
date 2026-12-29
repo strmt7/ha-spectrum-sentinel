@@ -110,6 +110,9 @@ test('losing and regaining the scanner group keeps all 66 later reports mounted'
   const { root, requests } = mount(t, () => structuredClone(current), {}, false, 'sources');
   await tick();
   const body = root.getElementById('coverage-rows');
+  const radios = root.getElementById('radio-rows');
+  const cells = [...radios.querySelectorAll('td')];
+  assert.equal(cells.length, 40);
   const rows = [...body.children];
   const later = rows.slice(rows.findIndex(row => row.dataset.pathKind === 'mesh_cache'));
   assert.equal(later.length, 66);
@@ -123,6 +126,9 @@ test('losing and regaining the scanner group keeps all 66 later reports mounted'
     const offset = body.children.length - later.length;
     assert.equal(offset, current === missing ? 6 : 23);
     assert.equal(later.filter((row, i) => row.isConnected && body.children[offset + i] === row).length, 66);
+    const refreshed = radios.querySelectorAll('td');
+    assert.equal(refreshed.length, cells.length);
+    assert.ok(cells.every((cell, i) => cell.isConnected && cell === refreshed[i]), 'Replaced a radio cell');
     assert.equal(root.activeElement, toggle);
     assert.ok(times.isConnected);
   }

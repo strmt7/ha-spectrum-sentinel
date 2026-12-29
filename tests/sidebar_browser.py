@@ -8794,6 +8794,61 @@ def check_adapter_help(root, session, post, output):
     )
 
 
+def check_radio_reorder(post):
+    """Keep the same shortcut and selected radio mounted when reports change order."""
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[arguments.length - 1];
+const scenario = {moreRadios:true};
+const root = loadFixture('external', true, scenario).shadowRoot;
+const get = id => root.getElementById(id);
+const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+(async () => {
+  await frame();
+  const toggle = get('radio-toggle');
+  toggle.click();
+  const preview = get('radio-preview');
+  const button = preview.lastElementChild.querySelector('button');
+  const body = get('radio-rows');
+  const row = body.lastElementChild;
+  const cells = [...row.cells];
+  let blurs = 0;
+  const blur = () => blurs++;
+  button.focus();
+  button.scrollIntoView({block:'center', behavior:'instant'});
+  button.addEventListener('blur', blur);
+  scenario.reverseReports = true;
+  get('refresh').click();
+  await frame();
+  button.removeEventListener('blur', blur);
+  if (blurs || root.activeElement !== button || !preview.firstElementChild.contains(button) ||
+      !button.textContent.includes('garden-east') || button.closest('[hidden]')) return 'Shortcut moved out of focus';
+  button.click();
+  await frame();
+  if (root.activeElement !== row || body.firstElementChild !== row) return 'Wrong report opened';
+  row.addEventListener('blur', blur);
+  scenario.reverseReports = false;
+  get('refresh').click();
+  await frame();
+  const box = row.getBoundingClientRect(), table = get('radio-table').getBoundingClientRect();
+  if (blurs || root.activeElement !== row || body.lastElementChild !== row ||
+      row.getAttribute('aria-current') !== 'true' || !row.textContent.includes('RSSI -89 dBm') ||
+      !cells.every((cell, i) => row.cells[i] === cell) ||
+      box.bottom <= Math.max(24,table.top) || box.top >= Math.min(table.bottom,innerHeight))
+    return {box, table, blurs, focus:root.activeElement?.id};
+  return 'ok';
+})().then(done).catch(error => done(String(error)));
+""",
+            "args": [],
+        },
+    )
+    if result != "ok":
+        raise AssertionError(f"Radio focus during reorder at 320px. {result}")
+    print("PASS: radio shortcut, cells and focus retained across reorder at 320px")
+
+
 def check_report_search(root, session, post, output):
     """Keep an active search through an empty snapshot at enlarged phone size."""
     post(
@@ -13603,6 +13658,7 @@ return root.activeElement === table && rows.length === 1 &&
         )
     save_capture(output / "mesh-search-phone.png", screenshot(root, session, 320, 1080))
     print("PASS: exact Matter server and channel with keyboard at 320 CSS pixels")
+    check_radio_reorder(post)
     result = post("/execute/async", {"script": EXTERNAL, "args": []})
     if result != "ok":
         raise AssertionError(result)

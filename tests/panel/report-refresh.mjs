@@ -32,6 +32,89 @@ async function setup(t, ...rows) {
   return { ...panel, data, poll, get, body: get('coverage-rows') };
 }
 
+test('radio refresh updates only changed values, clears old measurements and retains headers', async t => {
+  const timers = controlTimers(t);
+  const source = { ...sample(), center_hz: 868100001, bandwidth_hz: 125000,
+    window_s: 2.25, metrics: { rssi_dbm: -84, snr_db: 1.5, loss_pct: 0 } };
+  const data = { ...empty, radio_sources: [source] };
+  const { root, setViewer } = mount(t, () => structuredClone(data));
+  await tick();
+  const row = root.querySelector('#radio-rows tr');
+  const item = root.querySelector('#radio-preview li');
+  const cells = [...row.cells];
+  const changes = [];
+  const observer = new dom.window.MutationObserver(records => changes.push(...records));
+  t.after(() => observer.disconnect());
+  for (const node of [row, item]) observer.observe(node, { subtree: true, childList: true, characterData: true, attributes: true });
+  await timers.advance(1);
+  assert.equal(changes.length, 0, 'unchanged radio caused DOM writes');
+  data.at += 4;
+  await timers.advance(1);
+  assert.ok(changes.length && changes.every(({ target }) =>
+    cells[4].contains(target) || item.querySelector('small').contains(target)));
+  assert.match(cells[4].textContent, /6 s ago/);
+  assert.match(item.textContent, /6 s ago/);
+  changes.length = 0;
+  source.metrics.rssi_dbm = -73;
+  await timers.advance(1);
+  assert.ok(changes.length && changes.every(({ target }) =>
+    cells[3].contains(target) || item.lastElementChild.contains(target)));
+  setViewer(adminViewer, true, { locale: { number_format: 'decimal_comma' } });
+  for (const node of [row, item]) assert.match(node.textContent, /RSSI -73 dBm.*SNR 1,5 dB.*Loss 0%/);
+  source.metrics = { lqi: 0 };
+  delete source.window_s;
+  delete source.bandwidth_hz;
+  await timers.advance(1);
+  for (const node of [row, item]) {
+    assert.match(node.textContent, /LQI 0/);
+    assert.doesNotMatch(node.textContent, /RSSI|SNR|Loss|wide|window/);
+  }
+  source.state = 'stale';
+  await timers.advance(1);
+  assert.ok(!item.isConnected && row.isConnected);
+  assert.equal(cells[2].textContent, '—');
+  assert.equal(cells[3].textContent, '—');
+  assert.match(cells[4].textContent, /Stale/);
+  source.state = 'fresh';
+  source.metrics = { noise_dbm: -96, lqi: 11 };
+  await timers.advance(1);
+  assert.match(cells[3].textContent, /Noise -96 dBm.*LQI 11/);
+  assert.doesNotMatch(row.textContent, /Stale|—|RSSI/);
+  assert.ok(cells.every((cell, index) => cell === row.cells[index] &&
+    root.getElementById(cell.headers).textContent === cell.dataset.label));
+});
+
+test('moving a radio never disconnects the focused shortcut or table row', async t => {
+  const timers = controlTimers(t);
+  const data = { ...empty, radio_sources: ['a','b','c','d'].map(id => ({ ...sample(), id })) };
+  const { root } = mount(t, () => structuredClone(data));
+  await tick();
+  root.getElementById('radio-toggle').click();
+  const preview = root.getElementById('radio-preview');
+  const body = root.getElementById('radio-rows');
+  const button = preview.lastElementChild.querySelector('button');
+  const row = body.lastElementChild;
+  for (const list of [preview, body]) Object.defineProperty(list, 'moveBefore', { value: undefined });
+  for (const [list, focused] of [[preview, button], [body, row]]) {
+    if (list === body) button.click();
+    else button.focus();
+    await tick();
+    assert.equal(root.activeElement, focused);
+    const removed = [];
+    const observer = new dom.window.MutationObserver(records => {
+      for (const change of records) removed.push(...change.removedNodes);
+    });
+    observer.observe(list, { childList: true });
+    data.radio_sources.reverse();
+    await timers.advance(1);
+    observer.disconnect();
+    assert.equal(root.activeElement, focused);
+    assert.ok(!removed.some(item => item.contains(focused)), list.id);
+    assert.deepEqual([...list.children].map(node => node.dataset.key),
+      data.radio_sources.map(source => source.id + '/' + source.medium));
+  }
+});
+
 test('report refresh updates ages without disconnecting unchanged controls or losing expanded times', async t => {
   const ble = scanner();
   const { root, data, body, poll, requests } = await setup(t, powerPath('Loft', 1), ble, sensor(), radio());

@@ -135,6 +135,29 @@ after a refresh, and the enlarged phone layout.
 The [regression test](../tests/panel/review-lifetime.mjs) reproduced
 the false empty state with two unfamiliar results. All 44 focused
 checks passed after counting them separately.
+At [7a26acf](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52494407400)
+all 720 panel tests passed. The 320 pixel test showed one unfamiliar
+status and two known results, then cleared the notice on refresh.
+All four Core jobs passed and all 327 files matched the GitHub archive.
+
+**Radio readings during a refresh.** On the same 89-row workload,
+ARM64 refresh medians ranged from 35.9 to 99.8 ms across nine runs.
+A local [CPU profile](https://nodejs.org/api/cli.html#--cpu-prof)
+showed repeated shadow tree lookups and replacement of unchanged
+radio cells. Separate jsdom costs from actual DOM changes. Measure
+cell replacement when one Bluetooth reading changes. Test ages, labels,
+expiry, duplicates and removal. Keep the keyboard on the same radio
+when another report moves or arrives. Check the three-report cutoff,
+the disclosure button and [focus order](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html)
+in Chrome. Compare both revisions on the same runner before drawing
+conclusions about ARM64.
+The [DOM cases](../tests/panel/report-refresh.mjs) caught 22 changes
+on one unchanged radio and removal of the focused control. After
+separating the preview and table renderers, that update produced no
+mutations in either item. All 46 focused checks passed. The local
+scanner workload retained all 40 radio cells on removal and return.
+The [comparison](verification.md#comparing-hosted-runners) runs separately
+from the regular checks.
 
 Keep release and upstream review separate.
 The next work is a quality review of the app and repository. Use the

@@ -1022,6 +1022,55 @@
     button.setAttribute('aria-label', 'View readings for ' + label);
     return button;
   }
+
+  // radioReports has already removed duplicate sources. Reuse only
+  // mounted rows for the same source and medium, never a former index.
+  function radioItems(list, reports, tag, active, update) {
+    const mounted = new Map(Array.from(list.children, item => [item.dataset.key, item]));
+    const items = reports.map(report => {
+      let item = mounted.get(report.key);
+      if (!item) {
+        item = element(tag, '');
+        item.dataset.key = report.key;
+      }
+      update(item, report);
+      return item;
+    });
+    orderRows(list, items, active?.closest(tag));
+  }
+
+  function radioLines(parent, tag, lines) {
+    while (parent.childElementCount > lines.length) parent.lastElementChild.remove();
+    lines.forEach((text, index) => {
+      const line = parent.children[index];
+      if (!line) parent.append(element(tag, text));
+      else if (line.textContent !== text) line.textContent = text;
+    });
+  }
+
+  function radioPreview(item, report) {
+    if (!item.childElementCount) {
+      item.append(radioButton(report, true), element('small', ''), element('div', ''));
+    }
+    const timing = [...report.channel, ...report.timing].join(' · ');
+    if (item.children[1].textContent !== timing) item.children[1].textContent = timing;
+    radioLines(item.lastElementChild, 'span', report.readings.map(reading => reading.text));
+  }
+
+  function radioRow(tr, report, headers) {
+    if (!tr.cells.length) {
+      tr.tabIndex = -1;
+      headers.forEach(() => tr.insertCell().append(element('div', '')));
+      labelTableRow(tr, headers);
+    }
+    tr.toggleAttribute('data-current-radio', report.fresh);
+    const cells = [[report.id], [report.medium], report.channel, report.readings.map(reading => reading.text),
+      report.fresh ? report.timing : ['Stale', ...report.timing]];
+    cells.forEach((lines, index) => {
+      radioLines(tr.cells[index].firstElementChild, 'div', lines.length ? lines : ['—']);
+    });
+  }
+
   const validChannel = (center, width) => boundedInt(center, 1, 1e12) && boundedInt(width, 1, 2e12) &&
     width < 2 * center && 2 * center + width <= 2e12;
   const validWindow = seconds => Number.isFinite(seconds) && seconds >= .001 && seconds <= 300;
@@ -13394,6 +13443,13 @@
     }
 
     #radio(reports, fresh, primary) {
+      const preview = this.$('radio-preview');
+      const body = this.$('radio-rows');
+      const table = this.$('radio-table');
+      const active = this.shadowRoot.activeElement;
+      const fromPreview = preview.contains(active);
+      const fromTable = body.contains(active);
+      const wasVisible = (fromPreview || fromTable) && reportInView(active, table);
       this.$('radio-telemetry').hidden = !reports.length;
       const help = this.$('radio-help');
       if (!reports.length) {
@@ -13412,63 +13468,24 @@
           button.onclick = () => this.#inspectSource('radio-table', this.$('overview-radio'));
           status.replaceChildren(button);
         }
-        button.textContent = 'View ' + this.#fmt.num(fresh.length) + (fresh.length === 1 ? ' current report' : ' current reports');
+        const label = 'View ' + this.#fmt.num(fresh.length) + (fresh.length === 1 ? ' current report' : ' current reports');
+        if (button.textContent !== label) button.textContent = label;
       } else {
         if (status.contains(this.shadowRoot.activeElement)) this.$('go-sources').focus({ preventScroll: true });
         status.textContent = reports.length ? 'Stale · waiting for a new report' : '';
       }
       this.$('overview-radio-row').hidden = !reports.length;
-      const preview = this.$('radio-preview');
-      const body = this.$('radio-rows');
-      const active = this.shadowRoot.activeElement;
-      const fromPreview = preview.contains(active);
-      const fromTable = body.contains(active);
       preview.hidden = !primary || !fresh.length;
-      this.#radioItems(preview, preview.hidden ? [] : fresh, 'li', (item, report) => {
-        if (!item.childElementCount) {
-          item.append(radioButton(report, true), element('small', ''), element('div', ''));
-        }
-        item.children[1].textContent = [...report.channel, ...report.timing].join(' · ');
-        item.lastElementChild.replaceChildren(...report.readings.map(reading => element('span', reading.text)));
-      });
+      radioItems(preview, preview.hidden ? [] : fresh, 'li', active, radioPreview);
       const toggle = this.$('radio-toggle');
       this.#showRadios(toggle.getAttribute('aria-expanded') === 'true');
-      const headers = this.$('radio-table').querySelectorAll('th');
-      this.#radioItems(body, reports, 'tr', (tr, report) => {
-        tr.tabIndex = -1;
-        tr.toggleAttribute('data-current-radio', report.fresh);
-        const cells = [[report.id], [report.medium], report.channel, report.readings.map(reading => reading.text),
-          report.fresh ? report.timing : ['Stale', ...report.timing]];
-        tr.replaceChildren(...cells.map(lines => {
-          const cell = element('td', '');
-          const values = element('div', lines.length ? '' : '—');
-          values.append(...lines.map(text => element('div', text)));
-          cell.append(values);
-          return cell;
-        }));
-        labelTableRow(tr, headers);
-      });
-      if ((fromPreview || fromTable) && (this.shadowRoot.activeElement !== active || active.closest('[hidden]'))) {
+      const headers = table.querySelectorAll('th');
+      radioItems(body, reports, 'tr', active, (tr, report) => radioRow(tr, report, headers));
+      if (fromPreview || fromTable) {
         const fallback = fromPreview ? (toggle.hidden ? 'go-sources' : 'radio-toggle')
           : reports.length ? 'radio-table' : 'coverage-title';
-        const target = active.isConnected && !active.closest('[hidden]') ? active : this.$(fallback);
-        target.focus({ preventScroll: true });
-        target.scrollIntoView?.({ block: 'nearest' });
-      }
-    }
-
-    // Keep the focused control or row mounted during ordinary four-second refreshes.
-    #radioItems(container, reports, tag, update) {
-      const existing = new Map(Array.from(container.children, item => [item.dataset.key, item]));
-      const items = reports.map(report => {
-        const key = report.key;
-        const item = existing.get(key) ?? element(tag, '');
-        item.dataset.key = key;
-        update(item, report);
-        return item;
-      });
-      if (items.length !== container.childElementCount || items.some((item, i) => container.children[i] !== item)) {
-        container.replaceChildren(...items);
+        const same = active.isConnected && !active.closest('[hidden]') ? active : null;
+        restoreReportFocus(same, this.$(fallback), table, wasVisible);
       }
     }
 
@@ -13480,7 +13497,10 @@
       const open = expanded && !toggle.hidden;
       toggle.setAttribute('aria-expanded', String(open));
       this.#text('radio-toggle', open ? 'Show fewer reports' : 'Show all ' + this.#fmt.num(items.length) + ' reports');
-      for (let i = 0; i < items.length; i++) items[i].hidden = !open && i >= 3;
+      for (let i = 0; i < items.length; i++) {
+        const hide = !open && i >= 3;
+        if (items[i].hidden !== hide) items[i].hidden = hide;
+      }
       if (!preview.hidden) {
         const limit = !toggle.hidden && !open ? 'Showing ' + this.#fmt.num(3) + ' of ' + this.#fmt.num(items.length) + ' reports. ' : '';
         this.#text('trend-note', limit + 'Choose a source to see its report and what the numbers mean.');

@@ -149,6 +149,40 @@ The sensor button must keep focus, and the same open times and all
 66 reports must stay connected in order. The first workload still
 measures edits and refreshes independently of this check.
 
+The second workload also checks all 40 cells for eight radios. In
+the [DOM suite](../tests/panel/report-refresh.mjs), observe one
+unchanged radio’s shortcut and row with a [MutationObserver](https://developer.mozilla.org/en-US/docs/Web/API/MutationObserver).
+At 7a26acf a single identical snapshot caused 22 mutation records.
+Expect zero. Advancing time may change only the timing labels. A
+changed signal must leave the time and channel alone. Clear obsolete
+measurements on expiry and check the new units after recovery.
+Reverse the list while a shortcut or its row has focus. Verify both
+the older browser fallback and Chrome at 320 pixels. Restoring focus
+after a blur would miss a keyboard interruption.
+
+### Comparing hosted runners
+
+The [comparison workflow](../.github/workflows/report-comparison.yml)
+runs on request or when the workflow itself changes on main. Each
+architecture uses one job for both pairs of revisions. Compare
+[d613932](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52482839757)
+and [31f63ae](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52485341682)
+to investigate the change across ARM64 runners. Then compare
+[7a26acf](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52494407400)
+with the current panel. For each comparison, alternate AB, BA, AB, BA.
+Only the panel changes in the trial directory. The first workload is
+shared by all revisions. The regular Verification workflow runs both
+workloads on the current panel.
+
+Check all four pairs, the panel blob IDs, 22 requests, 88 unchanged
+receiver rows per poll and the median of each set of four process
+percentiles. Compare within each job. The fixture file includes
+process memory on Linux, so its digest can differ between machines.
+Keep the raw timings in the run log. No timing threshold determines
+whether a build passes.
+
+### Receiver row identity
+
 The panel compares incoming reports with the rows still in the table.
 Reuse requires one match in each snapshot. An alias alone is insufficient.
 The check includes the display format, setup guidance, separate radio readings,

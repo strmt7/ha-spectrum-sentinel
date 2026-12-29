@@ -919,6 +919,10 @@
           reference_db: [-76, -73, -71, -72, -71, -70, -72, -70, -69, -71, -71, -73, -72, -70, -75, -74, -76] },
       };
       const scoped = { ...data, view };
+      if (mode === 'external' && scenario.reverseReports) {
+        scoped.radio_sources = [...data.radio_sources].reverse();
+        scoped.receiver_paths = { ...data.receiver_paths, rows: [...data.receiver_paths.rows].reverse() };
+      }
       if (mode === 'link-traffic' && scenario.dual) {
         scoped.wifi_link = { state:'checked', checked_at:now - 2, links:[
           { id:'radio-3', state:'reported', link_revision:3, tid_stats:[{tid:0, failed:9}] },

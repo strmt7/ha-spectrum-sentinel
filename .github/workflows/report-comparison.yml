@@ -1,0 +1,64 @@
+name: Receiver report comparison
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/report-comparison.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: Compare panel revisions on ${{ matrix.runner }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.15.3'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26.15.1'
+          package-manager-cache: false
+      - name: Alternate panels on a single runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          node -p '[process.version, process.arch, require("node:os").cpus()[0].model]'
+          npm ci --ignore-scripts --no-audit --no-fund
+          python -B -m benchmarks.sidebar_load --mode reports > "$RUNNER_TEMP/reports.json"
+          sha256sum "$RUNNER_TEMP/reports.json" benchmarks/report_search.mjs package-lock.json
+          # Keep the driver, fixture, working directory and dependency tree fixed.
+          trial=$(mktemp -d "$PWD/trial.XXXXXXXX")
+          panel=custom_components/spectrum_observatory/panel.js
+          cp --parents tests/panel/{fixtures,harness}.mjs benchmarks/report_search.mjs "$trial"
+          cd "$trial"
+          mkdir -p "$(dirname "$panel")"
+          measure() {
+            git show "$1:$panel" > "$panel"
+            printf 'Revision %s, panel %s\n' "$1" "$(git hash-object "$panel")"
+            # The older panels predate the separate scanner removal test.
+            node --max-old-space-size=384 --test-name-pattern='^report search follows' \
+              benchmarks/report_search.mjs < "$RUNNER_TEMP/reports.json" | tee "$RUNNER_TEMP/sample.log"
+            grep -q '"retained_per_poll":88,"requests":22,' "$RUNNER_TEMP/sample.log"
+          }
+          compare() {
+            for pair in 1 2 3 4; do
+              if (( pair % 2 )); then measure "$1"; measure "$2"
+              else measure "$2"; measure "$1"; fi
+            done
+          }
+          # The original cross-run timing change, then the current panel.
+          compare d61393235f971fc21da5545a826dd46ee2d0cbdb 31f63ae5810b8c6ebc05dae88ebbd879640e6a9c
+          compare 7a26acfe3df7b7242df357c6f61d760d04d0a5be "$GITHUB_SHA"
