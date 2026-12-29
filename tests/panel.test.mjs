@@ -13796,11 +13796,14 @@ test('mesh limits distinguish device, gateway and integration entry budgets', as
     {...row, cache_limit:'nodes'}, {...row, cache_limit:'gateways'},
     {...row, family:'matter', cache_limit:'nodes', coverage:'partial', loaded:1, eligible:2, entry_states:[['setup_retry',1]]},
     {...row, family:'zwave', cache_limit:'registry'},
+    {...row, family:'matter', cache_limit:'first_server'},
+    {...row, family:'zwave', cache_limit:'devices'},
     {...row, family:'thread_router', cache_limit:'enabled_entries'}) }));
   await tick();
   const rows = root.querySelectorAll('[data-mesh-limit]');
-  assert.equal(rows.length, 5);
-  for (const [i, reason] of [/256 devices/, /one loaded ZHA gateway/, /256 nodes.*Retry scheduled/, /8 integration entries/, /4 enabled integration entries/].entries()) {
+  assert.equal(rows.length, 7);
+  for (const [i, reason] of [/256 devices/, /one loaded ZHA gateway/, /256 nodes.*Retry scheduled/, /8 integration entries/,
+    /only the first loaded Matter server/, /first 256 registered devices/, /4 enabled integration entries/].entries()) {
     assert.match(rows[i].textContent, reason);
   }
   assert.match(root.querySelector('#overview-mesh').textContent, /Some checks were skipped.*not loaded/);

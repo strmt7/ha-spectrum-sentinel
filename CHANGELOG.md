@@ -7,6 +7,10 @@ Assistant when prompted. A restart or a change to data sources clears
 the panel’s in-memory history and restarts baseline learning. Renaming
 the integration or saving unchanged settings keeps your events.
 
+- Mesh diagnostics now use Home Assistant's Matter and Z-Wave JS helpers.
+  With several Matter servers, readings come from the first loaded server.
+  Receiver reports explains this limit. Z-Wave JS keeps its controller
+  statistics without requiring extra sensors.
 - While settings reload, all five automation entities report
   **unavailable** until they have current readings.
 

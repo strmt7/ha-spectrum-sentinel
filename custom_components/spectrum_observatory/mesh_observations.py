@@ -37,6 +37,7 @@ MAX_COUNT = (1 << 53) - 1  # Exact integers on the sidebar wire.
 _ACCESS_ERRORS = (
     AttributeError,
     ImportError,
+    IndexError,
     KeyError,
     RuntimeError,
     TypeError,
@@ -468,53 +469,90 @@ def _read_zha(check, entries):
     return (zha_row(get_zha_gateway(check.hass)),)
 
 
+def _zwave_client(hass, entry):
+    """Resolve the controller via HA's device registry and Z-Wave helpers."""
+    from homeassistant.components.zwave_js.helpers import (
+        async_get_config_entry_from_node,
+        async_get_node_from_device_id,
+    )
+    from homeassistant.helpers import device_registry as dr
+
+    devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    for device in islice(devices, MAX_NODES):
+        if device.disabled_by is not None or device.via_device_id is not None:
+            continue
+        try:
+            node = async_get_node_from_device_id(hass, device.id)
+            if (
+                node.is_controller_node
+                and async_get_config_entry_from_node(hass, node) is entry
+                and node.client.driver.controller.own_node is node
+            ):
+                return node.client, False
+        except (ValueError, KeyError, IndexError, StopIteration):
+            # A device may have left the driver since registration.
+            continue
+    return None, len(devices) > MAX_NODES
+
+
 def _read_zwave(check, entries):
     for slot, entry in enumerate(entries, 1):
         source = f"Controller {slot}"
         client = None
         try:
-            client = entry.runtime_data.client
-            connected = client.connected
-            if connected is False:
-                yield check.warning("zwave", source, entry, client, closed=True)
+            client, limited = _zwave_client(check.hass, entry)
+            if limited:
+                yield _row("zwave", "partial", source=source, cache_limit="devices")
                 continue
-            if connected is True and client.driver is not None:
-                yield zwave_row(client.driver.controller, slot)
-                continue
-        except _ACCESS_ERRORS:
-            pass  # A companion can be disconnected or replaced between checks.
-        yield check.warning("zwave", source, entry, client)
-
-
-def _read_matter(check, entries):
-    for slot, entry in enumerate(entries, 1):
-        source = f"Matter server {slot}"
-        client = None
-        try:
-            client = entry.runtime_data.adapter.matter_client
-            connected = client.connection.connected
-            if connected is False:
-                yield check.warning("matter", source, entry, client, closed=True)
-                continue
-            if connected is True:
-                # matter-python-client 1.6.1 get_nodes() copies the entire map.
-                # Check the cache shape and size before even requesting values.
-                nodes = getattr(client, "_nodes", None)
-                if isinstance(nodes, Mapping):
-                    if len(nodes) > MAX_NODES:
-                        yield _row(
-                            "matter", "partial", source=source, cache_limit="nodes"
-                        )
-                    else:
-                        for row in matter_rows(nodes.values()):
-                            if row["state"] == "unavailable":
-                                yield check.warning("matter", source, entry, client)
-                            else:
-                                yield {**row, "source": source}
+            if client is not None:
+                connected = client.connected
+                if connected is False:
+                    yield check.warning("zwave", source, entry, client, closed=True)
+                    continue
+                if connected is True and client.driver is not None:
+                    yield zwave_row(client.driver.controller, slot)
                     continue
         except _ACCESS_ERRORS:
             pass
-        yield check.warning("matter", source, entry, client)
+        yield check.warning("zwave", source, entry, client)
+
+
+def _matter_client(hass):
+    """Core exposes the first loaded Matter adapter only."""
+    from homeassistant.components.matter.helpers import get_matter
+
+    return get_matter(hass).matter_client
+
+
+def _read_matter(check, entries):
+    if len(entries) > 1:
+        yield _row("matter", "partial", cache_limit="first_server")
+    entry = entries[0]
+    source = "Matter server 1"
+    client = None
+    try:
+        client = _matter_client(check.hass)
+        connected = client.connection.connected
+        if connected is False:
+            yield check.warning("matter", source, entry, client, closed=True)
+            return
+        if connected is True:
+            # get_nodes() copies the entire map. Enforce the budget first.
+            nodes = getattr(client, "_nodes", None)
+            if isinstance(nodes, Mapping):
+                if len(nodes) > MAX_NODES:
+                    yield _row("matter", "partial", source=source, cache_limit="nodes")
+                else:
+                    for row in matter_rows(client.get_nodes()):
+                        if row["state"] == "unavailable":
+                            yield check.warning("matter", source, entry, client)
+                        else:
+                            yield {**row, "source": source}
+                return
+    except _ACCESS_ERRORS:
+        # get_matter can lose its only entry during unloading.
+        pass
+    yield check.warning("matter", source, entry, client)
 
 
 def _read_otbr(_check, entries):

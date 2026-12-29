@@ -17,13 +17,18 @@ Administrators can see the following cached readings from loaded integrations.
   radio stack. The network channel and transmit setting describe cached
   coordinator configuration. They can appear without device readings.
   See [Zigbee cache behavior](evidence/zigbee-cache/README.md).[1]
-- **Z-Wave JS** shows controller messages, drops, rejections, collisions
+- **Z-Wave JS** uses the [registered controller](https://github.com/home-assistant/core/blob/2026.12.4/homeassistant/components/zwave_js/helpers.py#L414-L463).
+  Keep that device enabled. You can leave the individual statistics sensors
+  disabled. The report shows controller messages, drops, rejections, collisions
   and timeouts. These describe the controller link. They cannot determine
   over-the-air packet loss. Where available, each driver channel shows
   cached background RSSI in dBm, a separate driver estimate or an explicit
   status. The driver update time can differ from both the cache check and
   the radio sample. See [Z-Wave reading limits](evidence/zwave-cache/README.md).[2][3]
-- **Matter:** recognized cached diagnostic attributes on available nodes.
+- **Matter** reads saved diagnostics from available nodes on the
+  [first loaded server](https://github.com/home-assistant/core/blob/2026.12.4/homeassistant/components/matter/helpers.py#L61-L67).
+  If several servers are loaded, the report marks coverage as partial.
+  A connection failure on the first server won't switch the report to another.
   Thread contributes channels and cumulative clear-channel assessment
   (CCA), busy channel and frame check sequence (FCS) error counters.
   Wi-Fi can contribute channel numbers, RSSI in dBm and beacon counts
@@ -62,7 +67,7 @@ acknowledge in time.
 
 **Device diagnostics** on Overview shows up to three reports at a time.
 Use the arrows above the list to see more. Check the source above each
-reading. Two servers can report the same channel. **View diagnostics**
+reading. Two networks can report the same channel. **View diagnostics**
 opens Receiver reports at the first report on the current page. If that
 report was hidden by a search, press Escape in the table to restore the search.
 
@@ -109,8 +114,8 @@ who transmitted anything.
 
 When no device readings are available, look for **Integration status** on
 Overview. Use the arrows above the list to see more than four reports.
-A number such as **Matter server 2** identifies the server for this check.
-Several servers can share one integration error.
+**Matter server 1** identifies the first loaded server for this check.
+After a reload, a different server may load first.
 
 **Check setup** opens **Receiver reports** at a setup, migration or unload
 failure, even if the failure is on another page. Otherwise it opens the
@@ -127,7 +132,7 @@ the same setup failure, Overview shows the affected entry count once.
 ### Find the report behind a warning
 
 In **Overview → Sources → Mesh networks**, select the source with the
-warning. For example, **Matter server 2** might show **No server
+warning. For example, **Matter server 1** might show **No server
 connection** while **Z-Wave JS · Controller 1** shows **Cache unavailable**.
 The first means Home Assistant reported a closed connection. The second
 means Spectrum Observatory couldn’t read the saved diagnostics. Neither
@@ -139,7 +144,7 @@ Select **← Overview** to return to the same warning. If it has cleared,
 focus returns to the main Overview shortcut. Numbers refer to the current
 list of loaded entries and can change after a reload.
 
-If you see **Check Matter server 2 again**, the panel has cleared the
+If you see **Check Matter server 1 again**, the panel has cleared the
 highlight. The previous warning may have ended between updates, or
 another server may now use that number. Go back to **Overview** and
 select the warning again to review the current report. The same applies
@@ -225,12 +230,16 @@ record the reviewed documentation.
 ### Limits
 
 The reader runs at most once every 30 seconds and expires a check at 75
-seconds. It processes up to four entries per integration, 256 devices per
-cache and 4,096 endpoints across available nodes on each Matter server.
-A bridge with 33 endpoints can now coexist with smaller nodes. The reader
-checks the node count and then the endpoint counts before processing
-diagnostics. If either limit is exceeded, that server reports a partial
-check without publishing a subset. Other servers remain independent.
+seconds. It processes up to four enabled entries per integration. For each
+Z-Wave JS entry it looks for the controller among the first 256 registered
+devices. If it reaches that limit with more devices left, the report
+explains why the controller check is incomplete.
+
+The first loaded Matter server can contribute up to 256 nodes and 4,096
+endpoints across available nodes. The client's public `get_nodes()` copies
+the whole list. Until it offers a public count, the reader checks the size
+of its private `_nodes` mapping before requesting that list. If either
+limit is exceeded, the report marks the check as partial and omits readings.
 See [large bridge checks](evidence/matter-replay/README.md#large-bridges). A client
 without the expected cache shape is unavailable. Z-Wave and Matter aliases are local to
 the current check and not hardware identities. The admin response carries no

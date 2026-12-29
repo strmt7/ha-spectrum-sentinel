@@ -35,7 +35,9 @@ needed to resume. The work items are in the plan, not unpushed branches.
 4. If the requested task is release work instead, start at **REL-1**.
    A green candidate is not permission to tag, publish, deploy, push an
    image, accept account consent or change the upstream PR. No new release
-   is needed merely to keep the existing submission queued.
+   is needed merely to keep the existing submission queued. The
+   [29 December review](docs/hacs-readiness.md) requires a full release
+   with the helper changes before a fresh review request.
 
 ```sh
 git status --short --branch

@@ -584,8 +584,17 @@ class ReceiverPathTests(unittest.TestCase):
             row = dict(family=family, state=state, cache_limit=code, at=NOW)
             return index(result(mesh=(row,)))["mesh_cache", "ha_mesh", None]
 
-        for code in ("nodes", "endpoints", "registry", "enabled_entries"):
+        for code in (
+            "nodes",
+            "endpoints",
+            "registry",
+            "enabled_entries",
+            "first_server",
+        ):
             self.assertEqual(view(code)["cache_limit"], code)
+        self.assertEqual(view("devices", "zwave")["cache_limit"], "devices")
+        self.assertNotIn("cache_limit", view("first_server", "zwave"))
+        self.assertNotIn("cache_limit", view("devices"))
         self.assertEqual(view("gateways", "zigbee")["cache_limit"], "gateways")
         for code in ("private", "gateways", None, [], 42):
             self.assertNotIn("cache_limit", view(code))

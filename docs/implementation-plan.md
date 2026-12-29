@@ -1,6 +1,15 @@
 # Spectrum Sentinel implementation plan
 
-**28 December 2026 · Keep v0.16.0 available by custom link. Hold promotion.**
+**29 December 2026 · HACS requested changes. Hold promotion.**
+In response to the [maintainer review](https://github.com/hacs/default/pull/16607#pullrequestreview-6538109495),
+development now uses Core helpers for the registered Z-Wave controller and
+first loaded Matter adapter. [Reader limits](mesh-diagnostics.md) include
+the remaining client size check. The [isolated Core fixture](../tests/mesh_ha_smoke.py)
+passed 21 checks on 2026.12.2, including driver loss, recovery and partial
+coverage. Repeat on both architectures and pinned Core versions. Recheck
+the [overlapping survey touch failure](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52394528575)
+after waiting for layout to settle and recording each actual click.
+Keep release and upstream review separate.
 The next work is a quality review of the app and repository. Use the
 [review order below](#quality-review) before further feature work. The
 17 December baseline and its receipts remain historical evidence.

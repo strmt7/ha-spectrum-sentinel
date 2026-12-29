@@ -7,7 +7,7 @@ from weakref import ref
 
 from matter_replay import replay
 
-from custom_components.spectrum_observatory import observation_clock
+from custom_components.spectrum_observatory import mesh_observations, observation_clock
 from custom_components.spectrum_observatory.mesh_observations import (
     MAX_NODES,
     MeshCache,
@@ -808,6 +808,25 @@ class MeshObservationTests(unittest.TestCase):
         cache.refresh(at=1000, steady=5)
         self.assertEqual(len(cache.history(5)["at"]), 1)
 
+    def helper_clients(self, first_matter=None):
+        # Entries in these tests have no runtime_data. Only the helper
+        # boundary can supply a client, including after a replacement.
+        self.enterContext(
+            patch.object(
+                mesh_observations,
+                "_zwave_client",
+                lambda hass, entry: (entry.client, False),
+            )
+        )
+        if first_matter:
+            self.enterContext(
+                patch.object(
+                    mesh_observations,
+                    "_matter_client",
+                    lambda hass: first_matter().client,
+                )
+            )
+
     def test_client_connection_is_explicit_and_never_opens_disconnected_caches(self):
         class Client:
             connected = False
@@ -822,10 +841,8 @@ class MeshObservationTests(unittest.TestCase):
 
         client = Client()
         client.connection = client
-        entry = Obj(
-            state="loaded",
-            runtime_data=Obj(client=client, adapter=Obj(matter_client=client)),
-        )
+        entry = Obj(state="loaded", client=client)
+        self.helper_clients(lambda: entry)
 
         def lookup(domain, **kwargs):
             return [entry] if domain in ("matter", "zwave_js") else []
@@ -857,11 +874,10 @@ class MeshObservationTests(unittest.TestCase):
             def __init__(self):
                 client = Client()
                 client.connection = Obj(connected=False)
-                self.runtime_data = Obj(
-                    client=client, adapter=Obj(matter_client=client)
-                )
+                self.client = client
 
         servers = [Entry(), Entry(), Entry()]
+        self.helper_clients(lambda: servers[0])
         controllers = [Entry(), Entry()]
         entries = {"matter": servers, "zwave_js": controllers}
         lookup = Mock(side_effect=lambda domain, **kw: entries.get(domain, []))
@@ -883,7 +899,7 @@ class MeshObservationTests(unittest.TestCase):
 
         with patch.object(observation_clock, "suspend_epoch", return_value=1) as epoch:
             first = read(0)
-            self.assertEqual(len(first), 5)
+            self.assertEqual(len(first), 3)
             self.assertEqual(read(29), first)
             self.assertEqual(lookup.call_count, 4)
             self.assertEqual(read(30), first)
@@ -895,18 +911,18 @@ class MeshObservationTests(unittest.TestCase):
             for name in ("Matter server 1", "Controller 1"):
                 self.assertEqual(changed[name], first[name])
             self.assertNotIn("Matter server 3", changed)
-            self.assertNotIn(changed["Matter server 2"], first.values())
+            self.assertNotIn("Matter server 2", changed)
             self.assertNotIn(changed["Controller 2"], first.values())
             # A missed recovery or different symptom between two identical
             # snapshots must not revive the original selection.
-            servers[0].runtime_data.client.connection.connected = True
-            controllers[0].runtime_data.client.connected = True
-            controllers[0].runtime_data.client.driver = Obj(controller=Obj(data={}))
+            servers[0].client.connection.connected = True
+            controllers[0].client.connected = True
+            controllers[0].client.driver = Obj(controller=Obj(data={}))
             interim = read(90)
             self.assertNotEqual(interim["Matter server 1"], first["Matter server 1"])
             self.assertNotIn("Controller 1", interim)
-            servers[0].runtime_data.client.connection.connected = False
-            controllers[0].runtime_data.client.connected = False
+            servers[0].client.connection.connected = False
+            controllers[0].client.connected = False
             returned = read(120)
             for name in ("Matter server 1", "Controller 1"):
                 self.assertNotIn(returned[name], first.values())
@@ -917,15 +933,15 @@ class MeshObservationTests(unittest.TestCase):
             self.assertNotIn("outage_revision", repr(cache.snapshot(196)))
             resumed = read(225)
             self.assertTrue(set(resumed.values()).isdisjoint(after_gap.values()))
-            old_client = ref(servers[0].runtime_data.client)
-            servers[0].runtime_data = Entry().runtime_data
+            old_client = ref(servers[0].client)
+            servers[0].client = Entry().client
             self.assertIsNone(old_client())
             replaced = read(255)
             self.assertNotEqual(replaced["Matter server 1"], resumed["Matter server 1"])
             self.assertEqual(replaced["Controller 1"], resumed["Controller 1"])
             # The same client on a different entry also breaks continuity.
             new = Entry()
-            new.runtime_data = controllers[0].runtime_data
+            new.client = controllers[0].client
             controllers[0] = new
             moved = read(285)
             self.assertNotEqual(moved["Controller 1"], replaced["Controller 1"])
@@ -937,9 +953,11 @@ class MeshObservationTests(unittest.TestCase):
     def test_warning_without_a_referenceable_client_is_never_reused(self):
         class Entry:
             state = "loaded"
-            runtime_data = Obj(client=Obj(connected=False))
+
+        self.helper_clients()
 
         entry = Entry()
+        entry.client = Obj(connected=False)
 
         def lookup(domain, **kwargs):
             return [entry] if domain == "zwave_js" else []
@@ -948,7 +966,7 @@ class MeshObservationTests(unittest.TestCase):
         seen = set()
         for t in (0, 30, 60, 90):
             if t == 60:
-                del entry.runtime_data.client
+                del entry.client
             cache.refresh(at=600 + t, steady=t)
             [row] = [r for r in cache.rows(t) if r.get("source") == "Controller 1"]
             self.assertEqual(row["state"], "unavailable")
@@ -961,9 +979,14 @@ class MeshObservationTests(unittest.TestCase):
             connection = Obj(connected=True)
             _nodes = {1: endpoint_record({"0/54/3": 11, "0/54/4": -67})}
 
+            def get_nodes(self):
+                return list(self._nodes.values())
+
         class Entry:
             state = "loaded"
-            runtime_data = Obj(adapter=Obj(matter_client=Client()))
+            client = Client()
+
+        self.helper_clients(lambda: entry)
 
         entry = Entry()
 
@@ -984,20 +1007,20 @@ class MeshObservationTests(unittest.TestCase):
         self.assertNotIn("server_connected", failed)
         self.assertNotIn("channel_rssi_dbm", failed)
         self.assertEqual(read(60)["outage_revision"], failed["outage_revision"])
-        entry.runtime_data.adapter.matter_client = Client()
+        entry.client = Client()
         self.assertNotEqual(read(90)["outage_revision"], failed["outage_revision"])
         Client._nodes[1].endpoints = {0: None}
         self.assertNotIn("outage_revision", read(120))
 
-    def test_matter_transport_rows_cannot_hide_a_disconnected_sibling(self):
+    def test_matter_transport_rows_disclose_first_server_limit(self):
         client = Obj(
             connection=Obj(connected=True),
             _nodes={1: endpoint_record({"0/53/0": 11, "0/54/4": -64})},
         )
-        bridge = Obj(
-            state="loaded", runtime_data=Obj(adapter=Obj(matter_client=client))
-        )
-        entries = [bridge, Obj(state="loaded", runtime_data=Obj())]
+        client.get_nodes = lambda: list(client._nodes.values())
+        bridge = Obj(state="loaded", client=client)
+        self.helper_clients(lambda: bridge)
+        entries = [bridge, Obj(state="loaded")]
         cache = MeshCache(
             Obj(
                 config_entries=Obj(
@@ -1009,6 +1032,12 @@ class MeshObservationTests(unittest.TestCase):
         )
         cache.refresh(at=100, steady=0)
         self.assertEqual(cache.history(0)["matter"][-1][1], "partial")
+        rows = cache.rows(0)
+        [limit] = [row for row in rows if row["family"] == "matter"]
+        self.assertEqual(limit["cache_limit"], "first_server")
+        self.assertEqual(limit["state"], "partial")
+        self.assertNotIn("Matter server 2", {row.get("source") for row in rows})
+        self.assertIn("matter_wifi", {row["family"] for row in rows})
         entries.pop()
         cache.refresh(at=130, steady=30)
         self.assertEqual(cache.history(30)["matter"][-1][1], "reported")

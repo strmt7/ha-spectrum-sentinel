@@ -587,6 +587,8 @@
       case 'registry': return 'More than 8 integration entries, including disabled entries';
       case 'enabled_entries': return 'More than 4 enabled integration entries';
       case 'gateways': return row.family === 'zigbee' ? 'More than one loaded ZHA gateway' : '';
+      case 'first_server': return row.family === 'matter' ? 'Home Assistant exposes only the first loaded Matter server' : '';
+      case 'devices': return row.family === 'zwave' ? 'Controller not found in the first 256 registered devices' : '';
       case 'nodes': return row.family === 'matter' ? 'More than 256 nodes on this server'
         : row.family === 'zigbee' ? 'More than 256 devices in the ZHA cache' : '';
       case 'endpoints': return row.family === 'matter' ? 'More than 4,096 endpoints on this server' : '';

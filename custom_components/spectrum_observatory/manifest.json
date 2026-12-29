@@ -1,7 +1,7 @@
 {
   "domain": "spectrum_observatory",
   "name": "Spectrum Observatory",
-  "after_dependencies": ["bluetooth", "zha"],
+  "after_dependencies": ["bluetooth", "matter", "zha", "zwave_js"],
   "categories": ["computers_network.monitoring"],
   "codeowners": ["@strmt7"],
   "config_flow": true,

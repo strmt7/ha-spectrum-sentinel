@@ -1045,12 +1045,14 @@ def pick_chart(post, width, chart, fraction, vertical=0.5):
     position = post(
         "/execute/async",
         {
-            "script": """
+            "script": WAIT_FOR_STILL_PANEL
+            + """
 const [id, fraction, vertical, done] = arguments;
 const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
 const plot = root.getElementById(id);
 plot.scrollIntoView({block: 'center', behavior: 'instant'});
-requestAnimationFrame(() => {
+waitForStillPanel(root).then(settled => {
+  if (!settled) return done({id, error:'Chart still moving'});
   const grid = plot.querySelectorAll('.gridline');
   const box = plot.querySelector(id === 'mesh-tracks' ? '.mesh-band' : '.plot-target').getBoundingClientRect();
   if (grid.length) {
@@ -13714,19 +13716,29 @@ requestAnimationFrame(() => done(root.activeElement === get('source') &&
         raise AssertionError("Missing second segment at the shared frequency")
     for vertical, power in ((0.4, "-51"), (0.125, "-40")):
         pick_chart(post, 320, "sweep-chart", 0.375, vertical)
-        if not post(
-            "/execute/sync",
+        result = post(
+            "/execute/async",
             {
                 "script": """
+const [power, done] = arguments;
 const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
-return root.activeElement === root.getElementById('sweep-bin') &&
-  root.getElementById('sweep-reading').textContent.includes('91.5 MHz · ' + arguments[0] + ' dBFS');
+const plot = root.getElementById('sweep-chart');
+const deadline = performance.now() + 1000;
+function inspect() {
+  const hit = plot.dataset.hit;
+  if (!hit && performance.now() < deadline) return requestAnimationFrame(inspect);
+  const focus = root.activeElement?.id, reading = root.getElementById('sweep-reading').textContent;
+  done(hit && focus === 'sweep-bin' && reading.includes('91.5 MHz · ' + power + ' dBFS')
+    ? true : {hit, focus, reading, power});
+}
+inspect();
 """,
                 "args": [power],
             },
-        ):
+        )
+        if result is not True:
             raise AssertionError(
-                "Touch missed the selected trace at a shared frequency"
+                f"Touch missed the selected trace at a shared frequency. {result}"
             )
     press_key(post, "\ue012")  # Left selects the other reading at 91.5 MHz.
     check_survey_peak(

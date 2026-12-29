@@ -1,6 +1,19 @@
 # HACS default catalog: readiness and review procedure
 
-**17 December 2026 · Awaiting review, not listed.** The owner already opened
+**29 December 2026 · Changes requested.** [The maintainer](https://github.com/hacs/default/pull/16607#pullrequestreview-6538109495)
+requested supported Matter and Z-Wave access, declarations for optional
+imports, a new full release and a fresh review request. The 14 catalog
+checks passed but the review is outstanding. Keep the upstream PR
+read-only until the release conditions and separate authorization are met.
+
+Development now declares both optional integrations in `after_dependencies`.
+The [mesh reader](../custom_components/spectrum_observatory/mesh_observations.py)
+uses `get_matter` and resolves the controller with `async_get_node_from_device_id`.
+Neither path reads the other integration's `runtime_data`. The [limits](mesh-diagnostics.md)
+explain partial coverage and the Matter client size check. Verify the
+published archive contains these changes before requesting another review.
+
+**17 December 2026 · Submission history.** The owner already opened
 [PR 16607](https://github.com/hacs/default/pull/16607). Leave it in the
 queue. This is not a request to file a new PR or publish another release.
 The [evidence snapshot](evidence/2026-12-17/catalog.json) records the refs,

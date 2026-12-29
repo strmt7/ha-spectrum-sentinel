@@ -264,6 +264,11 @@ existing sensors without opening a device or assuming what medium they observed.
 [Mesh diagnostics](docs/mesh-diagnostics.md) read existing ZHA Zigbee and
 Z-Wave JS caches, Matter's Thread/Wi-Fi/Ethernet diagnostic attributes, and
 Thread border-router integration state. They don't start new radio work.
+Keep the Z-Wave JS controller registered and enabled in Home Assistant.
+You can leave its statistics sensors disabled. If you have several Matter
+servers, only the first one Home Assistant loads contributes readings.
+**Receiver reports** shows when a check covers only part of your setup.
+
 In **Sources → Mesh history**, use **Previous change** and **Next change**
 to see which networks changed together. If the only change is at the
 latest check, choose **Before change**. A hollow mark means Home Assistant
@@ -349,7 +354,8 @@ For an install without copying files, see the
 Use **Add from link**. The custom repository is **Spectrum Sentinel** and
 setup calls the integration **Spectrum Observatory**. The
 [default catalog submission](https://github.com/hacs/default/pull/16607)
-is pending. Custom installation does not require catalog approval.
+is awaiting changes and another review. Custom installation does not
+require catalog approval.
 See [installation modes](docs/installation-modes.md) for HA OS, Container,
 existing legacy installs, and how to route dedicated or remote receivers.
 

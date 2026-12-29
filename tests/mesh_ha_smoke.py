@@ -10,6 +10,7 @@ from importlib.metadata import version
 from itertools import count
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import bellows.types as bellows_types
 import zigpy_deconz.types as deconz_types
@@ -22,6 +23,7 @@ from homeassistant.bootstrap import async_setup_hass
 from homeassistant.components.matter import MatterEntryData
 from homeassistant.components.zha.const import DATA_ZHA
 from homeassistant.components.zha.helpers import HAZHAData
+from homeassistant.helpers import device_registry as dr
 from homeassistant.runner import RuntimeConfig
 from marketplace_smoke import COMPONENT, DOMAIN, SRC
 from matter_replay import replay
@@ -86,6 +88,9 @@ def seed_zha(hass):
     return seeded_entry(hass, "zha", None)
 
 
+_home_ids = count(1001)
+
+
 def seed_zwave(hass, session):
     client = ZwaveClient("ws://127.0.0.1:9", session)
     client.connect = no_device_io
@@ -96,6 +101,8 @@ def seed_zwave(hass, session):
     )
     controller.update(
         {
+            "homeId": next(_home_ids),
+            "ownNodeId": 1,
             "supportsLongRange": True,
             "supportsLongRangeAutoChannelSelection": True,
             "longRangeChannel": 255,
@@ -123,7 +130,16 @@ def seed_zwave(hass, session):
         }
     )
     client.driver = SimpleNamespace(controller=controller)
-    return seeded_entry(hass, "zwave_js", SimpleNamespace(client=client))
+    entry = seeded_entry(hass, "zwave_js", SimpleNamespace(client=client))
+    node = SimpleNamespace(client=client, node_id=1, is_controller_node=True)
+    controller.nodes[1] = node
+    registry = dr.async_get(hass)
+    for node_id in (2, 1):
+        registry.async_get_or_create(
+            config_entry_id=entry.entry_id,
+            identifiers={("zwave_js", f"{controller.home_id}-{node_id}")},
+        )
+    return entry
 
 
 def matter_node(i, now, available, attrs):
@@ -279,7 +295,7 @@ def check_otbr_states(hass, module, router):
     )
 
 
-def check_models(hass, entries, module):
+async def check_models(hass, entries, module):
     """Probe only the native caches already constructed in this harness."""
     zha, zwave, matter, router = entries
     gateway = hass.data[DATA_ZHA].gateway_proxy.gateway
@@ -291,7 +307,24 @@ def check_models(hass, entries, module):
     assert module.zha_row(gateway)["lqi"] == (0, 0)
     packet.rssi, packet.lqi = None, None
     check_zigbee(gateway, device, module)
-    controller = zwave.runtime_data.client.driver.controller
+    client = zwave.runtime_data.client
+    driver = client.driver
+    controller = driver.controller
+    assert module._zwave_client(hass, zwave) == (client, False)
+    with patch.object(controller.own_node, "is_controller_node", False):
+        assert module._zwave_client(hass, zwave) == (None, False)
+    with patch.object(client, "driver", None):
+        assert module._zwave_client(hass, zwave) == (None, False)
+    disabled = SimpleNamespace(disabled_by="user")
+    with patch.object(
+        dr,
+        "async_entries_for_config_entry",
+        return_value=[disabled] * (module.MAX_NODES + 1),
+    ):
+        (row,) = module._read_zwave(module._MeshCheck(hass, {}), [zwave])
+        assert row["state"] == "partial" and row["cache_limit"] == "devices"
+    assert module._zwave_client(hass, zwave) == (client, False)
+    print("PASS: Z-Wave controller identity, driver loss, registry limit and recovery")
     original = controller.data
     try:
         assert controller.supports_long_range is True
@@ -375,7 +408,8 @@ def check_models(hass, entries, module):
         node = matter_node(1, now, available, attrs)
         return module.matter_rows([node])
 
-    replay(
+    await hass.async_add_executor_job(
+        replay,
         read,
         lambda rows: module.matter_rows(
             matter_node(i, now, available, attrs)
@@ -473,48 +507,38 @@ async def check_mixed_matter(hass, session, admin, ids, runtime, module):
         return rows, data["mesh_history"]["matter"]
 
     try:
-        # One native client stays connected with an unreadable model. Only
-        # the other reports a closed socket. Neither can supply signal data.
+        # Other server caches are inaccessible through Core's adapter helper.
+        # Neither a broken nor a closed sibling may contribute observations.
         client._nodes = None
         socket.closed = True
-        assert client.connection.connected is True
         rows, history = await read()
         assert history == [[0, "partial"]]
-        assert len(rows) == 5
+        assert len(rows) == 4, rows
         assert all(
             (row["loaded"], row["eligible"]) == (3, 4)
             and row["entry_states"] == [["setup_error", 1]]
             for row in rows
         )
-        good = [row for row in rows if row["source"] == "Matter server 1"]
+        good = [row for row in rows if row.get("source") == "Matter server 1"]
         transports = {"matter_wifi", "matter_thread", "matter_ethernet"}
         assert {row["family"] for row in good} == transports
         assert all(row["state"] == "reported" for row in good)
-        missing = {row["source"]: row for row in rows if row["state"] == "unavailable"}
-        assert set(missing) == {"Matter server 2", "Matter server 3"}
-        assert "server_connected" not in missing["Matter server 2"]
-        assert missing["Matter server 3"]["server_connected"] is False
-        assert all(
-            row["family"] == "matter" and not {"channels", "rssi_dbm"} & row.keys()
-            for row in missing.values()
-        )
+        [limited] = [row for row in rows if row["family"] == "matter"]
+        assert limited["cache_limit"] == "first_server"
+        assert limited["state"] == "partial"
+        assert "server_connected" not in limited
         client._nodes = nodes
         socket.closed = False
-        del hass.config_entries._entries[failed.entry_id]
+        for extra in (cache, closed, failed):
+            del hass.config_entries._entries[extra.entry_id]
         restored, history = await read()
         assert history == [[0, "reported"]]
-        assert len(restored) == 9
-        assert {(r["source"], r["family"]) for r in restored} == {
-            (f"Matter server {slot}", family)
-            for slot in (1, 2, 3)
-            for family in transports
-        }
-        assert all(
-            r["state"] == "reported"
-            and not {"entry_states", "coverage", "server_connected"} & r.keys()
-            for r in restored
+        assert len(restored) == 3
+        assert {r["family"] for r in restored} == transports
+        assert all(r["state"] == "reported" and "coverage" not in r for r in restored)
+        print(
+            "PASS: Matter helper tracks only the first loaded adapter and reports partial coverage"
         )
-        print("PASS: concurrent Matter cache, connection and setup faults and recovery")
     finally:
         client._nodes = nodes
         socket.closed = False
@@ -526,10 +550,12 @@ async def check_mixed_matter(hass, session, admin, ids, runtime, module):
 
 async def check_reused_slots(hass, session, admin, ids, runtime, module):
     """Two disconnected servers can present identical rows at the same position."""
-    earlier = seed_matter(hass, session)
+    primary = hass.config_entries.async_loaded_entries("matter")[0]
+    adapter = primary.runtime_data.adapter
+    original = adapter.matter_client
     later = seed_matter(hass, session)
     controller = seed_zwave(hass, session)
-    extra = (earlier, later, controller)
+    extra = (later, controller)
     cache = runtime.mesh = module.MeshCache(hass)
     interval = module.CHECK_INTERVAL
     start = time.monotonic() - 2 * interval
@@ -552,31 +578,33 @@ async def check_reused_slots(hass, session, admin, ids, runtime, module):
         return warnings
 
     try:
-        for entry in (earlier, later):
+        for entry in (primary, later):
             entry.runtime_data.adapter.matter_client.connection._ws_client.closed = True
         controller.runtime_data.client._client.closed = True
         first = await read(0)
-        assert set(first) == {"Controller 2", "Matter server 2", "Matter server 3"}
-        assert len(set(first.values())) == 3
+        assert set(first) == {"Controller 2", "Matter server 1"}
+        assert len(set(first.values())) == 2
         assert await read(0, view="summary") == first
         assert await read(1, view="power") == first
-        del hass.config_entries._entries[earlier.entry_id]
+        adapter.matter_client = later.runtime_data.adapter.matter_client
         changed = await read(2, view="survey")
-        assert set(changed) == {"Controller 2", "Matter server 2"}
+        assert set(changed) == {"Controller 2", "Matter server 1"}
         assert changed["Controller 2"] == first["Controller 2"]
-        assert changed["Matter server 2"] not in first.values()
+        assert changed["Matter server 1"] not in first.values()
         assert await read(2, view="summary") == changed
         print(
             "PASS: reused Matter warning number and unchanged Z-Wave warning across views"
         )
     finally:
+        adapter.matter_client = original
+        original.connection._ws_client.closed = False
         for entry in extra:
             if entry.entry_id in hass.config_entries._entries:
                 del hass.config_entries._entries[entry.entry_id]
         runtime.mesh = module.MeshCache(hass)
 
 
-async def exercise(hass):
+def check_versions():
     for package, expected in (
         ("zha", "2.5.2"),
         ("zigpy", "2.5.2"),
@@ -587,6 +615,9 @@ async def exercise(hass):
         ("matter-python-client", "1.6.1"),
     ):
         assert version(package) == expected, (package, version(package))
+
+
+async def exercise(hass):
     await hass.async_start()
     async with ClientSession() as client:
         fixture_entries = [
@@ -614,7 +645,7 @@ async def exercise(hass):
                 mesh_observations as module,
             )
 
-            check_models(hass, fixture_entries, module)
+            await check_models(hass, fixture_entries, module)
             async with await login_ws(client, hass, GROUP_ID_ADMIN) as admin:
                 # Core makes the first account the owner irrespective of its group.
                 async with await login_ws(client, hass, GROUP_ID_USER) as ordinary:
@@ -953,9 +984,15 @@ async def main(config):
         await hass.async_stop(force=True)
 
 
+async def run_fixture():
+    temporary = tempfile.TemporaryDirectory(dir="/tmp", prefix="spectrum-mesh-test-")
+    try:
+        await main(Path(temporary.name))
+    finally:
+        await asyncio.to_thread(temporary.cleanup)
+
+
 if __name__ == "__main__":
     require_core()
-    with tempfile.TemporaryDirectory(
-        dir="/tmp", prefix="spectrum-mesh-test-"
-    ) as temporary:
-        asyncio.run(main(Path(temporary)))
+    check_versions()
+    asyncio.run(run_fixture())

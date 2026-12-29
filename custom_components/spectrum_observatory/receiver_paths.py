@@ -331,8 +331,8 @@ _MATTER_COUNTS = (
 _ENTRY_LIMITS = ("registry", "enabled_entries")
 _CACHE_LIMITS = {
     "zigbee": (*_ENTRY_LIMITS, "nodes", "gateways"),
-    "matter": (*_ENTRY_LIMITS, "nodes", "endpoints"),
-    "zwave": _ENTRY_LIMITS,
+    "matter": (*_ENTRY_LIMITS, "nodes", "endpoints", "first_server"),
+    "zwave": (*_ENTRY_LIMITS, "devices"),
     "thread_router": _ENTRY_LIMITS,
 }
 
