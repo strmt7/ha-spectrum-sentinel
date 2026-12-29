@@ -476,8 +476,12 @@ widths and keep a 44-pixel target. Hold Space on **Peak in view** and
 introduce the stronger 80.5 MHz peak before release. Repeat with
 [pointer input](https://www.w3.org/TR/pointerevents3/) while removing
 the range. Neither release should move the frequency or discard the gap.
-Press Enter on the new peak and check **Back to 106.25 MHz**. The DOM
-suite also switches between overlapping peaks with identical labels.
+Require a trusted release from the same pointer after the original button
+leaves the document. Press Enter on the new peak and check **Back to
+106.25 MHz**. Hold Space on **Show gap** while adding the earlier range.
+Only a fresh press should mark 82–90 MHz. Check the subsequent 91.5 MHz
+touches individually. The DOM suite also switches between overlapping
+peaks with identical labels, changes the next gap and replaces a segment.
 This tests the [button keyboard behavior](https://www.w3.org/WAI/ARIA/apg/patterns/button/)
 separately from rendering the power and frequency.
 

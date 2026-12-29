@@ -1398,33 +1398,36 @@ const refresh = async () => { root.getElementById('refresh').click(); await fram
 
 
 def check_survey_press(post, width):
-    """Release Space and a pointer after a new range moves the peak."""
+    """Release Space and a pointer after a refresh changes a survey action."""
 
-    def change_peak(extra):
+    def hold_space_over_refresh():
+        send_keys(post, [("keyDown", "\ue00d")])
+        try:
+            add_range()
+        finally:
+            send_keys(post, [("keyUp", "\ue00d")])
+
+    def add_range():
         post(
             "/execute/async",
             {
                 "script": """
-const [extra, done] = arguments;
+const [done] = arguments;
 const {scenario, refresh} = window.surveyPress;
-scenario.extraRange = extra;
+scenario.extraRange = true;
 refresh().then(() => requestAnimationFrame(() => done(true)));
 """,
-                "args": [extra],
+                "args": [],
             },
         )
 
-    send_keys(post, [("keyDown", "\ue00d")])
-    try:
-        change_peak(True)
-    finally:
-        send_keys(post, [("keyUp", "\ue00d")])
+    hold_space_over_refresh()
     position = post(
         "/execute/sync",
         {
             "script": """
 const state = window.surveyPress;
-const {get, first, root, slider, matches, scenario} = state;
+const {get, first, root, slider, matches, scenario, refresh} = state;
 const second = state.second = get('peak');
 if (!scenario.space || first.isConnected || root.activeElement !== slider || !matches(10) ||
     !second.textContent.includes('80.5 MHz')) return null;
@@ -1432,7 +1435,13 @@ second.scrollIntoView({block:'center',behavior:'instant'});
 const box = second.getBoundingClientRect();
 const x = Math.round(box.left + box.width/2), y = Math.round(box.top + box.height/2);
 second.addEventListener('pointerdown', e => {
-  if (e.isTrusted) scenario.pointer = e.pointerType;
+  if (!e.isTrusted) return;
+  scenario.pointer = e.pointerType;
+  document.addEventListener('pointerup', up => {
+    scenario.released = up.isTrusted && up.pointerId === e.pointerId && !second.isConnected;
+  }, {capture:true, once:true});
+  scenario.extraRange = false;
+  refresh();
 }, {once:true});
 return second.contains(root.elementFromPoint(x,y)) ? [x,y] : null;
 """,
@@ -1450,24 +1459,21 @@ return second.contains(root.elementFromPoint(x,y)) ? [x,y] : null;
         [
             {"type": "pointerMove", "x": x, "y": y, "duration": 0},
             {"type": "pointerDown", "button": 0},
+            {"type": "pause", "duration": 250},
+            {"type": "pointerUp", "button": 0},
         ],
     )
-    try:
-        change_peak(False)
-    finally:
-        pointer_actions(post, width, [{"type": "pointerUp", "button": 0}])
     result = post(
         "/execute/async",
         {
             "script": """
 const [pointer, done] = arguments;
 const {root, get, second, slider, scenario, matches} = window.surveyPress;
-delete window.surveyPress;
 requestAnimationFrame(() => {
   const peak = get('peak');
-  if (scenario.pointer !== pointer || second.isConnected || !matches(8) ||
+  if (scenario.pointer !== pointer || !scenario.released || second.isConnected || !matches(8) ||
       !peak.textContent.includes('111.5 MHz') || !get('back').hidden)
-    return done([scenario.pointer, second.isConnected, slider.value, peak.textContent]);
+    return done([scenario.pointer, scenario.released, second.isConnected, slider.value, peak.textContent]);
   peak.focus();
   done(root.activeElement === peak);
 });
@@ -1484,17 +1490,52 @@ requestAnimationFrame(() => {
         "/execute/sync",
         {
             "script": """
-const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
-return root.activeElement === root.getElementById('sweep-bin') &&
-  root.getElementById('sweep-reading').textContent.includes('111.5 MHz') &&
-  root.getElementById('sweep-back').textContent === 'Back to 106.25 MHz';
+const state = window.surveyPress;
+const {root, get, slider, scenario} = state;
+if (root.activeElement !== slider || !get('reading').textContent.includes('111.5 MHz') ||
+    get('back').textContent !== 'Back to 106.25 MHz') return false;
+const gap = state.gap = get('gap-next');
+gap.focus();
+gap.addEventListener('keydown', e => {
+  scenario.gapKey = e.isTrusted && e.key === ' ';
+}, {once:true});
+return root.activeElement === gap && gap.textContent === 'Show gap';
 """,
             "args": [],
         },
     ):
         raise AssertionError(f"Fresh peak jump failed after a replacement at {width}px")
+    hold_space_over_refresh()
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const {root, get, gap, slider, scenario} = window.surveyPress;
+delete window.surveyPress;
+if (!scenario.gapKey || gap.isConnected || root.activeElement !== slider ||
+    get('chart').querySelector('.gap-marker') || !get('reading').textContent.includes('111.5 MHz')) return false;
+get('gap-next').focus();
+return root.activeElement === get('gap-next');
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError(f"Held Space followed a different gap at {width}px")
+    press_key(post, "\ue00d")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+return root.getElementById('sweep-gap-key').textContent.includes('82–90 MHz') &&
+  root.getElementById('sweep-reading').textContent.includes('111.5 MHz');
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError(f"Fresh gap selection failed at {width}px")
     print(
-        f"PASS: Survey peak ignored a held key and {pointer} before a new jump at {width}px"
+        f"PASS: Survey peak and gap ignored held actions and accepted fresh input ({pointer}, {width}px)"
     )
 
 
@@ -8831,6 +8872,7 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
                 raise AssertionError(result)
             check_survey_picks(post, width)
             check_survey_refresh(post, width)
+            request(root, session + "/actions", method="DELETE")
             if not post(
                 "/execute/async",
                 {
@@ -13693,6 +13735,7 @@ requestAnimationFrame(() => done(root.activeElement === get('source') &&
     print("PASS: keyboard shortcut pins the named survey receiver")
     print("PASS: survey gaps and keyboard readings at 320 CSS pixels and 125% text")
     check_survey_refresh(post, 320)
+    request(root, session + "/actions", method="DELETE")
     if not post(
         "/execute/async",
         {

@@ -55,6 +55,58 @@ test('survey refresh keeps an exact segment and gap when another range precedes 
   assert.equal(requests.length, 3);
 });
 
+test('a held Show gap cannot land on a new first gap after a refresh', async t => {
+  const { root, get, slider, insert, refresh, check } = await changingSurvey(t);
+  const show = get('gap-next');
+  show.focus();
+  insert();
+  await refresh();
+  show.click();
+  assert.equal(get('chart').querySelector('.gap-marker'), null);
+  assert.equal(show.onclick, null);
+  assert.equal(root.activeElement, slider);
+  check(3, /91.5 MHz · -51 dBFS/);
+  get('gap-next').click();
+  assert.match(get('gap-key').textContent, /82–90 MHz/);
+});
+
+test('a held Next gap keeps the marked gap if only its destination changes', async t => {
+  const { root, get, slider, insert, sweep, refresh } = await changingSurvey(t);
+  insert();
+  await refresh();
+  const next = get('gap-next');
+  next.focus();
+  next.click();
+  assert.equal(next.textContent, 'Next gap');
+  sweep.segments.at(-1)[0] = sweep.bands_hz.at(-1)[0] = 97e6;
+  sweep.covered_hz += 1e6;
+  await refresh();
+  next.click();
+  assert.match(get('gap-key').textContent, /82–90 MHz/);
+  assert.equal(root.activeElement, slider);
+  get('gap-next').click();
+  assert.match(get('gap-key').textContent, /94–97 MHz/);
+});
+
+test('segment isolation keeps focus on a renumbered grid and cancels a press on a replacement', async t => {
+  const { root, get, slider, insert, sweep, refresh, check } = await changingSurvey(t);
+  const isolate = get('isolate');
+  isolate.focus();
+  insert();
+  await refresh();
+  assert.equal(root.activeElement, isolate);
+  assert.equal(get('isolate'), isolate);
+  sweep.segments[1][3] = [-90, -60];
+  await refresh();
+  isolate.click();
+  assert.equal(get('isolate').textContent, 'Isolate segment');
+  assert.equal(isolate.onclick, null);
+  assert.equal(root.activeElement, slider);
+  check(0, /80.5 MHz · -30 dBFS/);
+  get('isolate').click();
+  assert.equal(get('coverage').textContent, 'Segment 1 of 4');
+});
+
 test('survey isolation follows the original grid, never an overlapping bin with the same time and center', async t => {
   const { get, insert, sweep, check, refresh } = await changingSurvey(t);
   get('isolate').click();
@@ -552,13 +604,18 @@ test('overlapping survey segments retain the exact bin through isolation, pollin
   assert.equal(text('bins'), '5');
   assert.equal(text('isolate'), 'Isolate segment');
   assert.match(text('reading'), /91.5 MHz · -51 dBFS/);
+  assert.equal(root.activeElement, slider);
+  assert.equal(button.onclick, null);
+  const replacement = get('isolate');
+  replacement.focus();
+  assert.equal(root.activeElement, replacement);
   a[1] = 92e6;
   b[0] = 92e6;
   b[1] = 94e6;
   await timers.advance(1);
   assert.ok(get('overlap').hidden);
   assert.equal(text('segment'), '');
-  assert.equal(button.onclick, null);
+  assert.equal(replacement.onclick, null);
   assert.equal(root.activeElement, root.getElementById('tab-surveys'));
 });
 

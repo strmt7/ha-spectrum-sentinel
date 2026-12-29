@@ -415,6 +415,16 @@ retires the old button and moves focus to the frequency slider. Check
 Space, mouse and touch in Chrome. Next, check gap and isolation controls
 when the available ranges change during a press.
 
+**Survey controls after [d714817](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52472033603).**
+All 693 local panel tests passed. The hosted overlap check recorded no
+click on the chart after a held touch. Keep the gesture in a single
+WebDriver sequence and verify the release before the next tap. Three
+[new cases](../tests/panel/surveys.mjs) reproduced a separate problem.
+A refresh redirected **Show gap**, **Next gap** and **Isolate segment**.
+The controls now preserve focus through renumbering and cancel a press
+when the destination changes. All 54 focused checks passed. Verify the
+[keyboard and pointer exercises](verification.md#survey-refresh) in Chrome.
+
 **Decision after review.** Keep REL-2 on hold until the review and
 follow-up passes are complete. Record what was tested and what remains
 unverified before considering promotion. Deployment to

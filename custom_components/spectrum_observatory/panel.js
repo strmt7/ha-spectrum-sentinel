@@ -9617,7 +9617,7 @@
     #sweepSource = '';
     #survey = new SurveySelection();
     #surveyCleared = false;
-    #surveyPeakTarget;
+    #surveyTargets = new Map();
     #wifiSelection = '';
     #wifiObserved;
     #wifiFilter = '';
@@ -14304,22 +14304,20 @@
       this.#text('sweep-unit', chipset ? 'dB relative to the strongest bin in this sample. Frequency in MHz.' : powerCaption(view.unit));
     }
 
-    #surveyPeak(view, { peak, available }) {
-      // Different segments can have the same displayed center and power.
-      // Retire the pressed button when it would jump to another bin.
-      const [start, end, , values] = available[peak.segment];
-      const target = JSON.stringify([view.id, view.backend, view.unit, start, end, values.length, peak.position]);
-      const button = this.$('sweep-peak');
-      const changed = this.#surveyPeakTarget !== undefined && this.#surveyPeakTarget !== target;
-      this.#surveyPeakTarget = target;
-      if (!changed) return button;
+    #surveyAction(id, target, deliberate = false) {
+      // A refresh between press and release must not redirect a click.
+      // Keep native focus when the user advances a control themselves.
+      const button = this.$(id);
+      const previous = this.#surveyTargets.get(id);
+      this.#surveyTargets.set(id, target);
+      if (deliberate || !target || previous === undefined || previous === target) return button;
       button.onclick = null;
       const next = button.cloneNode(false);
       button.replaceWith(next);
       return next;
     }
 
-    #wideband(view) {
+    #wideband(view, toggled = false) {
       const selection = this.#survey;
       const scope = selection.window(this.#fmt, view);
       const { selected, lo, hi, segments, bins, first, last, peak, peakIndex, covered, gaps, range, coverage, isolated } = scope;
@@ -14331,8 +14329,13 @@
       const peakText = power + ' ' + frequency;
       this.#text('sweep-width', this.#fmt.mhz(covered));
       this.#text('sweep-span', this.#fmt.mhz(hi - lo));
-      const focusedPeak = this.shadowRoot.activeElement === this.$('sweep-peak');
-      const peakValue = this.#surveyPeak(view, scope);
+      const focused = this.shadowRoot.activeElement;
+      const target = (...parts) => JSON.stringify([view.id, view.backend, view.unit, ...parts]);
+      const segmentTarget = (segment, action) => {
+        const [start, end, , values] = scope.available[segment];
+        return target(start, end, values.length, action);
+      };
+      const peakValue = this.#surveyAction('sweep-peak', segmentTarget(peak.segment, peak.position));
       if (peakValue.textContent !== peakText) {
         peakValue.replaceChildren(element('span', power), ' ', element('span', frequency));
         peakValue.setAttribute('aria-label', peakText + ', move to the peak in this view');
@@ -14352,12 +14355,6 @@
         ? 'Select a line where readings overlap, or use the slider. '
         : 'Select a frequency on the chart or slider. ');
       this.$('sweep-overlap').hidden = !scope.overlap;
-      this.#text('sweep-isolate', isolated ? 'Show all segments' : 'Isolate segment');
-      this.$('sweep-isolate').onclick = !scope.overlap ? null : event => {
-        if (!this.#currentReading(event.currentTarget)) return;
-        selection.toggleSegment();
-        this.#wideband(view);
-      };
       const chart = this.$('sweep-chart');
       chart.setAttribute('aria-label', `${surveyName(view.backend)}. ${range.join(' – ')}. ${coverage}. Peak ${peakText}. Inspect each reading with the frequency slider.`);
       const g = geometry(chart, 184);
@@ -14389,9 +14386,16 @@
       const guide = svg('line', { class: 'cursor', y1: g.t, y2: g.b });
       const dot = svg('circle', { class: 'trend-point', r: 4.5 });
       chart.append(guide, dot);
-      const showGap = index => {
+      const gapEdges = index => index && index <= gaps
+        ? [view.bands_hz[index - 1][1], view.bands_hz[index][0]] : null;
+      const showGap = (index, deliberate = true) => {
         selection.markGap(view.bands_hz, index);
         chart.querySelector('.gap-marker')?.remove();
+        const destination = gaps ? target(gapEdges(index), gapEdges(index + 1)) : null;
+        const button = this.#surveyAction('sweep-gap-next', destination, deliberate);
+        button.onclick = gaps ? event => {
+          if (this.#currentReading(event.currentTarget)) showGap((selection.gap + 1) % (gaps + 1));
+        } : null;
         this.#text('sweep-gap-next', !index ? 'Show gap' : index < gaps ? 'Next gap' : 'Clear gap');
         if (!index) {
           this.#text('sweep-gap-key', gaps ? 'Stripes mark gaps.' : '');
@@ -14406,10 +14410,7 @@
           `${this.#fmt.shortFreq(from)}–${this.#fmt.mhz(to)}`, 'Cursor unchanged',
         ], ' ');
       };
-      this.$('sweep-gap-next').onclick = gaps ? event => {
-        if (this.#currentReading(event.currentTarget)) showGap((selection.gap + 1) % (gaps + 1));
-      } : null;
-      showGap(selection.gap);
+      showGap(selection.gap, false);
       plotTarget(chart, g);
       chart.onclick = event => {
         if (!this.#currentReading(chart)) return;
@@ -14434,11 +14435,19 @@
         selection.previous = undefined;
         selectReading(Number(slider.value), false);
       };
-      const showReading = () => {
+      const showReading = (deliberate = true) => {
         const index = selection.index;
         if (Number(slider.value) !== index) slider.value = String(index);
         const { hz, db, at, widthLabel, segment } = bins[index];
         const [start, end] = scope.available[segment];
+        const destination = scope.overlap ? segmentTarget(segment, isolated) : null;
+        const button = this.#surveyAction('sweep-isolate', destination, deliberate);
+        this.#text('sweep-isolate', isolated ? 'Show all segments' : 'Isolate segment');
+        button.onclick = !scope.overlap ? null : event => {
+          if (!this.#currentReading(event.currentTarget)) return;
+          selection.toggleSegment();
+          this.#wideband(view, true);
+        };
         const part = scope.overlap ? `Segment ${segment + 1} of ${scope.available.length}` : '';
         measurementText(this.$('sweep-segment'), scope.overlap ? [
           isolated ? 'Isolated segment' : 'Selected segment',
@@ -14482,8 +14491,8 @@
         selectReading(index);
       };
       showReturn();
-      showReading();
-      if (focusedPeak && this.shadowRoot.activeElement !== peakValue) focusChartCursor(slider);
+      showReading(toggled);
+      if (this.#surveyTargets.has(focused?.id) && !focused.isConnected) focusChartCursor(slider);
     }
 
     #draw({ keepSample = false } = {}) {
@@ -14535,7 +14544,7 @@
     #clearSurvey() {
       if (this.#surveyCleared) return;
       this.#surveyCleared = true;
-      this.#surveyPeakTarget = null;
+      for (const id of this.#surveyTargets.keys()) this.#surveyTargets.set(id, null);
       this.#survey.clear();
       this.$('sweep-chart').replaceChildren();
       this.$('sweep-chart').removeAttribute('aria-label');
