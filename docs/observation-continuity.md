@@ -875,6 +875,29 @@ guarantee an atomic snapshot or detect reuse of both identifiers.
 `tests/ha_smoke.py` checks the same transition through Core's WebSocket
 snapshot, including the absence of stale survey evidence.
 
+## Invalid radio numbers
+
+The [Linux interface reply](https://codebrowser.dev/linux/linux/net/wireless/nl80211.c.html#4212)
+reports the physical radio number as one unsigned 32-bit WIPHY value.
+The [iw listing](https://android.googlesource.com/platform/external/iw/+/refs/tags/android-17.0.0_r2/interface.c)
+groups interfaces under a `phy#` heading. The reader accepts zero.
+An omitted number still allows a comparison when the remaining device
+identifiers match and the number was absent on both checks.
+
+A repeated or incorrectly sized WIPHY, or an unreadable or out-of-range
+`phy#` number, breaks the comparison. The native reader still uses the
+wireless device ID to select the current cache and validate replies.
+It withholds the comparison key for that interface. In the text listing
+the break applies to every interface under that heading until the next
+valid heading. Each affected interface needs two comparable checks to
+show changes again. Unaffected interfaces keep their own intervals.
+
+The [station](../tests/test_wifi_station.py), [survey](../tests/test_nl80211.py)
+and [relay](../tests/test_observations.py) cases use synthetic data.
+They retain real zeroes, current noise and signal readings, and the same
+number of read requests. They do not establish how often drivers return
+incomplete data.
+
 ## Sharing the four-interface limit
 
 One [Linux wireless device](https://docs.kernel.org/7.3/driver-api/80211/cfg80211.html)

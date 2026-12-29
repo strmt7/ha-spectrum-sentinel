@@ -1424,6 +1424,43 @@ class FallbackTests(unittest.IsolatedAsyncioTestCase):
                     reading, await observations.read_wifi_cache(observations.run_iw)
                 )
 
+    async def test_invalid_phy_preserves_noise_without_extending_a_survey(self):
+        kernel = KernelFixture()
+        previous = {}
+
+        def dump(*args, **kwargs):
+            rows = kernel.dump(*args, **kwargs)
+            return [rows[0] + claim] if args[1] == 5 else rows
+
+        with (
+            patch.object(observations.sys, "platform", "linux"),
+            patch.object(nl80211, "native_available", return_value=True),
+            patch.object(
+                nl80211,
+                "read_snapshot",
+                side_effect=partial(nl80211.read_snapshot, dump=dump),
+            ),
+        ):
+            for claim, issue in (
+                (b"", "baseline"),
+                (b"", None),
+                (number(1, 0) + number(1, 7), "unknown_identity"),
+                (attr(1, b"x"), "unknown_identity"),
+                (b"", "baseline"),
+                (b"", None),
+            ):
+                kernel.active += 100
+                kernel.busy += 50
+                reading = await read_wifi_cache(run_iw, previous)
+                [row] = reading["interfaces"]
+                [survey] = row["survey"]
+                self.assertEqual(survey["noise_dbm"], -95)
+                self.assertEqual(survey.get("busy_issue"), issue)
+                self.assertEqual(survey["busy_pct"], None if issue else 50)
+                self.assertEqual(bool(previous), not claim)
+                self.assertEqual([cmd for _, cmd, _ in kernel.calls], [3, 5, 32, 50])
+                kernel.calls.clear()
+
     def test_inventory_match_excludes_missing_and_conflicting_wireless_ids(self):
         members = set()
         rows = [

@@ -39,6 +39,9 @@ the integration or saving unchanged settings keeps your events.
 - Compare Wi-Fi channels and adapter reports where the driver provides
   them. Saved results, link readings and radio settings stay separate.
   Refreshing the panel does not start a scan.
+- If a Wi-Fi report gives conflicting radio IDs, you can still see the
+  latest signal and noise. Changes in counters and channel use return
+  after two comparable readings.
 - Choose up to eight Home Assistant signal sensors and set their order.
   See when Zigbee, Z-Wave, Thread or Matter reports cover only part of
   the installation.

@@ -2304,6 +2304,8 @@ async def check_iw_identity(runtime, admin, ids, integration, kernel):
                 "Interface test0\n ifindex 1\n wdev 0x7\n"
                 "Interface test1\n ifindex 2\n wdev 0x100000007\n"
                 + ("Unnamed/non-netdev interface\n wdev 0x07\n" if conflict else "")
+                + ("phy#invalid\n" if step in (2, 3) else "")
+                + "Interface test2\n ifindex 3\n wdev 0x8\n"
                 + "phy#0\n Interface partial\n ifindex 9\n"
             )
         _, name, kind, action = args
@@ -2428,6 +2430,16 @@ async def check_iw_identity(runtime, admin, ids, integration, kernel):
             assert rows["partial"]["inventory_matched"] is False
             assert rows["partial"]["survey"][0]["busy_issue"] == "unknown_identity"
             assert rows["test1"]["survey"][0]["busy_pct"] == (None if step == 1 else 25)
+            assert calls.count("test2") == 2
+            [affected] = rows["test2"]["survey"]
+            if step in (2, 3):
+                assert affected["busy_issue"] == "unknown_identity"
+                assert affected["busy_pct"] is None
+            elif step in (1, 4):
+                assert affected["busy_issue"] == "baseline"
+            else:
+                assert affected["busy_pct"] == 25
+                print("PASS: invalid iw radio heading reset only its survey interval")
             if conflict:
                 assert "test0" not in calls
                 assert rows["test0"]["state"] == "unavailable"

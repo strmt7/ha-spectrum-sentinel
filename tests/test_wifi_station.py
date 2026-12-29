@@ -439,6 +439,34 @@ class StationCoverageTests(unittest.IsolatedAsyncioTestCase):
 
 
 class StationTests(unittest.TestCase):
+    def test_invalid_phy_keeps_station_totals_but_breaks_counter_comparisons(self):
+        kernel = Kernel()
+        previous = None
+        for claim, reason in (
+            (b"", "baseline"),
+            (b"", None),
+            (n(1, 0) * 2, "unknown_identity"),
+            (n(1, 0) + n(1, 7), "unknown_identity"),
+            (n(1, 7, "H"), "unknown_identity"),
+            (attr(1), "unknown_identity"),
+            (b"", "baseline"),
+            (b"", None),
+        ):
+            with self.subTest(claim=claim):
+                kernel.calls.clear()
+                kernel.interfaces = [interface() + claim]
+                [row] = nl80211.read_station_links(dump=kernel.query)
+                deltas = wifi_link._deltas(row, previous, 20)
+                previous = row
+                self.assertEqual(
+                    (row.signal_dbm, row.tx_retries, row.tx_failed), (-64, 0, 4)
+                )
+                self.assertEqual(
+                    deltas,
+                    (None, None, reason) if reason else (0, 0, None),
+                )
+                self.assertEqual([call[1] for call in kernel.calls], [3, 5, 32, 17, 32])
+
     def test_station_intervals_require_consistent_radio_metadata(self):
         kernel = Kernel()
         previous = None

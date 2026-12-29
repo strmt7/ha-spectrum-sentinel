@@ -8,9 +8,10 @@ reviewed support profile for a physical spectrum receiver.
 
 **Next engineering change**
 
-Continue [Wi-Fi and scanner continuity](#obs-1-wi-fi-and-bluetooth-continuity)
-with Wi-Fi identity and counter resets across incomplete interface
-listings. Keep the Bluetooth transport check in the native matrix. Start the
+Continue [Wi-Fi and scanner continuity](#obs-1-wi-fi-and-bluetooth-continuity).
+Check counter resets during interface rotation, including a partial
+multi-link report and a missing interface that returns with a reused
+number. Preserve the native Bluetooth and Wi-Fi recovery checks. Start the
 [usability study](#ux-1-first-use-and-accessibility) as soon as a consenting
 new user is available. If a session reveals a misleading reading, fix it
 ahead of structural work. Do not wait for hardware to improve the passive
@@ -236,6 +237,17 @@ The fixture now checks recovery after each address reports again before
 it checks rotation. This simulates a change in classification. Physical
 firmware updates and swaps retaining the same source and type remain
 unqualified.
+
+**Wi-Fi identity.** At bd97550 a repeated or malformed physical radio
+number could look like an omitted one. The station reader reported zero
+retries across that break and both survey readers could report a busy
+percentage. All three [regression cases](observation-continuity.md#invalid-radio-numbers)
+failed on that revision. Rejecting the entire interface also lost the
+current noise reading. With only the comparison disabled, 209 focused
+cases passed on Windows and one Linux case skipped. The Core test
+follows an affected interface and a healthy neighbor for five polls.
+Keep this synthetic result separate from the independent driver trace
+below.
 
 - **Wi-Fi.** Trace `nl80211.py`, `observations.py`, `wifi_hardware.py`,
   `wifi_link.py`, `wifi_worker.py` and `remote_wifi.py`. Add an independent,

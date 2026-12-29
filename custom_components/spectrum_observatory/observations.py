@@ -796,6 +796,8 @@ def _iw_devices(
     settings = {}
     phys = {}
     phy = None
+    invalid_heading = False
+    invalid_phys = set()
     ambiguous = set()
     name = None
     in_record = False
@@ -806,6 +808,9 @@ def _iw_devices(
             phy = int(match[1]) if match else None
             if phy is not None and phy > 0xFFFFFFFF:
                 phy = None
+            # A malformed heading applies to the whole group. Listings
+            # with no heading can still identify interfaces by ifindex and WDEV.
+            invalid_heading = phy is None
             in_record = False
         elif line.startswith(("Interface ", "Unnamed/non-netdev interface")):
             in_record = True
@@ -814,6 +819,8 @@ def _iw_devices(
                 candidate = line.removeprefix("Interface ").strip()
                 if _IFACE.fullmatch(candidate):
                     name = candidate
+                    if invalid_heading:
+                        invalid_phys.add(name)
                     if name in devices:
                         ambiguous.add(name)
                     else:
@@ -857,7 +864,11 @@ def _iw_devices(
     names, following = nl80211.interface_window(phys, ambiguous, offset)
     for name in names:
         ids = devices[name]
-        identity = (name, ids["ifindex"], ids["wdev"]) if len(ids) == 2 else None
+        identity = (
+            (name, ids["ifindex"], ids["wdev"])
+            if len(ids) == 2 and name not in invalid_phys
+            else None
+        )
         selected.append(
             (
                 name,

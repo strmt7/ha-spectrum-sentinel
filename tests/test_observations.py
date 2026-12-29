@@ -2292,6 +2292,50 @@ class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
                     ],
                 )
 
+    async def test_invalid_phy_heading_breaks_only_its_group_until_a_new_baseline(self):
+        previous = {}
+        feed = RemoteWifiFeed()
+        calls = []
+
+        async def run(*args):
+            if args == ("dev",):
+                return (
+                    f"{heading}Interface wifi1\n ifindex 1\n wdev 0x11\n"
+                    "Interface wifi2\n ifindex 2\n wdev 0x12\n"
+                    "phy#0\n Interface wifi3\n ifindex 3\n wdev 0x13\n"
+                )
+            calls.append(args[1])
+            if args[2] == "scan":
+                return ""
+            return (
+                "frequency: 2412 MHz [in use]\n"
+                f"channel active time: {now * 4} ms\nchannel busy time: {now} ms\n"
+            )
+
+        headings = ("", "", "phy#4294967296\n", "phy#?\n", "", "")
+        for now, heading in enumerate(headings, 1000):
+            calls.clear()
+            reading = await read_wifi_cache(run, previous)
+            feed.accept(dict(reading, source="relay", measured_at=now), now)
+            [remote] = feed.summary(now)
+            self.assertEqual(remote["interfaces"], reading["interfaces"])
+            rows = {row["name"]: row for row in remote["interfaces"]}
+            self.assertEqual(
+                rows["wifi3"]["survey"][0]["busy_pct"], 25 if now > 1000 else None
+            )
+            for name in ("wifi1", "wifi2"):
+                if heading:
+                    self.assertEqual(calls.count(name), 2)
+                    self.assertEqual(
+                        rows[name]["survey"][0].get("busy_issue"), "unknown_identity"
+                    )
+                    self.assertIsNone(rows[name]["survey"][0]["busy_pct"])
+                elif now in (1000, 1004):
+                    self.assertEqual(rows[name]["survey"][0]["busy_issue"], "baseline")
+                else:
+                    self.assertEqual(rows[name]["survey"][0]["busy_pct"], 25)
+            self.assertEqual(len(previous), 1 if heading else 3)
+
     async def test_iw_conflict_stops_only_affected_reads_and_breaks_continuity(self):
         calls = []
         previous = {}

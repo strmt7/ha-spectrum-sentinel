@@ -1050,6 +1050,7 @@ class _Interface(NamedTuple):
     phy: int | None
     radio_mask: int | None
     tx_queue: dict[str, int] | None
+    invalid_phy: bool
 
 
 def _queue_fields(payload, names):
@@ -1080,6 +1081,7 @@ def _interface_inventory(messages, *, stations_only=False, offset=0, members=Non
     settings = {}
     radio_masks = {}
     queues = {}
+    invalid_phys = set()
     ambiguous = set()
     claims = Counter()
     for message in messages:
@@ -1110,6 +1112,10 @@ def _interface_inventory(messages, *, stations_only=False, offset=0, members=Non
         valid = {i for i in indexes if i is not None and 0 < i <= 0x7FFFFFFF}
         if len(indexes) != 1 or len(identities) > 1 or None in identities:
             ambiguous.update(valid)
+        # A valid WDEV still selects the current readings. A contradictory
+        # PHY must not compare as an omitted one on consecutive reads.
+        if len(radios) > 1 or None in radios:
+            invalid_phys.update(valid)
         if IFTYPE_STATION in roles:
             stations.update(valid)
             if len(roles) != 1:
@@ -1154,6 +1160,7 @@ def _interface_inventory(messages, *, stations_only=False, offset=0, members=Non
             phys[i],
             radio_masks.get(i),
             queues.get(i),
+            i in invalid_phys,
         )
         for i in selected
     ]
@@ -1203,7 +1210,7 @@ def read_snapshot(*, dump=_kernel_dump, deadline=None, offset=0) -> CacheSnapsho
                 index,
                 records,
                 survey,
-                wdev,
+                None if device.invalid_phy else wdev,
                 issue,
                 radio,
                 device.settings,
@@ -2328,7 +2335,8 @@ def _station_optional(payload):
     return metrics
 
 
-def _station_link(messages, index, wdev, peer, frequency_khz, phy):
+def _station_link(messages, device, peer, frequency_khz):
+    index, wdev, phy = device.index, device.wdev, device.phy
     if len(messages) != 1:
         raise OSError(errno.EPROTO, "Expected one station reply")
     msg = messages[0]
@@ -2384,7 +2392,7 @@ def _station_link(messages, index, wdev, peer, frequency_khz, phy):
     }
     started = _scalar(info, STA_ASSOC_AT_BOOT, _U64)
     association = None
-    if wdev is not None and started:
+    if wdev is not None and started and not device.invalid_phy:
         # Compare consecutive reads without keeping the raw peer or boot time.
         association = blake2s(
             _U64.pack(wdev)
@@ -2443,7 +2451,7 @@ def _read_managed_link(request, family, device):
             raise
         link = StationLink(index, "unavailable")
     else:
-        link = _station_link(response, index, wdev, peer, frequency_khz, device.phy)
+        link = _station_link(response, device, peer, frequency_khz)
 
     after, signal = cache()
     if after != peers:
