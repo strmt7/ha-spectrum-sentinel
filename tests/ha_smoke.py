@@ -2226,7 +2226,12 @@ async def check_iw_identity(runtime, admin, ids, integration, kernel):
         calls.append(name)
         if kind == "scan":
             if step >= 6:
-                return f"BSS fixture(on {name})\nfreq: 5180\nsignal: -64 dBm\nlast seen: 1 ms ago\n"
+                cache = f"BSS fixture(on {name})\nfreq: 5180\nsignal: -64 dBm\nlast seen: 1 ms ago\n"
+                if step == 6 and name == "test6":
+                    cache += (
+                        f"BSS private(on {name})\nfreq: 5180.5\nlast seen: 1 ms ago\n"
+                    )
+                return cache
             return ""
         return (
             f"Survey data from {name}\nfrequency: 5180 MHz [in use]\n"
@@ -2254,8 +2259,18 @@ async def check_iw_identity(runtime, admin, ids, integration, kernel):
                     [0, 0, 1, 2] if step < 8 else [0, 0, 0, 7 if step == 9 else 1]
                 )
                 if step == 6:
+                    assert not rows["test6"]["survey"]
+                    assert rows["test6"]["survey_issue"] == "imprecise_frequency"
+                    assert len(rows["test6"]["channels"]) == 1
+                    assert "5180.005" not in json.dumps(observer)
                     await refresh_fixture_inventory(
                         runtime, kernel, (0, 1, 2), time.monotonic()
+                    )
+                if step == 7:
+                    assert rows["test6"]["survey"][0]["busy_issue"] == "baseline"
+                    assert rows["test1"]["survey"][0]["busy_pct"] == 25
+                    print(
+                        "PASS: iw isolated a missing-signal offset and restarted only its survey"
                     )
                 for name, row in rows.items():
                     changed = step == 9 and name in {"test4", "test5"}
@@ -4897,6 +4912,31 @@ async def run(config_dir):
                         {"link": 14, "frequency_mhz": 5955, "width_mhz": 320},
                     ]
                     remote["cache_since"] = remote["measured_at"]
+                    # The text backend cannot resolve the whole-MHz survey
+                    # against this fractional cache center. A rejected report
+                    # must leave its timestamp available to the native reader.
+                    ambiguous = {
+                        "kind": "wifi_cache",
+                        "source": remote["source"],
+                        "measured_at": remote["measured_at"],
+                        "backend": "iw",
+                        "state": "fresh",
+                        "interfaces": [
+                            {
+                                "name": "wlan1",
+                                "state": "fresh",
+                                "channels": remote["interfaces"][2]["channels"],
+                                "survey": [{"frequency_mhz": 915, "noise_dbm": -95}],
+                            }
+                        ],
+                    }
+                    async with client.post(
+                        endpoint, json=ambiguous, headers=auth
+                    ) as response:
+                        assert response.status == 400, response.status
+                        assert await response.json() == {
+                            "error": "Imprecise Wi-Fi survey frequency"
+                        }
                     async with client.post(
                         endpoint, json=remote, headers=auth
                     ) as response:
@@ -4911,6 +4951,9 @@ async def run(config_dir):
                         if row["id"] == "remote-wifi"
                     )
                     assert remote_snapshot["backend"] == "nl80211", remote_snapshot
+                    print(
+                        "PASS: rejected ambiguous iw survey and accepted native data at the same timestamp"
+                    )
                     assert remote_snapshot["station"] == {
                         **remote["station"],
                         "links": [

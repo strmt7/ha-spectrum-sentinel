@@ -2482,6 +2482,58 @@ class RelayTests(unittest.TestCase):
         )
         self.assertEqual(feed.summary(151)[0]["interfaces"], [])
 
+    def test_iw_single_survey_requires_whole_unambiguous_centers_and_text_timers(self):
+        feed = RemoteWifiFeed()
+        channel = dict(
+            frequency_mhz=915.005, count=1, median_dbm=-53, strongest_dbm=-53
+        )
+
+        def send(backend, survey, at):
+            iface = dict(
+                name="wifi0", state="fresh", channels=[channel], survey=[survey]
+            )
+            feed.accept(
+                dict(
+                    source="relay",
+                    measured_at=at,
+                    state="fresh",
+                    backend=backend,
+                    interfaces=[iface],
+                ),
+                at,
+            )
+
+        valid = dict(
+            frequency_mhz=916,
+            noise_dbm=0,
+            channel_times_ms={"active": 100, "ext_busy": 0},
+        )
+        send("iw", valid, 100)
+        for at, bad in enumerate(
+            (
+                dict(frequency_mhz=915, noise_dbm=-91),
+                dict(frequency_mhz=918.005, noise_dbm=-91),
+                dict(frequency_mhz=916, channel_times_ms={"active": 100, "bss_rx": 0}),
+            ),
+            101,
+        ):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                send("iw", bad, at)
+        [report] = feed.summary(103)
+        self.assertEqual(report["measured_at"], 100)
+        self.assertEqual(
+            report["interfaces"][0]["survey"], [{**valid, "busy_pct": None}]
+        )
+        for at, backend in enumerate(("nl80211", None), 104):
+            precise = dict(
+                frequency_mhz=915.005, channel_times_ms={"active": 100, "bss_rx": 0}
+            )
+            send(backend, precise, at)
+            [report] = feed.summary(at)
+            [row] = report["interfaces"][0]["survey"]
+            self.assertEqual(row["frequency_mhz"], 915.005)
+            self.assertEqual(row["channel_times_ms"]["bss_rx"], 0)
+
     def test_survey_issue_is_backend_specific_optional_and_never_a_measurement(self):
         feed = RemoteWifiFeed()
         interface = {"name": "wifi0", "state": "waiting", "channels": []}

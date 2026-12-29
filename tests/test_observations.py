@@ -110,6 +110,16 @@ class ObservationsTests(unittest.TestCase):
             parse_wifi_cache(cached("2412 MHz", "-53.00"))[0]["channel"], 1
         )
 
+    def test_iw_relative_age_is_unique_and_distinct_from_boot_time(self):
+        record = "BSS fixture\nfreq: 915.5\nsignal: 0/100\nlast seen: 1 ms ago\n"
+        [reading] = parse_wifi_cache(record + "last seen: 1.500s [boottime]\n")
+        self.assertEqual(reading["frequency_mhz"], 915.005)
+        self.assertEqual(reading["relative_signal"]["strongest"], 0)
+        for duplicate in ("1", "120001"):
+            self.assertEqual(
+                parse_wifi_cache(record + f"last seen: {duplicate} ms ago\n"), []
+            )
+
     def test_iw_centers_and_signed_signal_cover_the_full_field_ranges(self):
         def read(center, signal):
             text = f"BSS synthetic\n freq: {center}\n signal: {signal} dBm\n last seen: 1 ms ago"
@@ -1713,6 +1723,91 @@ class CacheReaderTests(unittest.IsolatedAsyncioTestCase):
             reading["interfaces"][0]["channels"][0]["frequency_mhz"], 915.5
         )
         self.assertEqual(previous, {})
+
+    async def test_iw_offset_evidence_survives_missing_signal_and_channel_limit(self):
+        calls = []
+
+        async def run(*args):
+            calls.append(args)
+            if args == ("dev",):
+                return "Interface wifi0\n ifindex 8\n wdev 0x1"
+            if args[2] == "scan":
+                return cache
+            return (
+                "frequency: 915 MHz [in use]\nnoise: 0 dBm\n"
+                f"channel active time: {active} ms\nchannel busy time: {active // 4} ms\n"
+            )
+
+        def entry(center, signal="signal: -53 dBm", age=1):
+            return f"BSS private\nfreq: {center}\n{signal}\nlast seen: {age} ms ago\n"
+
+        full = "".join(entry(mhz) for mhz in range(5000, 5256))
+        previous = {}
+        for step, (cache, count, ambiguous) in enumerate(
+            (
+                (entry("915.0"), 1, False),
+                (entry("915.5", "", observations.WIFI_AGE_MS), None, True),
+                (entry("915.5", "signal: 101/100"), None, True),
+                (entry("915.5", "signal: unknown"), None, True),
+                (full + entry("915.5"), 256, True),
+                (entry("915.5", age=observations.WIFI_AGE_MS + 1), None, False),
+                (entry("916.5"), 1, False),
+            ),
+            1,
+        ):
+            active = step * 100
+            calls.clear()
+            with self.subTest(step=step, cache_bytes=len(cache)):
+                result = await read_wifi_cache(run, previous)
+                [row] = result["interfaces"]
+                self.assertEqual(len(calls), 3)
+                self.assertEqual(result["count"], count)
+                self.assertNotIn("private", json.dumps(result))
+                if ambiguous:
+                    self.assertEqual(row["survey"], [])
+                    self.assertEqual(row["survey_issue"], "imprecise_frequency")
+                    self.assertEqual(previous, {})
+                else:
+                    [reading] = row["survey"]
+                    self.assertEqual(reading["noise_dbm"], 0)
+                    if step == 7:
+                        self.assertEqual(reading["busy_pct"], 25)
+                    else:
+                        self.assertEqual(reading["busy_issue"], "baseline")
+
+    async def test_iw_offset_invalidates_only_the_affected_interface_group(self):
+        async def run(*args):
+            if args == ("dev",):
+                return (
+                    "Interface left\n ifindex 1\n wdev 0x1\n"
+                    "Interface right\n ifindex 2\n wdev 0x2"
+                )
+            if args[2] == "scan":
+                if step == 2 and args[1] == "left":
+                    return "BSS private\nfreq: 915.500\nlast seen: 1 ms ago\n"
+                return ""
+            return "".join(
+                f"frequency: {mhz} MHz [in use]\nnoise: -90 dBm\n"
+                f"channel active time: {step * 100} ms\nchannel busy time: {step} ms\n"
+                for mhz in (915, 5180)
+            )
+
+        previous = {}
+        for step in range(1, 5):
+            result = await read_wifi_cache(run, previous)
+            left, right = result["interfaces"]
+            if step == 2:
+                self.assertEqual(left["survey_issue"], "imprecise_frequency")
+                self.assertNotIn("noise_by_channel", left)
+                self.assertNotIn("busy_by_channel", left)
+            elif step == 3:
+                for row in left["busy_by_channel"]:
+                    self.assertEqual(row["busy_issue"], "baseline")
+            elif step == 4:
+                self.assertEqual(left["busy_by_channel"], right["busy_by_channel"])
+            if step > 1:
+                for row in right["busy_by_channel"]:
+                    self.assertEqual(row["busy_ms"], 1)
 
     def test_busy_explanations_preserve_independent_receive_time(self):
         point = None

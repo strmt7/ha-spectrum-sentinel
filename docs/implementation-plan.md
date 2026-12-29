@@ -231,6 +231,23 @@ button. Measure the gap, leave the action in place and tell readers they
 can save a prepared file only while the link is available. Check
 `events-wait-phone.png` with the file open. The panel test also closes
 the file while waiting and checks the message again before resuming.
+[Chrome at 139416a](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52511263663/job/162457361938)
+confirmed space above and below the message with the same file on
+resume. The phone capture showed the save action and both muted controls.
+
+**Wi-Fi survey precision.** The [iw output formats](observation-continuity.md#linux-frequency-offsets)
+have different precision. Test fresh cache centers with no usable signal
+and centers beyond the 256 displayed groups. Check both single and grouped
+surveys, including recovery with a new counter baseline. Compare relay
+checks with the text reader for fractional centers and local BSS timing.
+Keep native kHz data, valid zero readings and older reports without a
+declared reader. Use synthetic cache replies without extra device calls.
+The [cache tests](../tests/test_observations.py) reproduced a 25% busy
+reading at an ambiguous frequency. The text reader now checks the
+in-use centers during one pass over the cache. [Scheduling tests](../tests/test_wifi_clock.py)
+cover parsing both dumps off the Core event loop and skipping late work.
+Check the [Core fixture](../tests/ha_smoke.py) for independent recovery
+on two interfaces and for a native upload at a rejected report’s timestamp.
 
 Keep release and upstream review separate.
 The next work is a quality review of the app and repository. Use the

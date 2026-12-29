@@ -2,6 +2,7 @@
 
 import asyncio
 import unittest
+from threading import get_ident
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -213,6 +214,39 @@ class SchedulingTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(previous)
         self.assertEqual(result["state"], "unavailable")
         self.assertEqual(result["interfaces"], [])
+
+    async def test_iw_parses_both_dumps_off_the_loop_and_skips_expired_work(self):
+        threads = {}
+
+        class Reply(str):
+            def splitlines(self):
+                threads[str(self)] = get_ident()
+                return super().splitlines()
+
+        cache = Reply("BSS fixture\nfreq: 915.5\nlast seen: 1 ms ago\n")
+        survey = Reply("frequency: 915 MHz [in use]\nnoise: -90 dBm\n")
+
+        async def run(*args):
+            if args == ("dev",):
+                return "Interface test0\n ifindex 4\n wdev 0x7"
+            if args[2] == "scan":
+                return cache
+            clock.return_value = finish
+            return survey
+
+        with patch.object(observations, "monotonic", return_value=10) as clock:
+            finish = 11
+            result = await observations.read_wifi_cache(run, deadline=12)
+            self.assertEqual(
+                result["interfaces"][0]["survey_issue"], "imprecise_frequency"
+            )
+            self.assertEqual(set(threads), {cache, survey})
+            self.assertNotIn(get_ident(), threads.values())
+            threads.clear()
+            finish = 12
+            late = await observations.read_wifi_cache(run, deadline=12)
+            self.assertEqual(late["state"], "unavailable")
+            self.assertEqual(threads, {})
 
     async def test_worker_delay_and_early_timer_do_not_skip_the_next_cycle(self):
         frames = []

@@ -277,7 +277,14 @@ def _channels(raw):
 _NO_INTERVAL = {"unknown_identity", "channel_changed", "gap", "no_active_time"}
 
 
-def _survey_group(raw, backend, channels, field):
+def _survey_frequency(row, backend):
+    frequency = _frequency(row)
+    if backend == "iw" and not isinstance(frequency, int):
+        raise ValueError("Imprecise Wi-Fi survey frequency")
+    return frequency
+
+
+def _survey_group(raw, backend, field):
     """Validate one complete group without guessing the order of its frequencies."""
     if not isinstance(raw, list) or not 2 <= len(raw) <= MAX_SURVEY_CHANNELS:
         raise ValueError("Invalid Wi-Fi survey channels")
@@ -286,16 +293,14 @@ def _survey_group(raw, backend, channels, field):
     for row in raw:
         if not isinstance(row, dict):
             raise ValueError("Invalid Wi-Fi survey entry")
-        frequency = _frequency(row)
-        if frequency in rows or (backend == "iw" and not isinstance(frequency, int)):
+        frequency = _survey_frequency(row, backend)
+        if frequency in rows:
             raise ValueError("Ambiguous Wi-Fi survey frequency")
         item = {"frequency_mhz": frequency}
         if field == "airtime_by_channel":
             if row.keys() - {"frequency_mhz"} - CHANNEL_INTERVALS.keys():
                 raise ValueError("Invalid channel airtime fields")
             times = _airtime_fields(row, backend)
-            if backend == "iw" and "bss_rx" in times.get("channel_times_ms", {}):
-                raise ValueError("Local BSS time requires native survey data")
             item.update(times)
             reported |= bool(times)
         elif field == "noise_by_channel":
@@ -320,8 +325,6 @@ def _survey_group(raw, backend, channels, field):
         else:
             raise ValueError("Invalid channel timing fields")
         rows[frequency] = item
-    if backend == "iw" and iw_offset_conflict(rows, channels):
-        raise ValueError("Imprecise Wi-Fi survey frequency")
     if not reported:
         raise ValueError("Missing channel readings")
     return [rows[f] for f in sorted(rows)]
@@ -335,7 +338,7 @@ def _survey(raw, *, backend=None):
     row = raw[0]
     if not isinstance(row, dict):
         raise ValueError("Invalid operating-channel frequency")
-    frequency = _frequency(row)
+    frequency = _survey_frequency(row, backend)
     busy, noise = row.get("busy_pct"), row.get("noise_dbm")
     rate = None if busy is None else _number(busy, 0, 100, "busy_pct")
     clean = {
@@ -390,24 +393,34 @@ def _airtime_fields(row, backend, active=None):
             )
         ):
             raise ValueError("Invalid Wi-Fi airtime interval")
+        if backend == "iw" and "bss_rx" in times:
+            raise ValueError("Local BSS time requires native survey data")
         clean[group] = dict(times)
     return clean
 
 
 def _survey_groups(item, backend, channels, survey):
     groups = {}
-    frequencies = None
+    frequencies = [row["frequency_mhz"] for row in survey]
     for field in ("noise_by_channel", "busy_by_channel", "airtime_by_channel"):
         if field not in item:
             continue
         if backend not in WIFI_BACKENDS or survey or "survey_issue" in item:
             raise ValueError("Conflicting Wi-Fi survey data")
-        group = _survey_group(item[field], backend, channels, field)
+        group = _survey_group(item[field], backend, field)
         centers = [row["frequency_mhz"] for row in group]
-        if frequencies is not None and centers != frequencies:
+        if frequencies and centers != frequencies:
             raise ValueError("Inconsistent Wi-Fi survey frequencies")
         frequencies = centers
         groups[field] = group
+    if (
+        backend == "iw"
+        and frequencies
+        and any(
+            iw_offset_conflict(frequencies, row["frequency_mhz"]) for row in channels
+        )
+    ):
+        raise ValueError("Imprecise Wi-Fi survey frequency")
     if "busy_by_channel" in groups and "airtime_by_channel" in groups:
         for busy, times in zip(
             groups["busy_by_channel"], groups["airtime_by_channel"], strict=True

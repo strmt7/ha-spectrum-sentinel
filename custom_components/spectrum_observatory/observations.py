@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from hashlib import blake2b
 from heapq import heappush, heappushpop
 from inspect import iscoroutine, iscoroutinefunction
+from itertools import chain
 from math import floor, inf, nextafter
 from secrets import token_bytes
 from statistics import median
@@ -72,14 +73,32 @@ def wifi_channel(frequency: int | float) -> tuple[str, int | None]:
 
 def parse_wifi_cache(text: str, *, interface: str | None = None) -> list[dict]:
     """Read timestamped BSS entries. Never return SSIDs, BSSIDs or frame contents."""
-    return _summarize_channels(_iw_records(text, interface))
+    channels, _ = _iw_cache(text, interface, ())
+    return channels
+
+
+def _iw_cache(text, interface, centers):
+    """Check up to 16 survey centers before filtering or grouping signals."""
+    conflict = False
+
+    def records():
+        nonlocal conflict
+        for freq, signal, age in _iw_records(text, interface):
+            if centers and not conflict and age <= WIFI_AGE_MS:
+                conflict = iw_offset_conflict(centers, freq)
+            if signal is not None:
+                yield freq, signal, age
+
+    channels = _summarize_channels(records())
+    return channels, conflict
 
 
 def _iw_records(text, interface=None):
+    """A timestamped center can be useful even without a usable signal."""
     freq = signal = age = None
-    ambiguous = False
+    ambiguous = bad_signal = False
     in_bss = False
-    for line in (*text.splitlines(), "BSS end"):
+    for line in chain(text.splitlines(), ("BSS end",)):
         if line.startswith("BSS "):
             # iw prints an interface only when the kernel supplied an index.
             # Reject the entire mismatched dump, including any earlier rows.
@@ -87,15 +106,10 @@ def _iw_records(text, interface=None):
                 owner, end, suffix = line.partition("(on ")[2].partition(")")
                 if not end or owner != interface or "(on " in suffix:
                     raise OSError("Wi-Fi cache interface changed")
-            if (
-                not ambiguous
-                and freq is not None
-                and signal is not None
-                and age is not None
-            ):
-                yield freq, signal, age
+            if not ambiguous and freq is not None and age is not None:
+                yield freq, None if bad_signal else signal, age
             freq = signal = age = None
-            ambiguous = False
+            ambiguous = bad_signal = False
             in_bss = True
         elif in_bss:
             line = line.strip()
@@ -108,7 +122,7 @@ def _iw_records(text, interface=None):
                     freq = nl80211.center_mhz(int(match[1]), int(match[2] or 0))
                     ambiguous |= freq is None
             elif line.startswith("signal:"):
-                ambiguous |= signal is not None
+                bad_signal |= signal is not None
                 if match := _SIGNAL.fullmatch(line):
                     signal = float(match[1])
                 elif match := _SIGNED_MBM.fullmatch(line):
@@ -116,8 +130,9 @@ def _iw_records(text, interface=None):
                 elif match := _RELATIVE.fullmatch(line):
                     signal = nl80211.RelativeSignal(int(match[1]))
                 else:
-                    ambiguous = True
+                    bad_signal = True
             elif match := _AGE.fullmatch(line):
+                ambiguous |= age is not None
                 age = int(match[1])
 
 
@@ -177,12 +192,10 @@ def stale_wifi_reading(reading):
     return stale
 
 
-def iw_offset_conflict(centers, channels):
+def iw_offset_conflict(centers, frequency):
     """iw truncates survey centers that may be more precise in the BSS cache."""
-    return bool(centers) and any(
-        floor(freq) in centers and freq != floor(freq)
-        for freq in (row["frequency_mhz"] for row in channels)
-    )
+    whole = floor(frequency)
+    return frequency != whole and whole in centers
 
 
 def _survey(text, previous, *, identity_known=True, interface=None):
@@ -912,7 +925,7 @@ async def read_wifi_cache(
     if run is run_iw and nl80211.native_available():
         reading = await _read_native_cache(staged, deadline=deadline, window=window)
     else:
-        reading = await _read_iw_cache(guarded_iw, staged, window)
+        reading = await _read_iw_cache(guarded_iw, staged, window, expired)
     if expired():
         return _wifi_reading("unavailable", backend=reading.get("backend"))
     if rotation and window.following is not None:
@@ -930,10 +943,39 @@ async def read_wifi_cache(
     return reading
 
 
-async def _read_iw_cache(run, previous, window):
+def _iw_readings(name, dump, survey_text, issue, previous, identity_known):
+    """Parse both bounded replies off the event loop, with independent failures."""
+    survey, point, group = [], None, ()
+    if survey_text is not None:
+        try:
+            survey, point, group = _survey(
+                survey_text, previous, identity_known=identity_known, interface=name
+            )
+        except OSError:
+            issue = "unavailable"
+    # iw 6.17 survey.c omits offsets. Keep only the in-use frequencies,
+    # never a second inventory of all frequencies in the cache.
+    centers = {row.frequency for row in group}
+    if survey:
+        centers.add(survey[0]["frequency_mhz"])
+    if dump is None:
+        return None, survey, point, group, issue
+    try:
+        channels, conflict = _iw_cache(dump, name, centers)
+    except OSError:
+        # A mismatched cache cannot establish a survey conflict.
+        return None, survey, point, group, issue
+    if conflict:
+        return channels, [], None, (), "imprecise_frequency"
+    return channels, survey, point, group, issue
+
+
+async def _read_iw_cache(run, previous, window, expired):
     """Parse the bounded iw fallback when native reads are unavailable."""
     try:
         text = await run("dev")
+        if expired():
+            raise TimeoutError
     except FileNotFoundError:
         previous.clear()
         return _wifi_reading("no_iw")
@@ -954,31 +996,30 @@ async def _read_iw_cache(run, previous, window):
             return _interface_result(name, "unavailable", [], [], "unavailable")
         try:
             dump = await run("dev", name, "scan", "dump")
-            channels = await asyncio.to_thread(parse_wifi_cache, dump, interface=name)
-        except (OSError, TimeoutError):
+        except OSError:
+            dump = None
+        issue = None
+        try:
+            survey_text = await run("dev", name, "survey", "dump")
+        except OSError as err:
+            survey_text = None
+            issue = "timeout" if isinstance(err, TimeoutError) else "unavailable"
+        if expired():
+            return _interface_result(name, "unavailable", [], [], "timeout")
+        key = (identity, phy)
+        channels, survey, point, group, issue = await asyncio.to_thread(
+            _iw_readings,
+            name,
+            dump,
+            survey_text,
+            issue,
+            old.get(key),
+            identity is not None,
+        )
+        if channels is None:
             channels, state = [], "unavailable"
         else:
             state = "fresh" if channels else "waiting"
-        key = (identity, phy)
-        issue = None
-        try:
-            survey, point, group = _survey(
-                await run("dev", name, "survey", "dump"),
-                old.get(key),
-                identity_known=identity is not None,
-                interface=name,
-            )
-        except OSError as err:
-            issue = "timeout" if isinstance(err, TimeoutError) else "unavailable"
-            survey, point, group = [], None, ()
-        # iw 6.17 survey.c omits offsets. Never attribute a truncated
-        # survey or carry its counters forward if a matching offset is visible.
-        centers = {row.frequency for row in group}
-        if survey:
-            centers.add(survey[0]["frequency_mhz"])
-        if iw_offset_conflict(centers, channels):
-            issue = "imprecise_frequency"
-            survey, point, group = [], None, ()
         index, wdev = identity[1:] if identity is not None else (None, None)
         window.remember(name, channels, index, wdev, phy)
         if point is not None and identity is not None:

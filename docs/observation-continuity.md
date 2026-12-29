@@ -216,8 +216,19 @@ and [research method and attribution](evidence/competitive-review/README.md#scop
   −5305 mBm. Both that form and conventional −53.05 dBm are supported.
 - In `survey.c` line 45 the output only gives whole MHz. A matching
   fractional center in the fresh cache suppresses the ambiguous survey and
-  clears its baseline. If the cache lacks that evidence, the text reader
+  clears its baseline. This includes entries without a usable signal and
+  centers beyond the 256 displayed channel groups. An entry needs one
+  frequency and one age in milliseconds. Boot time is a separate field.
+  Only the affected interface loses its survey, including any group of
+  in-use channels. If the cache lacks that evidence, the text reader
   cannot detect a hidden offset. Native nl80211 preserves reported offsets.
+
+For a relay declaring `iw`, use whole MHz in both single and grouped
+surveys. If a cached fractional center could match, omit the survey and
+send `survey_issue: imprecise_frequency`. Home Assistant rejects a report
+that includes the conflicting survey. The text format also omits local
+BSS receive time, so leave that field out. A reported extension busy
+time of zero is valid.
 
 The earlier decoder discarded the dotted text form and merged native
 centers within a single MHz. Run the [standard checks](../AGENTS.md).
