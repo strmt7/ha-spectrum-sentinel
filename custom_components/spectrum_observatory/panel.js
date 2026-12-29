@@ -3924,29 +3924,41 @@
     });
   }
 
-  function pathQuery(text) {
-    let search = pathSearchText(text).trim().replace(/\s+/g, ' ');
-    let level;
-    if (/[<>=≤≥]/.test(search)) {
-      const match = /(?:^| )(<=|>=|[<>=≤≥]) *([+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)) *(dbm?|(?:free )?slots?)(?= |$)/.exec(search);
-      if (!match) return { terms: [], invalid: true };
-      search = search.replace(match[0], ' ');
-      if (/[<>=≤≥]/.test(search)) return { terms: [], invalid: true };
-      const slots = match[3].includes('slot');
-      const limit = Number(match[2].replace(',', '.'));
-      if (slots && (!/^\d+$/.test(match[2]) || !boundedInt(limit, 0, 0xffffffff))) {
-        return { terms: [], invalid: 'slots' };
+  function reportLevel(text) {
+    // A complete value with a unit is an exact comparison. Keep "scanner 1 dBm"
+    // and similar numbered labels available to the source and channel filters.
+    const reading = /(?:^| )(?:(<=|>=|[<>=≤≥]) *)?([+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)(?:e[+-]?\d+)?) *(dbm?|(?:free )?slots?)(?= |$)/g;
+    let search = text, level;
+    for (const match of text.matchAll(reading)) {
+      const [phrase, operator, value, unit] = match;
+      const slots = unit.includes('slot');
+      const before = text.slice(0, match.index);
+      if (!operator) {
+        if (slots) continue;
+        if (/^\d+$/.test(value) && /(?:^| )channel$/.test(before)) continue;
+        if (/^[1-9]\d*$/.test(value) && /(?:^| )(?:scanner|signal|matter server|controller)$/.test(before)) continue;
       }
-      level = { operator: match[1], limit, unit: slots ? 'slots' : match[3] };
+      if (level) return { invalid: true };
+      const limit = Number(value.replace(',', '.'));
+      if (slots && (!/^\d+$/.test(value) || !boundedInt(limit, 0, 0xffffffff))) return { invalid: 'slots' };
+      if (!Number.isFinite(limit) || (limit === 0 && /[1-9]/.test(value.split('e')[0]))) return { invalid: true };
+      level = { operator: operator ?? '=', limit, unit: slots ? 'slots' : unit };
+      search = before + ' ' + text.slice(match.index + phrase.length);
     }
+    return /[<>=≤≥]/.test(search) ? { invalid: true } : { search, level };
+  }
+
+  function pathQuery(text) {
+    const { search, level, invalid } = reportLevel(pathSearchText(text).trim().replace(/\s+/g, ' '));
+    if (invalid) return { terms: [], invalid };
     // Match the reading, not the "Free slots at last check" field label.
     const phrase = connectionPhrase.exec(search);
     if (!phrase) return reportTerms(search, level);
-    search = search.replace(phrase[0], ' ');
-    if (connectionPhrase.test(search)) return { terms: [], invalid: 'connection' };
+    const rest = search.replace(phrase[0], ' ');
+    if (connectionPhrase.test(rest)) return { terms: [], invalid: 'connection' };
     const connection = !phrase[1].includes('free') ? phrase[1]
       : phrase[1].startsWith('no ') ? 'slots full' : 'free slots';
-    return { ...reportTerms(search, level), connection };
+    return { ...reportTerms(rest, level), connection };
   }
 
   function reportTerms(search, level) {
@@ -4080,6 +4092,9 @@
 
   function matchReportRows(rows, query, kinds, rotating) {
     const { terms } = query;
+    const channelOnly = query.channel !== undefined && query.level?.unit === 'dbm'
+      ? { ...query, level: undefined } : undefined;
+    let channelFound = false;
     const filtering = Boolean(terms.length || query.meshSource || query.level || query.connection ||
       query.channel !== undefined || query.invalid);
     let waitingForScanner = rotating && boundedInt(query.number, 1, 128);
@@ -4100,6 +4115,9 @@
       if (row.hidden !== hidden) row.hidden = hidden;
       if (kind === 'mesh_cache') {
         const readings = pathReadings.get(row);
+        if (channelOnly && !total && !channelFound && (!kinds || kinds.includes(kind))) {
+          channelFound = pathMatches(row, channelOnly);
+        }
         markReportChannel(readings, hidden ? undefined : query.channel);
         if (!hidden && query.channel !== undefined && readings?.unpaired) unpaired++;
       }
@@ -4120,7 +4138,7 @@
         if (guide) guides.set(action, guide);
       }
     }
-    return { matches, total, waitingForScanner, visible, guides, scanners,
+    return { matches, total, waitingForScanner, visible, guides, scanners, channelFound,
       signals, gaps, unpaired, hasRelative, hasSelected, hasMissing };
   }
 
@@ -14058,6 +14076,7 @@
         : !rows.length ? 'No reports yet. New reports will appear here if they match.'
         : waitingForGroup ? 'No match in this group. Your search will check the next scanner group.'
         : !total && freeOnly ? 'No scanner reported a free slot at the last check.'
+        : !total && result.channelFound ? 'No matching signal. Remove the dBm value to see reports for channel ' + this.#fmt.num(query.channel) + '.'
         : !total ? 'No reports match. Try a different search.'
         : !count ? 'No results for ' + selected + '. Choose All to see ' + reports(total) + '.'
         : count < rows.length ? this.#fmt.num(count) + ' of ' + reports(rows.length) : reports(count));

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { empty, pathView, powerPath } from './fixtures.mjs';
+import { dbReport, empty, pathView, powerPath, signalPair } from './fixtures.mjs';
 import { controlTimers, dom, mount, tick } from './harness.mjs';
 
 function press(target, key, options) {
@@ -14,6 +15,84 @@ function search(input, text) {
   input.value = text;
   input.dispatchEvent(new dom.window.Event('input'));
 }
+
+test('a typed signal matches only a reported end of the selected Matter channel range', async t => {
+  // Use the same public projection as the native Core replay. Each input has one endpoint.
+  const file = new URL('../../docs/evidence/matter-replay/profiles-with-roles.json', import.meta.url);
+  const profiles = JSON.parse(readFileSync(file, 'utf8'));
+  const pairs = profiles.flatMap(({ available, attributes, count }) => {
+    const channel = attributes['0/54/3'], signal = attributes['0/54/4'];
+    return available && Number.isInteger(channel) && Number.isInteger(signal)
+      ? Array(count).fill({ channel, signal }) : [];
+  });
+  assert.equal(pairs.length, 26);
+  const channels = [...new Set(pairs.map(p => p.channel))].sort((a, b) => a - b);
+  assert.deepEqual(channels, [1, 3, 6, 10, 11]);
+  const levels = pairs.map(p => p.signal);
+  const ranges = channels.map(ch => {
+    const values = pairs.filter(p => p.channel === ch).map(p => p.signal);
+    return [ch, values.length, Math.min(...values), Math.max(...values)];
+  });
+  const wifi = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'matter_wifi', state: 'reported',
+    source: 'Matter server 1', channels, channel_reports: pairs.length, rssi_reports: pairs.length,
+    channel_nodes: ranges.map(([ch, count]) => [ch, count]), channel_rssi_dbm: ranges,
+    rssi_dbm: [Math.min(...levels), Math.max(...levels)] };
+  const timers = controlTimers(t);
+  const { root, requests } = mount(t, () => ({ ...empty, receiver_paths: pathView(wifi) }), {}, false, 'sources');
+  await tick();
+  const field = root.getElementById('path-filter'), table = root.getElementById('paths-table');
+  for (const [channel, , low, high] of ranges) {
+    for (const level of new Set(levels)) {
+      const query = 'channel ' + channel + ' ' + level + ' dBm';
+      search(field, query);
+      assert.equal(!table.hidden, level === low || level === high, query);
+    }
+  }
+  search(field, '−45dBm Matter server 1 channel 6');
+  assert.ok(!table.hidden);
+  assert.equal(requests.length, 1);
+  for (const groups of [[], undefined, ranges]) {
+    wifi.channel_rssi_dbm = groups;
+    await timers.advance(1);
+    assert.equal(!table.hidden, groups === ranges);
+    assert.equal(root.getElementById('path-count').textContent.includes('Remove the dBm value'), groups !== ranges);
+    assert.equal(root.activeElement, field);
+  }
+  for (const query of ['channel 12 -45 dBm', 'Matter server 2 channel 6 -45 dBm']) {
+    search(field, query);
+    assert.equal(root.getElementById('path-count').textContent, 'No reports match. Try a different search.');
+  }
+});
+
+test('typed readings keep units, sign, decimal precision and source numbers separate', async t => {
+  const scanner = { kind: 'ble_scanner', scope: 'ha', basis: 'check', state: 'reported',
+    source: 'BLE scanner 1', selected_age_s: 2, selected_dbm: -65.25, cached_tx_dbm: -71 };
+  const paths = pathView(signalPair(1, -65, -71), dbReport(2, 10), dbReport(3, -10),
+    signalPair(4, 0, -30), dbReport(5, 1.25e-8), scanner);
+  const { root, requests } = mount(t, () => ({ ...empty, receiver_paths: paths }), {}, false, 'sources');
+  await tick();
+  const field = root.getElementById('path-filter');
+  const results = term => {
+    search(field, term);
+    return [...root.querySelectorAll('#coverage-rows tr:not([hidden])')].map(tr => tr.cells[0].firstChild.textContent);
+  };
+  assert.deepEqual(results('-65 dBm'), ['HA signal 1']);
+  assert.deepEqual(results('-6 dBm'), []);
+  assert.deepEqual(results('65 dBm'), []);
+  assert.deepEqual(results('10 dB'), ['HA signal 2']);
+  assert.deepEqual(results('−10dB'), ['HA signal 3']);
+  assert.deepEqual(results('HA signal 4 0 dBm'), ['HA signal 4']);
+  assert.deepEqual(results('1.25e-8 dB'), ['HA signal 5']);
+  assert.deepEqual(results('1e-999 dBm'), []);
+  assert.deepEqual(results('< 1e309 dBm'), []);
+  assert.deepEqual(results('HA signal 2 dB'), ['HA signal 2']);
+  assert.deepEqual(results('scanner 1 dBm'), ['BLE scanner 1']);
+  assert.deepEqual(results('scanner 1 −65,25 DBM'), ['BLE scanner 1']);
+  assert.deepEqual(results('-71 dBm'), []);
+  assert.deepEqual(results('-65 dBm < -30 dBm'), []);
+  assert.equal(field.getAttribute('aria-invalid'), 'true');
+  assert.equal(requests.length, 1);
+});
 
 test('a controller number cannot come from a channel, message count or relay name', async t => {
   const mesh = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'zwave', state: 'reported',

@@ -5137,8 +5137,15 @@ const search = query => {
 };
 if (search('channel 1') !== 'Matter · Wi-Fi' || search('channel 15') !== 'Matter · Thread' ||
     search('channel 5') || search('channel 6 < -70 dBm') || search('channel 1 < -70 dBm') !== 'Matter · Wi-Fi' ||
+    search('channel 6 -71 dBm') || search('channel 6 -61 dBm') !== 'Matter · Wi-Fi' ||
+    search('channel 1 −71dBm') !== 'Matter · Wi-Fi' || search('channel 11 -53 dBm') ||
     root.activeElement !== field || !get('path-tips').hidden)
   return 'Incorrect channel match or focus';
+const status = get('path-count');
+if (!status.innerText.includes('Remove the dBm value to see reports for channel 11.') ||
+    !status.offsetHeight || status.scrollWidth > status.clientWidth + 1 ||
+    search('channel 11') !== 'Matter · Wi-Fi' || root.activeElement !== field)
+  return 'Missing or clipped channel search guidance';
 return 'ok';
 """,
             "args": [],

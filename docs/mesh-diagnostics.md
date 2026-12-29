@@ -99,9 +99,10 @@ below a channel for a missing reading.
 
 For Matter Wi-Fi, try `channel 6 < -70 dBm` to find reports with a signal
 below −70 dBm on channel 6. Only a signal paired with that channel can
-match. An exact search like `channel 6 = -65 dBm` checks the displayed
-ends of the range. It can’t
-tell you whether a node reported a value in between.
+match. Typing `channel 6 -65 dBm` works like `channel 6 = -65 dBm`.
+Both check the ends of the range. A range can’t tell you whether
+a node reported a value in between. Remove the signal value to see
+reports for that channel, including ones without a signal reading.
 
 A failed channel check means a Thread radio found the channel busy before
 sending. The radio may try again. A busy channel error means it couldn't

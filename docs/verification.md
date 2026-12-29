@@ -440,6 +440,15 @@ At 320 pixels with enlarged text, compare the result in
 Every line of the source name and type should start above the status
 value. Guidance and readings use the full row.
 
+The same tests replay the 26 paired Wi-Fi readings in the
+[public Matter profiles](evidence/matter-replay/README.md) against
+each of the five channels. In the browser fixture, type
+`channel 6 -71 dBm`. Only channel 1 has that reading. Change the
+value to −61 dBm and the Wi-Fi report should appear. Searching for
+`channel 11 -53 dBm` should explain how to see channel 11 without
+requiring a signal. Check that the message fits and the search
+box keeps focus at both widths.
+
 ## Waterfall selection
 
 The [waterfall tests](../tests/panel/waterfall.mjs) cover the selected

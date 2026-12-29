@@ -67,7 +67,17 @@ and explain which readings apply. Recheck filters after a new reading,
 loss of a channel, a change to another channel and clearing the search.
 The [first pass](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52481751106)
 passed all four upgrades and rollbacks. The 327 archive files matched
-GitHub. Repeat on the revision with the new channel labels.
+GitHub. The [channel labels](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52482839757)
+passed the same checks at d613932, including 709 panel tests.
+
+**Searching by signal value.** The [Core 2026.12.4 node directory](https://github.com/home-assistant/core/tree/2026.12.4/tests/components/matter/fixtures/nodes)
+still has the [pinned 137 inputs](evidence/matter-replay/README.md).
+All three projections reproduced. Check the five Wi-Fi channel ranges
+in the panel. Typing a number with dBm or dB should work like an exact
+comparison. Make sure a number from another channel, a partial digit
+match or an earlier report cannot satisfy the search. Keep numbered
+sources and channel numbers distinct from readings. Check the keyboard
+flow in both hosted browser sizes without starting a device request.
 
 Keep release and upstream review separate.
 The next work is a quality review of the app and repository. Use the

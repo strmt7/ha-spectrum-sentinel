@@ -38,7 +38,8 @@ or device count on a different controller won’t match.
 
 Type `HA signal 1` for exactly that sensor. The shorter search `signal 1`
 also matches sensor numbers starting with 1, such as 10. Type `-62 dBm`
-to find a current power level. Use `dB` to find relative levels without
+to find that exact power level. It skips −62.5 dBm and +62 dBm.
+Use `dB` to find relative levels without
 matching `dBm`. Sensor comparisons and their timestamps stay
 out of the results when you search by value. For Bluetooth, search for
 `earlier signal` to find scanners with a reading from an older report.
