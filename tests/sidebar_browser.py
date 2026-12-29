@@ -6127,6 +6127,11 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
       get('events-all').getAttribute('aria-disabled') !== 'true' ||
       get('review-refresh').getAttribute('aria-disabled') !== 'true' ||
       get('evidence-save').closest('[hidden]')) return 'wrong actions while waiting';
+  const bounds = notice.getBoundingClientRect();
+  const gap = bounds.top - get('rises-title').getBoundingClientRect().bottom;
+  if (gap < 8 || bounds.bottom + 8 > get('event-filter').getBoundingClientRect().top ||
+      bounds.left < 0 || bounds.right > innerWidth || notice.scrollWidth > notice.clientWidth + 1 ||
+      !notice.textContent.includes('still save')) return 'crowded or incomplete waiting message';
   get('rises-title').scrollIntoView({block:'start',behavior:'instant'});
   window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
   window.resumeEventFilter = async () => {

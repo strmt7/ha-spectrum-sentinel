@@ -268,6 +268,34 @@ test('hidden and disabled receiver choices cannot replace the event list or its 
   assert.ok(!get('evidence-save').hasAttribute('href'));
 });
 
+test('the waiting message offers a file only while it can be saved', async t => {
+  const { get, root, calls, reply, poll, readingExpiries, requests } = await filteredHistory(t);
+  const revoked = [];
+  dom.window.URL.createObjectURL = () => 'blob:ready';
+  dom.window.URL.revokeObjectURL = url => revoked.push(url);
+  const notice = get('events-wait');
+  const origin = get('rises-rows').querySelector('button');
+  origin.click();
+  const review = calls.at(-1);
+  poll();
+  const [expire] = readingExpiries;
+  expire();
+  assert.ok(!notice.hidden);
+  assert.doesNotMatch(notice.textContent, /save/i);
+  review.resolve(exportFile);
+  await tick();
+  assert.equal(get('evidence-save').href, 'blob:ready');
+  assert.match(notice.textContent, /still save/i);
+  get('review-close').click();
+  assert.equal(root.activeElement, origin);
+  assert.deepEqual(revoked, ['blob:ready']);
+  assert.doesNotMatch(notice.textContent, /save/i);
+  assert.equal(origin.getAttribute('aria-disabled'), 'true');
+  assert.equal(requests.length, 3);
+  await reply();
+  assert.ok(notice.hidden && !origin.hasAttribute('aria-disabled'));
+});
+
 for (const action of ['Show all', 'change receiver']) {
   test('late Events action preserves the last confirmed filter after sleep: ' + action, async t => {
     let now = 0;

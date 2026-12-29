@@ -15,6 +15,7 @@
   const MAX_HEAT_COLUMNS = 128;
   const connectionWait = 'Waiting for the Home Assistant connection.';
   const updating = 'Updating readings…';
+  const waitingEvents = 'Waiting for the latest events from Home Assistant.';
   const transports = new WeakMap();
   const fallbackConnection = {};
   function transportFor(connection) {
@@ -2787,6 +2788,10 @@
       .scanner-details :is(.report-age, .scanner-earlier) { border-top: 1px solid var(--line); margin-top: .25rem; padding-top: .4rem; }
       .scanner-details .scanner-earlier dd + dd { font-size: var(--note); text-wrap: pretty; }
       .scanner-details strong { color: var(--wave); font-variant-numeric: tabular-nums; }
+      #events-wait {
+        margin-top: 10px; padding: 8px 12px; border-radius: 6px;
+        background: var(--wash); outline-offset: -2px;
+      }
       #event-filter { display: flex; flex-wrap: wrap; align-items: end; gap: 4px 16px; margin-block: 12px; }
       #event-filter .control { width: min(100%, 20rem); }
       #event-filter .history-time {
@@ -2795,9 +2800,8 @@
       }
       #event-count { font-variant-numeric: tabular-nums; }
       #event-receiver:disabled { cursor: progress; }
-      #event-receiver:disabled + .link-value, #events-all[aria-disabled=true] {
-        color: var(--muted); background: var(--neutral-wash); cursor: progress;
-      }
+      #event-receiver:disabled + .link-value { color: var(--muted); background: var(--neutral-wash); }
+      #events-all[aria-disabled=true] { color: var(--muted); background: transparent; cursor: progress; }
       #event-receiver:disabled + .link-value::after { display: none; }
       .event-pages { max-width: 24rem; margin-inline: auto; scroll-margin-block-start: 2.5rem; }
       .event-pages + #rises-table { margin-top: 8px; }
@@ -3885,7 +3889,7 @@
       <div id="page-events" role="tabpanel" aria-labelledby="tab-events" tabindex="0" hidden>
       <section class="sheet coverage" aria-labelledby="rises-title">
         <h2 id="rises-title">Power events</h2>
-        <p id="events-wait" class="muted" role="status" tabindex="-1" hidden>Waiting for the latest events from Home Assistant.</p>
+        <p id="events-wait" class="muted" role="status" tabindex="-1" hidden></p>
         <p id="rises-guide" class="muted subtle" hidden>Reloading the integration clears this list. Save events before changing settings.</p>
         <div id="event-filter" hidden>
           <label class="control">Receiver
@@ -10760,7 +10764,7 @@
         this.#setEventWaiting(true);
       } else if (!this.$('events-sources').hidden || !this.$('events-spectrum').hidden) {
         this.#risesKey = undefined;
-        this.#eventNotice(this.$('events-wait').textContent);
+        this.#eventNotice(waitingEvents);
       }
       const readings = this.$('readings');
       if (readings.contains(this.shadowRoot.activeElement)) {
@@ -13732,6 +13736,8 @@
     #reviewActions() {
       const state = this.#exportState;
       const waiting = !this.$('events-wait').hidden;
+      if (waiting) this.#text('events-wait', state?.url
+        ? 'Waiting for the latest events. You can still save this file.' : waitingEvents);
       const refresh = this.$('review-refresh');
       refresh.hidden = !state?.url;
       if ((waiting || state?.pending) && state?.url) refresh.setAttribute('aria-disabled', 'true');
@@ -13935,6 +13941,7 @@
       // only if the reader hasn't already moved on to another control.
       if (waiting) {
         notice.hidden = false;
+        this.#reviewActions();
         if (picker.value !== this.#eventPages.receiver) {
           picker.value = this.#eventPages.receiver;
           this.#syncSelectLabel(picker);
@@ -13947,10 +13954,10 @@
         if (active === notice) picker.focus();
         notice.hidden = true;
         reset.removeAttribute('aria-disabled');
+        this.#reviewActions();
       }
       empty.hidden = waiting || !this.$('rises-table').hidden;
       this.#eventPages.updateSteps();
-      this.#reviewActions();
     }
 
     #rises(data, online, sources, receiver = this.#eventPages.receiver) {

@@ -223,8 +223,14 @@ access loss and an empty history separately. Five of ten
 All ten passed after it, including both pagers on an unchanged middle
 page. A separate check caught a tentative native selection while waiting.
 Keep the native value and its visible label on the same receiver.
-Inspect `events-wait-phone.png` alongside `event-filter-phone.png`
-for focus, receiver names and the file action at 125% text.
+At [7eae7f1](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52510446732/job/162454601134),
+Chrome restored the native picker and kept the same file after a late
+action and a freeze. The 320 px capture at 125% text showed the focus
+outline against the heading and a new background on the paused Show all
+button. Measure the gap, leave the action in place and tell readers they
+can save a prepared file only while the link is available. Check
+`events-wait-phone.png` with the file open. The panel test also closes
+the file while waiting and checks the message again before resuming.
 
 Keep release and upstream review separate.
 The next work is a quality review of the app and repository. Use the
