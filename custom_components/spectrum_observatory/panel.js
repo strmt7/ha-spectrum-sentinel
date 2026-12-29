@@ -9571,6 +9571,359 @@
     }
   }
 
+  // Search belongs to the reader. A shortcut can displace it until the
+  // reader edits the filter, returns to Overview or loses access to reports.
+  class ReportFilters {
+    #root;
+    #fmt;
+    #meshWarnings;
+    #onEdit;
+    #groups;
+    #filter;
+    #table;
+    #scanners = {};
+    #scannerSearch;
+    #previous;
+    #temporaryGroup;
+
+    constructor(root, fmt, meshWarnings, { currentReading, onEdit }) {
+      this.#root = root;
+      this.#fmt = fmt;
+      this.#meshWarnings = meshWarnings;
+      this.#onEdit = onEdit;
+      this.#table = root.getElementById('paths-table');
+      this.#groups = root.getElementById('path-groups');
+      this.#filter = root.getElementById('path-filter');
+      const filter = this.#filter;
+      filter.addEventListener('input', () => this.#render(true));
+      const tips = this.#get('path-tips');
+      const toggleTips = this.#get('path-tips-toggle');
+      toggleTips.addEventListener('click', () => this.#showTips(tips.hidden));
+      tips.addEventListener('click', event => {
+        const sample = event.target.closest('button');
+        if (!sample || sample.closest('[hidden]')) return;
+        const connection = sample.closest('#path-connection-tips');
+        filter.value = sample.value;
+        this.#render(true);
+        filter.focus();
+        if (connection) filter.setSelectionRange(filter.value.length, filter.value.length);
+        else filter.setSelectionRange(filter.value.indexOf(' ') + 1, filter.value.lastIndexOf(' '));
+      });
+      this.#get('scanner-search-dismiss').addEventListener('click', () => {
+        this.#scannerSearch = undefined;
+        this.#checkScannerSearch(pathQuery(filter.value));
+        filter.focus();
+      });
+      const groups = this.#groups;
+      for (const value of ['', ...pathGroups.keys()]) {
+        const input = Object.assign(document.createElement('input'), {
+          type: 'radio', name: 'path-kind', value, checked: !value, id: 'path-kind-' + groups.childElementCount,
+        });
+        const label = element('label', (value || 'All') + ' ');
+        label.htmlFor = input.id;
+        label.prepend(input);
+        label.append(element('span', ''));
+        groups.append(label);
+      }
+      groups.addEventListener('change', () => this.#render(true));
+      this.#get('path-tools').addEventListener('keydown', event => {
+        if (!plainEscape(event) || event.repeat) return;
+        if (tips.hidden && this.#get('path-clear').hidden) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!tips.hidden) {
+          if (tips.contains(event.target)) toggleTips.focus();
+          this.#showTips(false);
+          return;
+        }
+        this.clear();
+        filter.focus();
+      });
+      this.#get('path-restore').addEventListener('click', () => this.#restore());
+      const results = this.#table;
+      let fromSearch = false;
+      filter.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' || event.repeat || !plainKey(event) || results.closest('[hidden]')) return;
+        if (!currentReading(filter)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.#showTips(false);
+        results.scrollTop = 0;
+        results.focus({ preventScroll: true });
+        fromSearch = true;
+        results.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+      });
+      results.addEventListener('blur', () => { fromSearch = false; });
+      results.addEventListener('keydown', event => {
+        if (!plainEscape(event) || event.repeat || event.target !== results || !(fromSearch || this.#previous)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (fromSearch) {
+          filter.focus({ preventScroll: true });
+          filter.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+        } else this.#restore();
+      });
+      this.#get('path-clear').addEventListener('click', () => {
+        this.clear();
+        filter.focus();
+      });
+    }
+
+    #get(id) { return this.#root.getElementById(id); }
+
+    #text(id, text) {
+      const node = this.#get(id);
+      if (node.textContent !== text) node.textContent = text;
+    }
+
+    get scanners() { return this.#scanners; }
+    get warning() { return this.#scannerSearch?.warning; }
+
+    keepSearch() {
+      // Only a valid, empty update can keep a reader's own search alive.
+      const filter = this.#filter;
+      return !this.#get('path-tools').hidden && !this.#temporaryGroup && !this.#previous &&
+        (this.#root.activeElement === filter || !!filter.value || !!this.#groups.querySelector(':checked').value);
+    }
+
+    leavePage() {
+      this.#showTips(false);
+      if (this.#temporaryGroup) this.#apply(this.#temporaryGroup);
+    }
+
+    refresh(scanners) {
+      this.#scanners = scanners;
+      // A shortcut may displace a numbered search across several live checks.
+      trackScannerSearch(this.#previous?.scanner, scanners.roster);
+      this.#render();
+    }
+
+    #checkScannerSearch({ scanner, number }) {
+      const alias = boundedInt(number, 1, 128) ? scanner : undefined;
+      if (alias !== this.#scannerSearch?.alias) this.#scannerSearch = alias ? { alias, number } : undefined;
+      trackScannerSearch(this.#scannerSearch, this.#scanners.roster);
+      const warning = this.#scanners.kind && this.#scannerSearch?.warning;
+      this.#text('scanner-search-change', warning || '');
+      this.#get('scanner-search-dismiss').toggleAttribute('hidden', !warning);
+    }
+
+    #snapshot() {
+      return {
+        group: this.#groups.querySelector(':checked'),
+        query: this.#filter.value, scanner: this.#scannerSearch,
+      };
+    }
+
+    #apply({ group, query, previous, scanner }, returnTo) {
+      group.checked = true;
+      this.#filter.value = query;
+      this.#scannerSearch = scanner;
+      this.#render(true, previous, returnTo);
+    }
+
+    inspectGroup(name, navigate) {
+      const group = [...this.#groups.querySelectorAll('input')].find(input => input.value === name);
+      if (!group || group.disabled) return;
+      navigate();
+      const saved = this.#snapshot();
+      if (saved.group !== group || saved.query) {
+        // A count opens the entire group. Leave the prior search intact until the reader edits.
+        const previous = this.#get('path-clear').hidden ? this.#previous : saved;
+        const original = { ...saved, previous: this.#previous };
+        this.#apply({ group, query: '', previous }, original);
+      }
+      this.#get('coverage-title').scrollIntoView?.({ block: 'start', behavior: 'instant' });
+    }
+
+    clear(remember = false) {
+      const previous = remember && !this.#get('path-clear').hidden ? this.#snapshot() : undefined;
+      this.#apply({ group: this.#groups.querySelector('input'), query: '', previous });
+    }
+
+    #restore() {
+      if (!this.#previous) return;
+      this.#apply(this.#previous);
+      this.#filter.focus();
+    }
+
+    #showTips(open) {
+      const tips = this.#get('path-tips');
+      if (tips.hidden === !open) return;
+      tips.toggleAttribute('hidden', !open);
+      this.#get('path-tips-toggle').setAttribute('aria-expanded', String(open));
+      if (open) this.#connectionTips();
+      else this.#get('path-connection-tips').querySelector('div').replaceChildren();
+    }
+
+    #connectionTips() {
+      const tips = this.#get('path-connection-tips');
+      const group = this.#groups.querySelector(':checked').value;
+      const keys = new Set();
+      if (!group || group === 'Bluetooth') {
+        // A new search replaces the current terms, so include hidden matches.
+        for (const row of this.#get('coverage-rows').querySelectorAll('[data-review-scanner]')) {
+          keys.add(pathReadings.get(row)?.connection);
+        }
+      }
+      const choices = connectionChoices.filter(item => keys.has(item.key));
+      sourceButtons(tips.querySelector('div'), choices, this.#get('path-tips-toggle'), (button, item) => {
+        if (button.textContent !== item.label) button.textContent = item.label;
+      });
+      tips.toggleAttribute('hidden', !choices.length);
+      tips.querySelector('p').toggleAttribute('hidden', !keys.has('free slots') && !keys.has('slots full'));
+    }
+
+    #render(resetScroll = false, previous, returnTo) {
+      if (resetScroll) this.#onEdit();
+      const table = this.#table;
+      const filter = this.#filter;
+      const rows = this.#get('coverage-rows').children;
+      const groups = this.#groups;
+      const searchable = !this.#get('path-tools').hidden;
+      if (resetScroll || !searchable) {
+        this.#showTips(false);
+        this.#temporaryGroup = rows.length ? returnTo : undefined;
+        this.#previous = rows.length ? previous : undefined;
+      }
+      this.#get('path-restore').toggleAttribute('hidden', !this.#previous);
+      if (!searchable) {
+        filter.value = '';
+        groups.querySelector('input').checked = true;
+      }
+      const selected = groups.querySelector(':checked').value;
+      const kinds = pathGroups.get(selected);
+      const query = pathQuery(filter.value);
+      this.#checkScannerSearch(query);
+      const { terms } = query;
+      if (!this.#get('path-tips').hidden) this.#connectionTips();
+      const rotating = this.#scanners.group?.rotating && (!selected || selected === 'Bluetooth');
+      const result = matchReportRows(rows, query, kinds, rotating);
+      const { matches, total, waitingForScanner } = result;
+      const count = this.#updateGroups(result, searchable, kinds);
+      this.#get('path-clear').toggleAttribute('hidden', !filter.value && !kinds);
+      if (!query.invalid) filter.removeAttribute('aria-invalid');
+      else if (!filter.hasAttribute('aria-invalid')) filter.setAttribute('aria-invalid', 'true');
+      const waitingForCapacity = rotating && !query.scanner && !query.meshSource && (query.connection || query.level?.unit === 'slots');
+      const waitingForGroup = !total && (waitingForScanner || waitingForCapacity);
+      const freeOnly = query.connection === 'free slots' && !terms.length && !query.meshSource && !query.level && query.channel === undefined;
+      this.#text('path-count', !searchable ? ''
+        : query.invalid === 'channel' ? 'Search for one channel at a time, like channel 6.'
+        : query.invalid === 'source' ? 'Search for one controller or Matter server at a time.'
+        : query.invalid === 'slots' ? 'Use a whole number of free slots, like ≥ 2 slots.'
+        : query.invalid === 'connection' ? 'Choose one Bluetooth connection filter at a time.'
+        : query.invalid ? 'Use one comparison with a unit, like < -70 dBm or ≥ 10 dB.'
+        : !rows.length ? 'No reports yet. New reports will appear here if they match.'
+        : waitingForGroup ? 'No match in this group. Your search will check the next scanner group.'
+        : !total && freeOnly ? 'No scanner reported a free slot at the last check.'
+        : !total && result.channelFound ? 'No matching signal. Remove the dBm value to see reports for channel ' + this.#fmt.num(query.channel) + '.'
+        : !total ? 'No reports match. Try a different search.'
+        : !count ? 'No results for ' + selected + '. Choose All to see ' + this.#reports(total) + '.'
+        : count < rows.length ? this.#fmt.num(count) + ' of ' + this.#reports(rows.length) : this.#reports(count));
+      this.#updateNotes(query, result, { count, rotating, waitingForGroup });
+      if (matches.has('mesh_cache')) this.#meshWarnings.syncSettings(table);
+      table.toggleAttribute('hidden', !count);
+      this.#updateActions(result);
+      if (resetScroll) table.scrollTop = 0;
+    }
+
+    #reports(n) {
+      return this.#fmt.num(n) + (n === 1 ? ' report' : ' reports');
+    }
+
+    #updateGroups({ matches, total }, searchable, kinds) {
+      const groups = this.#groups;
+      const active = this.#root.activeElement;
+      let choices = 0;
+      let count = total;
+      for (const input of groups.querySelectorAll('input')) {
+        const group = pathGroups.get(input.value);
+        const size = group ? group.reduce((sum, kind) => sum + (matches.get(kind) ?? 0), 0) : total;
+        if (input.checked) count = size;
+        // A selected source stays available through a temporary loss of reports.
+        const hide = !input.checked && !!group && !group.some(kind => matches.has(kind));
+        input.toggleAttribute('disabled', hide);
+        input.parentElement.toggleAttribute('hidden', hide);
+        const badge = input.parentElement.lastElementChild;
+        const number = hide || !searchable ? '' : this.#fmt.num(size);
+        if (badge.textContent !== number) {
+          badge.textContent = number;
+          if (number) input.setAttribute('aria-label', (input.value || 'All') + ', ' + this.#reports(size));
+          else input.removeAttribute('aria-label');
+        }
+        if (!hide && input.value) choices++;
+      }
+      groups.toggleAttribute('hidden', !kinds && choices < 2);
+      if (searchable && groups.contains(active)) {
+        if (groups.hidden) this.#filter.focus();
+        else if (active.disabled) groups.querySelector(':checked').focus();
+      }
+      return count;
+    }
+
+    #updateNotes(query, result, { count, rotating, waitingForGroup }) {
+      const table = this.#table;
+      const { visible } = result;
+      const { terms } = query;
+      const notes = [];
+      if (query.level?.unit === 'dbm' && table.querySelector('[data-current-mesh]:not([hidden])')) {
+        notes.push('A range matches if either end meets the limit.');
+      }
+      if (this.#previous) notes.push(this.#temporaryGroup && !this.#temporaryGroup.previous
+        ? 'Back to Overview restores your filter.'
+        : 'Choose Restore previous filter to return to your search. Escape restores it when the table itself has focus.');
+      const mode = terms.length === 1 && (terms[0] === 'active' || terms[0] === 'passive') ? terms[0] : null;
+      if (mode && table.querySelector('[data-path-kind="ble_scanner"]:not([hidden]):not([data-scan-mode="' + mode + '"])')) {
+        notes.push('This includes mode settings. Search for “' + mode + ' scan” to find scanners running in that mode at the last check.');
+      }
+      if (rotating && !waitingForGroup) notes.push('Bluetooth · ' + this.#scanners.group.label + '. Reports rotate with each check.');
+      if (count && query.connection === 'no slot count') notes.push('Connection support is confirmed. The free slot count is unknown.');
+      if (count && query.level?.unit === 'slots') notes.push('The limit applies to free slots per scanner at the last check.');
+      if (visible.has('wifi_interface')) {
+        notes.push('“Up” means the Wi-Fi interface is enabled. It doesn’t tell you whether the adapter receives a signal.');
+      }
+      if (visible.has('mesh_cache')) {
+        if (result.unpaired && result.unpaired === count) {
+          notes.push('No separate signal reading for channel ' + this.#fmt.num(query.channel) + '. Signal covers the whole report.');
+        } else if (result.unpaired) notes.push('Some reports show only an overall Wi-Fi signal.');
+        else notes.push('Mesh readings come from saved reports.');
+        if (table.querySelector('tr:not([hidden]) .channel-signal')) notes.push('A channel and its signal can update at different times.');
+      }
+      const signalsOnly = result.signals > 0 && result.signals + result.gaps === count;
+      table.toggleAttribute('data-signals-only', signalsOnly);
+      if (result.hasSelected) {
+        notes.push(result.hasMissing ? 'Missing sensors keep their numbers until you change your list.'
+          : 'Sensor numbers follow the order in your settings.');
+      }
+      if (result.signals) {
+        if (signalsOnly) notes.push('Times show when reports arrived.');
+        if (result.hasRelative) {
+          notes.push('dB can mean gain, loss or signal quality. Compare readings from one sensor.');
+        }
+        if (query.level?.unit === 'dbm') notes.push('Some sensors report transmit power.');
+        notes.push('Sensors can repeat old values. Signal strength doesn’t tell you the frequency.');
+      }
+      this.#text('paths-note', notes.join(' '));
+      this.#get('paths-note').toggleAttribute('hidden', !notes.length);
+    }
+
+    #updateActions(result) {
+      // Keep one native link per destination. Place it inside the first
+      // matching explanation so it stays out of the report search text.
+      const actions = this.#get('sensor-actions');
+      for (const action of ['list', 'entities']) {
+        const link = this.#get('sensor-' + action + '-link');
+        const guide = result.guides.get(action);
+        const destination = guide ?? actions;
+        if (link.parentElement !== destination) destination.append(link);
+        link.toggleAttribute('hidden', !guide);
+      }
+      const available = result.scanners.size;
+      this.#get('scanner-review-open').toggleAttribute('hidden', !available);
+      this.#text('scanner-review-open', available === 2 ? 'Compare scanners'
+        : available === 1 ? 'Review scanner' : 'Review scanners');
+    }
+  }
+
   // One return per report. Keep the actual caller, never a row number that
   // could point to a different radio after a refresh.
   class SourceNavigation {
@@ -10135,14 +10488,9 @@
     #views;
     #sourceNav;
     #hass;
-    #pathScannerGroup;
-    #scannerReviewKind;
-    #liveRoster;
-    #scannerSearch;
+    #reportFilters;
     #reviewRoster;
     #scannerPair;
-    #previousPathFilter;
-    #temporaryPathGroup;
     #radioOrigin;
     #fmt = new PanelFormat();
     #data;
@@ -10320,7 +10668,8 @@
       }
       for (const [id, group] of [['mesh-count-link', 'Mesh'], ['sensor-count-link', 'Sensors']]) {
         this.$(id).addEventListener('click', ({ currentTarget }) => {
-          if (!currentTarget.closest('[hidden]')) this.#inspectPathGroup(group, currentTarget);
+          if (currentTarget.closest('[hidden]')) return;
+          this.#reportFilters.inspectGroup(group, () => this.#inspectSource('coverage-title', currentTarget));
         });
       }
       const channelFilter = this.$('channel-filter');
@@ -10346,27 +10695,14 @@
         event.stopPropagation();
         clearChannels();
       });
-      const filter = this.$('path-filter');
-      filter.addEventListener('input', () => this.#filterPaths(true));
-      const tips = this.$('path-tips');
-      const toggleTips = this.$('path-tips-toggle');
-      toggleTips.addEventListener('click', () => this.#showPathTips(tips.hidden));
-      tips.addEventListener('click', event => {
-        const sample = event.target.closest('button');
-        if (!sample || sample.closest('[hidden]')) return;
-        const connection = sample.closest('#path-connection-tips');
-        filter.value = sample.value;
-        this.#filterPaths(true);
-        filter.focus();
-        if (connection) filter.setSelectionRange(filter.value.length, filter.value.length);
-        else filter.setSelectionRange(filter.value.indexOf(' ') + 1, filter.value.lastIndexOf(' '));
+      this.#reportFilters = new ReportFilters(this.shadowRoot, this.#fmt, this.#meshWarnings, {
+        currentReading: control => this.#currentReading(control),
+        onEdit: () => {
+          this.#clearReportSelection();
+          if (this.#radioOrigin?.id === 'coverage-rows') this.#clearRadioOrigin();
+        },
       });
       this.$('scanner-review-open').addEventListener('click', () => this.#reviewScanners());
-      this.$('scanner-search-dismiss').addEventListener('click', () => {
-        this.#scannerSearch = undefined;
-        this.#checkScannerSearch(pathQuery(filter.value));
-        filter.focus();
-      });
       this.$('scanner-review-close').addEventListener('click', () => this.#closeScannerReview(true));
       this.$('scanner-free-first').addEventListener('change', () => {
         if (this.#scannerPair?.sortable && this.$('scanner-pair').hidden) this.#orderScanners();
@@ -10388,59 +10724,6 @@
         event.preventDefault();
         event.stopPropagation();
         this.#closeScannerReview(true);
-      });
-      const groups = this.$('path-groups');
-      for (const value of ['', ...pathGroups.keys()]) {
-        const input = Object.assign(document.createElement('input'), {
-          type: 'radio', name: 'path-kind', value, checked: !value, id: 'path-kind-' + groups.childElementCount,
-        });
-        const label = element('label', (value || 'All') + ' ');
-        label.htmlFor = input.id;
-        label.prepend(input);
-        label.append(element('span', ''));
-        groups.append(label);
-      }
-      groups.addEventListener('change', () => this.#filterPaths(true));
-      this.$('path-tools').addEventListener('keydown', event => {
-        if (!plainEscape(event) || event.repeat) return;
-        if (tips.hidden && this.$('path-clear').hidden) return;
-        event.preventDefault();
-        event.stopPropagation();
-        if (!tips.hidden) {
-          if (tips.contains(event.target)) toggleTips.focus();
-          this.#showPathTips(false);
-          return;
-        }
-        this.#clearPathFilter();
-        filter.focus();
-      });
-      this.$('path-restore').addEventListener('click', () => this.#restorePathFilter());
-      const results = this.$('paths-table');
-      let fromSearch = false;
-      filter.addEventListener('keydown', event => {
-        if (event.key !== 'Enter' || event.repeat || !plainKey(event) || results.closest('[hidden]')) return;
-        if (!this.#lastSnapshot || overdue(this.#lastSnapshot)) return this.#holdReadings();
-        event.preventDefault();
-        event.stopPropagation();
-        this.#showPathTips(false);
-        results.scrollTop = 0;
-        results.focus({ preventScroll: true });
-        fromSearch = true;
-        results.scrollIntoView?.({ block: 'center', behavior: 'instant' });
-      });
-      results.addEventListener('blur', () => { fromSearch = false; });
-      results.addEventListener('keydown', event => {
-        if (!plainEscape(event) || event.repeat || event.target !== results || !(fromSearch || this.#previousPathFilter)) return;
-        event.preventDefault();
-        event.stopPropagation();
-        if (fromSearch) {
-          filter.focus({ preventScroll: true });
-          filter.scrollIntoView?.({ block: 'center', behavior: 'instant' });
-        } else this.#restorePathFilter();
-      });
-      this.$('path-clear').addEventListener('click', () => {
-        this.#clearPathFilter();
-        filter.focus();
       });
       this.$('go-sources').parentElement.addEventListener('click', event => {
         const action = this.$('go-sources');
@@ -10794,9 +11077,8 @@
         this.#wifiFilter = '';
         this.#wifi();
       }
-      this.#showPathTips(false);
       this.#closeScannerReview();
-      if (this.#temporaryPathGroup) this.#applyPathFilter(this.#temporaryPathGroup);
+      this.#reportFilters.leavePage();
       this.#closeLinkComparison();
       this.#clearRadioOrigin();
       this.#clearReportSelection();
@@ -12058,7 +12340,7 @@
           ? target.querySelectorAll('[data-current-mesh]')[this.#previewPage.mesh * PREVIEW_SIZE]
         : mesh ? preferredReport(target, '[data-current-mesh]')
         : id === 'paths-table' && preferredReport(target, '[data-current-signal]'));
-      if (target.id === 'paths-table' && (row?.hidden || target.hidden)) this.#clearPathFilter(true);
+      if (target.id === 'paths-table' && (row?.hidden || target.hidden)) this.#reportFilters.clear(true);
       if (id === 'mesh-outage' && row) this.#meshWarnings.select(row);
       if (signalRow) {
         if (this.$('measure-signal').contains(origin)) this.#signalOrigin = origin;
@@ -14167,8 +14449,8 @@
     }
 
     #reviewScanners() {
-      const group = this.#pathScannerGroup;
-      if (!this.#scannerReviewKind || this.$('scanner-review-open').closest('[hidden]') ||
+      const { group, kind, roster } = this.#reportFilters.scanners;
+      if (!kind || this.$('scanner-review-open').closest('[hidden]') ||
           !this.#evidenceViewer || !this.#lastSnapshot) return;
       if (overdue(this.#lastSnapshot)) return this.#holdReadings();
       const visible = this.#visibleScanners();
@@ -14176,7 +14458,7 @@
         row.kind === 'ble_scanner' && row.scope === 'ha' && visible.has(row.source));
       if (!rows?.length || rows.length > 16) return;
       // Keep formatted readings from one check. The live group can rotate.
-      const coverage = scannerCoverage(this.#data.ble, this.#scannerReviewKind, group);
+      const coverage = scannerCoverage(this.#data.ble, kind, group);
       const readings = rows.map(row => scannerReadings(this.#fmt, row, true, coverage));
       if (rows.length > 2) {
         const items = rows.map((row, index) => {
@@ -14201,11 +14483,11 @@
       }
       const title = rows.length === 2 ? 'Scanner comparison' : 'Scanner review';
       this.#text('scanner-review-title', group ? title + ' · ' + group.label : title);
-      const partial = this.#scannerReviewKind === 'partial' || group?.partial;
+      const partial = kind === 'partial' || group?.partial;
       this.#text('scanner-review-time', (partial ? 'Incomplete scanner list. ' : '') +
         'Snapshot from ' + this.#fmt.stamp(this.#data.at) + '.' +
-        (this.#scannerSearch?.warning ? ' ' + this.#scannerSearch.warning : ''));
-      if (this.#liveRoster) this.#reviewRoster = scannerBaseline(this.#liveRoster, visible);
+        (this.#reportFilters.warning ? ' ' + this.#reportFilters.warning : ''));
+      if (roster) this.#reviewRoster = scannerBaseline(roster, visible);
       this.$('path-live').hidden = true;
       this.$('scanner-review').hidden = false;
       this.$('scanner-review-close').focus({ preventScroll: true });
@@ -14245,10 +14527,10 @@
       output.replaceChildren(scannerComparison(selected.map(item => item.column)));
     }
 
-    #checkReviewRoster() {
+    #checkReviewRoster(roster) {
       const held = this.#reviewRoster;
-      if (!held || !this.#liveRoster || !scannerListChanged(held, this.#liveRoster)) return;
-      const { count } = this.#liveRoster;
+      if (!held || !roster || !scannerListChanged(held, roster)) return;
+      const { count } = roster;
       // A returning number may now belong to another scanner. Announce once per review.
       this.#reviewRoster = undefined;
       const detail = count === held.count ? '' : ' from ' + this.#fmt.num(held.count) +
@@ -14275,212 +14557,6 @@
       this.#text('scanner-review-change', '');
       this.$('path-live').hidden = false;
       if (restoreFocus) this.$(this.$('scanner-review-open').hidden ? 'path-filter' : 'scanner-review-open').focus();
-    }
-
-    #checkScannerSearch({ scanner, number }) {
-      const alias = boundedInt(number, 1, 128) ? scanner : undefined;
-      if (alias !== this.#scannerSearch?.alias) this.#scannerSearch = alias ? { alias, number } : undefined;
-      trackScannerSearch(this.#scannerSearch, this.#liveRoster);
-      const warning = this.#scannerReviewKind && this.#scannerSearch?.warning;
-      this.#text('scanner-search-change', warning || '');
-      this.$('scanner-search-dismiss').hidden = !warning;
-    }
-
-    #pathFilter() {
-      return {
-        group: this.$('path-groups').querySelector(':checked'),
-        query: this.$('path-filter').value, scanner: this.#scannerSearch,
-      };
-    }
-
-    #applyPathFilter({ group, query, previous, scanner }, returnTo) {
-      group.checked = true;
-      this.$('path-filter').value = query;
-      this.#scannerSearch = scanner;
-      this.#filterPaths(true, previous, returnTo);
-    }
-
-    #inspectPathGroup(name, origin) {
-      const group = [...this.$('path-groups').querySelectorAll('input')].find(input => input.value === name);
-      if (!group || group.disabled) return;
-      this.#inspectSource('coverage-title', origin);
-      const saved = this.#pathFilter();
-      if (saved.group !== group || saved.query) {
-        // A count opens the entire group. Leave the prior search intact until the reader edits.
-        const previous = this.$('path-clear').hidden ? this.#previousPathFilter : saved;
-        const original = { ...saved, previous: this.#previousPathFilter };
-        this.#applyPathFilter({ group, query: '', previous }, original);
-      }
-      this.$('coverage-title').scrollIntoView?.({ block: 'start', behavior: 'instant' });
-    }
-
-    #clearPathFilter(remember = false) {
-      const previous = remember && !this.$('path-clear').hidden ? this.#pathFilter() : undefined;
-      this.#applyPathFilter({ group: this.$('path-groups').querySelector('input'), query: '', previous });
-    }
-
-    #restorePathFilter() {
-      if (!this.#previousPathFilter) return;
-      this.#applyPathFilter(this.#previousPathFilter);
-      this.$('path-filter').focus();
-    }
-
-    #showPathTips(open) {
-      const tips = this.$('path-tips');
-      if (tips.hidden === !open) return;
-      tips.hidden = !open;
-      this.$('path-tips-toggle').setAttribute('aria-expanded', String(open));
-      if (open) this.#connectionTips();
-      else this.$('path-connection-tips').querySelector('div').replaceChildren();
-    }
-
-    #connectionTips() {
-      const tips = this.$('path-connection-tips');
-      const group = this.$('path-groups').querySelector(':checked').value;
-      const keys = new Set();
-      if (!group || group === 'Bluetooth') {
-        // A new search replaces the current terms, so include hidden matches.
-        for (const row of this.$('coverage-rows').querySelectorAll('[data-review-scanner]')) {
-          keys.add(pathReadings.get(row)?.connection);
-        }
-      }
-      const choices = connectionChoices.filter(item => keys.has(item.key));
-      sourceButtons(tips.querySelector('div'), choices, this.$('path-tips-toggle'), (button, item) => {
-        if (button.textContent !== item.label) button.textContent = item.label;
-      });
-      tips.hidden = !choices.length;
-      tips.querySelector('p').hidden = !keys.has('free slots') && !keys.has('slots full');
-    }
-
-    #filterPaths(resetScroll = false, previous, returnTo) {
-      if (resetScroll) this.#clearReportSelection();
-      if (resetScroll && this.#radioOrigin?.id === 'coverage-rows') this.#clearRadioOrigin();
-      const table = this.$('paths-table');
-      const filter = this.$('path-filter');
-      const rows = this.$('coverage-rows').children;
-      const groups = this.$('path-groups');
-      const searchable = !this.$('path-tools').hidden;
-      if (resetScroll || !searchable) {
-        this.#showPathTips(false);
-        this.#temporaryPathGroup = rows.length ? returnTo : undefined;
-        this.#previousPathFilter = rows.length ? previous : undefined;
-      }
-      this.$('path-restore').hidden = !this.#previousPathFilter;
-      if (!searchable) {
-        filter.value = '';
-        groups.querySelector('input').checked = true;
-      }
-      const selected = groups.querySelector(':checked').value;
-      const kinds = pathGroups.get(selected);
-      const query = pathQuery(filter.value);
-      this.#checkScannerSearch(query);
-      const { terms } = query;
-      if (!this.$('path-tips').hidden) this.#connectionTips();
-      const rotating = this.#pathScannerGroup?.rotating && (!selected || selected === 'Bluetooth');
-      const result = matchReportRows(rows, query, kinds, rotating);
-      const { matches, total, waitingForScanner, visible } = result;
-      const reports = n => this.#fmt.num(n) + (n === 1 ? ' report' : ' reports');
-      const active = this.shadowRoot.activeElement;
-      let choices = 0;
-      let count = total;
-      for (const input of groups.querySelectorAll('input')) {
-        const group = pathGroups.get(input.value);
-        const size = group ? group.reduce((sum, kind) => sum + (matches.get(kind) ?? 0), 0) : total;
-        if (input.checked) count = size;
-        // A selected source stays available through a temporary loss of reports.
-        const hide = !input.checked && !!group && !group.some(kind => matches.has(kind));
-        input.disabled = hide;
-        input.parentElement.hidden = hide;
-        const badge = input.parentElement.lastElementChild;
-        const number = hide || !searchable ? '' : this.#fmt.num(size);
-        if (badge.textContent !== number) {
-          badge.textContent = number;
-          if (number) input.setAttribute('aria-label', (input.value || 'All') + ', ' + reports(size));
-          else input.removeAttribute('aria-label');
-        }
-        if (!hide && input.value) choices++;
-      }
-      groups.hidden = !kinds && choices < 2;
-      if (searchable && groups.contains(active)) {
-        if (groups.hidden) filter.focus();
-        else if (active.disabled) groups.querySelector(':checked').focus();
-      }
-      this.$('path-clear').hidden = !filter.value && !kinds;
-      if (query.invalid) filter.setAttribute('aria-invalid', 'true');
-      else filter.removeAttribute('aria-invalid');
-      const waitingForCapacity = rotating && !query.scanner && !query.meshSource && (query.connection || query.level?.unit === 'slots');
-      const waitingForGroup = !total && (waitingForScanner || waitingForCapacity);
-      const freeOnly = query.connection === 'free slots' && !terms.length && !query.meshSource && !query.level && query.channel === undefined;
-      this.#text('path-count', !searchable ? ''
-        : query.invalid === 'channel' ? 'Search for one channel at a time, like channel 6.'
-        : query.invalid === 'source' ? 'Search for one controller or Matter server at a time.'
-        : query.invalid === 'slots' ? 'Use a whole number of free slots, like ≥ 2 slots.'
-        : query.invalid === 'connection' ? 'Choose one Bluetooth connection filter at a time.'
-        : query.invalid ? 'Use one comparison with a unit, like < -70 dBm or ≥ 10 dB.'
-        : !rows.length ? 'No reports yet. New reports will appear here if they match.'
-        : waitingForGroup ? 'No match in this group. Your search will check the next scanner group.'
-        : !total && freeOnly ? 'No scanner reported a free slot at the last check.'
-        : !total && result.channelFound ? 'No matching signal. Remove the dBm value to see reports for channel ' + this.#fmt.num(query.channel) + '.'
-        : !total ? 'No reports match. Try a different search.'
-        : !count ? 'No results for ' + selected + '. Choose All to see ' + reports(total) + '.'
-        : count < rows.length ? this.#fmt.num(count) + ' of ' + reports(rows.length) : reports(count));
-      const notes = [];
-      if (query.level?.unit === 'dbm' && table.querySelector('[data-current-mesh]:not([hidden])')) {
-        notes.push('A range matches if either end meets the limit.');
-      }
-      if (this.#previousPathFilter) notes.push(this.#temporaryPathGroup && !this.#temporaryPathGroup.previous
-        ? 'Back to Overview restores your filter.'
-        : 'Choose Restore previous filter to return to your search. Escape restores it when the table itself has focus.');
-      const mode = terms.length === 1 && (terms[0] === 'active' || terms[0] === 'passive') ? terms[0] : null;
-      if (mode && table.querySelector('[data-path-kind="ble_scanner"]:not([hidden]):not([data-scan-mode="' + mode + '"])')) {
-        notes.push('This includes mode settings. Search for “' + mode + ' scan” to find scanners running in that mode at the last check.');
-      }
-      if (rotating && !waitingForGroup) notes.push('Bluetooth · ' + this.#pathScannerGroup.label + '. Reports rotate with each check.');
-      if (count && query.connection === 'no slot count') notes.push('Connection support is confirmed. The free slot count is unknown.');
-      if (count && query.level?.unit === 'slots') notes.push('The limit applies to free slots per scanner at the last check.');
-      if (visible.has('wifi_interface')) {
-        notes.push('“Up” means the Wi-Fi interface is enabled. It doesn’t tell you whether the adapter receives a signal.');
-      }
-      if (visible.has('mesh_cache')) {
-        if (result.unpaired && result.unpaired === count) {
-          notes.push('No separate signal reading for channel ' + this.#fmt.num(query.channel) + '. Signal covers the whole report.');
-        } else if (result.unpaired) notes.push('Some reports show only an overall Wi-Fi signal.');
-        else notes.push('Mesh readings come from saved reports.');
-        if (table.querySelector('tr:not([hidden]) .channel-signal')) notes.push('A channel and its signal can update at different times.');
-      }
-      const signalsOnly = result.signals > 0 && result.signals + result.gaps === count;
-      table.toggleAttribute('data-signals-only', signalsOnly);
-      if (result.hasSelected) {
-        notes.push(result.hasMissing ? 'Missing sensors keep their numbers until you change your list.'
-          : 'Sensor numbers follow the order in your settings.');
-      }
-      if (result.signals) {
-        if (signalsOnly) notes.push('Times show when reports arrived.');
-        if (result.hasRelative) {
-          notes.push('dB can mean gain, loss or signal quality. Compare readings from one sensor.');
-        }
-        if (query.level?.unit === 'dbm') notes.push('Some sensors report transmit power.');
-        notes.push('Sensors can repeat old values. Signal strength doesn’t tell you the frequency.');
-      }
-      this.#text('paths-note', notes.join(' '));
-      this.$('paths-note').hidden = !notes.length;
-      if (matches.has('mesh_cache')) this.#meshWarnings.syncSettings(table);
-      table.hidden = !count;
-      // Keep one native link per destination. Place it inside the first
-      // matching explanation so it stays out of the report search text.
-      const actions = this.$('sensor-actions');
-      for (const action of ['list', 'entities']) {
-        const link = this.$('sensor-' + action + '-link');
-        const guide = result.guides.get(action);
-        const destination = guide ?? actions;
-        if (link.parentElement !== destination) destination.append(link);
-        link.hidden = !guide;
-      }
-      const available = result.scanners.size;
-      this.$('scanner-review-open').hidden = !available;
-      this.#text('scanner-review-open', available === 2 ? 'Compare scanners'
-        : available === 1 ? 'Review scanner' : 'Review scanners');
-      if (resetScroll) table.scrollTop = 0;
     }
 
     #reportSource(tr, row, { validSignal, gap, match }, options, outage, controller) {
@@ -14675,15 +14751,11 @@
         : !online ? 'Receiver reports are unavailable.'
         : !paths ? 'The panel couldn’t read the receiver list. Try Refresh.'
         : 'No receiver reports yet.';
-      // An empty snapshot can interrupt typing. Shortcuts and displaced
-      // filters, unlike a reader's own search, depend on the missing rows.
       const tools = this.$('path-tools');
       const filter = this.$('path-filter');
-      const searchable = !!rows.length || (!!paths && online && this.#evidenceViewer && !tools.hidden &&
-        !this.#temporaryPathGroup && !this.#previousPathFilter &&
-        (active === filter || !!filter.value || !!this.$('path-groups').querySelector(':checked').value));
-      tools.hidden = !searchable;
-      empty.hidden = searchable;
+      const searchable = !!rows.length || (!!paths && online && this.#evidenceViewer && this.#reportFilters.keepSearch());
+      tools.toggleAttribute('hidden', !searchable);
+      empty.toggleAttribute('hidden', searchable);
       this.#text('paths-empty', searchable ? '' : emptyText);
       const headers = table.querySelectorAll('th');
       const body = this.$('coverage-rows');
@@ -14708,24 +14780,20 @@
       orderRows(body, next, active?.closest('tr'));
       this.$('ble-signal-gap-link').hidden = this.$('ble-signal-coverage').hidden || !table.querySelector('[data-scanner-gap]');
       const channelTip = this.$('path-channel-tip');
-      channelTip.hidden = !hasChannels;
-      channelTip.querySelector('span').hidden = !hasChannelSignals;
+      channelTip.toggleAttribute('hidden', !hasChannels);
+      channelTip.querySelector('span').toggleAttribute('hidden', !hasChannelSignals);
       // The live list can start or stop rotating while the user reads a snapshot.
       // Only a valid, complete registration list can confirm a change.
-      this.#liveRoster = types ? {
+      const roster = types ? {
         count: this.#data.ble.scanners,
         revision: observationRevision(this.#data.ble.scanner_revision),
         grouped: !!group, types,
       } : undefined;
-      // A shortcut may displace a numbered search across several live checks.
-      trackScannerSearch(this.#previousPathFilter?.scanner, this.#liveRoster);
       if (!kind) this.#closeScannerReview();
-      else this.#checkReviewRoster();
-      this.#scannerReviewKind = kind;
-      this.#pathScannerGroup = group;
+      else this.#checkReviewRoster(roster);
       const sameOutage = selectedOutage && this.#meshWarnings.report(selectedOutage);
       if (sameOutage) sameOutage.setAttribute('aria-current', 'true');
-      this.#filterPaths();
+      this.#reportFilters.refresh({ group, kind, roster });
       if (sameOutage?.hidden) sameOutage.removeAttribute('aria-current');
       const fallback = !searchable ? empty : table.hidden ? filter : table;
       // Rebuild open details only from the latest visible reports. Aliases never supply readings.

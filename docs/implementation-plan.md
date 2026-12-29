@@ -8,8 +8,8 @@ reviewed support profile for a physical spectrum receiver.
 
 **Next engineering change**
 
-Check the [UI-3 warning extraction](#ui-3-receiver-reports) against its
-control before moving report filtering out of the panel. Start the
+Verify the [UI-3 report filters](#ui-3-receiver-reports) and isolate
+row updates from panel navigation. Start the
 [usability study](#ux-1-first-use-and-accessibility) as soon as a consenting
 new user is available. If a session reveals a misleading reading, fix it
 ahead of structural work. Do not wait for hardware to improve the passive
@@ -114,9 +114,22 @@ The [focused suite](../tests/panel/mesh-warnings.mjs) preserves the 19
 original cases unchanged. All 19 and a new search restoration case passed
 on both sides of the extraction. The new case opens a hidden Matter report,
 replaces it, follows the notice and uses Escape to restore the previous
-Z-Wave search. Verify the full test name list, hosted Chrome and the
-[matched workloads](verification.md#comparing-hosted-runners) on the
-pushed commit before step 4. Keep row ordering in a separate change.
+Z-Wave search. At [6582472](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52538857304)
+all 752 original test names and the new case passed. Chrome checked the
+notice and keyboard return at 320 and 1360 CSS pixels. In the
+[paired simulation](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52538857219)
+against 92571e2, warning refresh p95 changed by −1.0% on AMD64 and
++3.5% on ARM64. Peak RSS changed by less than 1% in both workloads.
+
+**Report filters.** `ReportFilters` owns the search field, group counts,
+tips, scanner identity warnings and displaced searches. A valid empty
+reply can retain a search. Lost access clears it. The
+[refresh tests](../tests/panel/report-refresh.mjs) follow a sensor
+through a reorder, a threshold crossing and a return. On unchanged input,
+the original scanner and sensor fixture produced 13 redundant attribute
+writes in the filter controls. The new observer test requires zero, then
+checks the report count and scanner action when the scanner disappears.
+All 53 focused filter, refresh and warning cases passed after extraction.
 
 1. Capture the current warning behavior. Move the related tests to a
    focused mesh suite imported by the existing entry point. Compare test

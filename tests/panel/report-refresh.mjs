@@ -210,6 +210,76 @@ test('a changing scanner list keeps shifted report controls connected and retire
   assert.equal(body.lastElementChild.dataset.scannerAlias, 'BLE scanner 1');
 });
 
+test('unchanged receiver reports leave the search controls and announcements untouched', async t => {
+  const { get, root, poll, data } = await setup(t, scanner(), sensor());
+  const input = get('path-filter');
+  const changes = [];
+  const observer = new dom.window.MutationObserver(records => changes.push(...records));
+  t.after(() => observer.disconnect());
+  for (const id of ['path-tools', 'scanner-search-notice', 'paths-note']) {
+    observer.observe(get(id), { subtree: true, childList: true, characterData: true, attributes: true });
+  }
+  for (const text of ['', 'scanner 1', 'channel 6 channel 7']) {
+    input.focus();
+    input.value = text;
+    input.dispatchEvent(new dom.window.Event('input'));
+    get('path-tips-toggle').click();
+    await tick();
+    changes.length = 0;
+    await poll();
+    assert.equal(root.activeElement, input);
+    assert.deepEqual(changes.map(r => [r.target.id || r.target.localName, r.attributeName]), []);
+  }
+  assert.equal(input.getAttribute('aria-invalid'), 'true');
+  get('path-clear').click();
+  assert.equal(input.hasAttribute('aria-invalid'), false);
+  await tick();
+  changes.length = 0;
+  data.receiver_paths.rows.shift();
+  await poll();
+  assert.ok(changes.some(({ target }) => target === get('path-count')));
+  assert.equal(get('path-count').textContent, '1 report');
+  assert.ok(get('scanner-review-open').hidden);
+});
+
+test('a live signal filter follows a shifted sensor and returns focus when its reading stops matching', async t => {
+  const reading = sensor();
+  const { root, data, body, get, poll, requests } = await setup(t, scanner(), radio(), reading);
+  const input = get('path-filter');
+  const group = get('path-groups').querySelector('[value="Sensors"]');
+  group.click();
+  input.value = '≥ -60 dBm';
+  input.dispatchEvent(new dom.window.Event('input'));
+  const selected = body.lastElementChild;
+  const toggle = selected.querySelector('.signal-time-toggle');
+  toggle.click();
+  const times = selected.querySelector('.sensor-at');
+  assert.ok(times && !selected.hidden);
+  assert.equal(root.activeElement, toggle);
+  data.receiver_paths.rows.shift();
+  data.receiver_paths.rows.reverse();
+  await poll();
+  assert.equal(body.firstElementChild, selected);
+  assert.equal(root.activeElement, toggle);
+  assert.equal(selected.querySelector('.sensor-at'), times);
+  assert.equal(get('path-count').textContent, '1 of 2 reports');
+  reading.signal_dbm = -78;
+  await poll();
+  assert.ok(!selected.isConnected && !times.isConnected);
+  assert.equal(root.activeElement, input);
+  assert.equal(group.getAttribute('aria-label'), 'Sensors, 0 reports');
+  assert.ok(get('paths-table').hidden);
+  reading.signal_dbm = -59;
+  await poll();
+  assert.equal(root.activeElement, input);
+  assert.equal(input.value, '≥ -60 dBm');
+  assert.ok(group.checked && !body.firstElementChild.hidden);
+  assert.match(body.firstElementChild.textContent, /-59/);
+  assert.equal(body.querySelector('.sensor-at'), null);
+  assert.equal(body.querySelector('.signal-time-toggle').getAttribute('aria-expanded'), 'false');
+  assert.equal(requests.length, 4);
+});
+
 test('a shifted settings link stays in its guide until its sensor goes away', async t => {
   const missing = { kind: 'ha_signal', scope: 'ha_entity', selected: true, source: 'HA signal 1',
     state: 'waiting', at: null, basis: null, waiting_reason: 'missing' };
