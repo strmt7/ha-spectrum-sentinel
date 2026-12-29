@@ -154,12 +154,16 @@ def exercise(origin, session, output):
     def locate(step, action="ready"):
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
-            value = js(SCRIPT + "\nreturn frontendControl(...arguments);", step, action)
+            value = js(
+                SCRIPT + "\nreturn frontendControl(...arguments);", step, action, width
+            )
+            if isinstance(value, dict) and "failure" in value:
+                raise AssertionError(value["failure"])
             if value:
                 return value
             time.sleep(0.15)
         stages = js(SCRIPT + "\nreturn frontendControl(null, 'diagnose');")
-        raise TimeoutError(f"Could not reach {step} at {width}px. Components {stages}")
+        raise TimeoutError(f"Could not reach {step} at {width}px. Page {stages}")
 
     def press(step):
         point = locate(step, "point")
@@ -228,8 +232,8 @@ def exercise(origin, session, output):
                     post(f"/element/{element}/value", {"text": text})
                 press("login")
                 press("loopback")
-            locate("overview")
             try:
+                locate("overview")
                 locate("settings", "point")
                 capture("overview")
                 if not desktop:

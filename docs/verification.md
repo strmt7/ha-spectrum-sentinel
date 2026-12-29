@@ -230,6 +230,43 @@ Search edits were slightly faster on AMD64 and slightly slower on
 ARM64. Treat this as a result for the simulated report list only.
 Measure browser paint and installed host cost separately.
 
+### Controller changes in the browser
+
+[Run 52591162733](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52591162733)
+kept 88 sibling rows across all 21 replacements per process. Compared
+with 6582472, the median refresh p95 at d76e634 rose from 45.0 to
+86.2 ms on AMD64 and 81.4 to 119.9 ms on ARM64. The increase also
+appeared against 92571e2. Reopening the report and peak RSS stayed
+within 3% of 6582472.
+
+To isolate the effect of reading order, compare d76e634 with a temporary
+copy that omits only `parent.insertBefore(section, first)` in
+`SourceNavigation.leadWith`. Run the warning workload four times per
+panel, alternating AB, BA, AB, BA. On Windows with Node 26.15.1, the
+median refresh p95 was 31.8 ms without the move and 40.4 ms with it.
+The control leaves the requested report below other sections and is
+unsuitable for shipping.
+
+Moving the table changes how many elements
+[jsdom 31.3.0](https://github.com/jsdom/jsdom/blob/v31.3.0/lib/jsdom/living/nodes/DocumentFragment-impl.js)
+visits to find later controls by ID.
+[Chromium](https://github.com/chromium/chromium/blob/main/third_party/blink/renderer/core/dom/tree_scope.cc#L132-L138),
+[WebKit](https://github.com/WebKit/WebKit/blob/main/Source/WebCore/dom/TreeScope.cpp#L167-L174)
+and [Firefox](https://github.com/mozilla-firefox/firefox/blob/main/dom/base/DocumentOrShadowRoot.cpp#L242-L254)
+maintain ID indexes.
+
+The [comparison workflow](../.github/workflows/report-comparison.yml)
+now follows the Node runs with [hosted Chrome](../tests/report_browser.py).
+Compare 7d1884f, immediately before the order change, with the selected
+commit in four alternating pairs at each width. Each page uses the
+same synthetic input and the panel bytes from one Git revision.
+The [workload](../tests/report_timing.js) drives the poll callback,
+waits for the update, reads the notice bounds and reopens the report
+on the next frame. It checks focus, request count, row retention and the
+target of the settings link. Compare median and p95 within each width.
+The samples include synchronous layout. They exclude paint, physical
+input, connection latency and Home Assistant server time.
+
 ### Radio readings on a phone
 
 In the 320 pixel Chrome exercise with 125% text, check
@@ -1114,7 +1151,10 @@ and [options flow](https://github.com/home-assistant/frontend/blob/20261125.7/sr
    expand both sections and verify the saved fields. Submit unchanged
    settings. Require the same runtime, event and five entity identities.
    Return to Overview through Home Assistant's sidebar.
-3. At 360 px open the drawer and select Spectrum Observatory. Repeat
+3. Resize the same home to 360 px. Allow the desktop sidebar to collapse.
+   Within the existing timeout require the phone viewport, visible menu
+   button and panel inside the page without horizontal overflow. Open
+   the drawer and select Spectrum Observatory. Repeat
    the checks by touch. Disable signal strength and submit. Inspect the
    saved options and verify that only this switch changed. Check that
    the old event has gone and the selected sensor remains saved. Use

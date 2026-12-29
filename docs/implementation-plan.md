@@ -193,6 +193,12 @@ three pairs. Keep all samples, including failures.
 Investigate any repeatable p95 or peak memory increase over 20% before
 accepting the change. Never trade away an assertion for speed.
 
+**Open investigation.** At d76e634, replacing a selected controller
+took longer in all 16 paired jsdom runs against the two UI-3 baselines.
+The [source order experiment](verification.md#controller-changes-in-the-browser)
+isolated the cost of walking a longer shadow tree. Repeat the comparison
+through layout in Chrome before deciding whether users pay that cost.
+
 Record first load separately from steady refresh, search edits, response
 size, heap, peak RSS and event loop lag. Cover 2,048 Bluetooth records,
 full histories, empty sources, simultaneous reports and repeated disconnects.
@@ -323,8 +329,11 @@ test home's loopback address. After confirming that exact change, the
 showed an **Add hub** button that could never succeed. The integration
 now declares its single entry to Home Assistant. Fresh install and
 upgrade tests check Core refuses a second entry without replacing the
-running one. The browser test must also find the gear inside the row's
-own shadow root and reach the saved options.
+running one. At [5c036a3](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52594011602/job/162742552239)
+the desktop run found the gear, verified both saved sections, submitted
+unchanged settings and returned through the sidebar. The next check
+stopped at the switch to 360 px. Require the viewport, drawer button and
+panel bounds together before using the touch controls.
 
 **Opening a source.** The 80cc2f2 phone capture showed Bluetooth setup
 above the requested signal. Its desktop counterpart put a working

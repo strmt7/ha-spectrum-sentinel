@@ -70,3 +70,9 @@ jobs:
           compare 7a26acfe3df7b7242df357c6f61d760d04d0a5be "$GITHUB_SHA" search
           compare 92571e2e998b331938f13e9cdb873043a4421224 "$GITHUB_SHA" warnings
           compare 658247207d1b0434c22a3e5bda79c7b20ff00b72 "$GITHUB_SHA" warnings
+      - name: Compare report updates through browser layout
+        if: matrix.runner == 'ubuntu-24.04'
+        run: |
+          google-chrome --version
+          chromedriver --version
+          python -B tests/report_browser.py < "$RUNNER_TEMP/reports.json"

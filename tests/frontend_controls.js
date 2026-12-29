@@ -1,6 +1,6 @@
 /* Look up rendered controls in the packaged Home Assistant UI. Executed by
  * WebDriver in one page at a time. Never read credentials or change form data. */
-function frontendControl(step, action) {
+function frontendControl(step, action, width) {
   function* elements(root, selector) {
     if (root.shadowRoot) yield* elements(root.shadowRoot, selector);
     for (const element of root.querySelectorAll("*")) {
@@ -28,14 +28,23 @@ function frontendControl(step, action) {
   const primary = text => find('ha-button[slot="primaryAction"]', el =>
     visible(el) && !el.loading && el.textContent.trim() === text);
   const settings = () => panel()?.getElementById("settings-link");
+  const menu = () => inside(panel()?.getElementById("menu"), "ha-icon-button");
+  function layout() {
+    const box = panel()?.host.getBoundingClientRect();
+    return {
+      viewport: innerWidth, page: document.documentElement.scrollWidth,
+      left: box?.left, right: box?.right, menu: Boolean(menu()),
+    };
+  }
 
   if (action === "diagnose") {
-    // Keep diagnostic output restricted to element types, never field contents.
+    // Report component types and dimensions only, never field contents.
     const stages = ["ha-authorize", "ha-auth-flow", "home-assistant", "ha-sidebar",
       "ha-panel-custom", "spectrum-observatory-panel", "ha-config-integration-page",
       "ha-config-entry-row", "step-flow-form", "ha-form-expandable", "ha-entity-picker",
       "ha-selector-text", "step-flow-create-entry", "ha-alert"];
-    return [...new Set([...elements(document, stages.join(","))].map(node => node.localName))];
+    const components = [...new Set([...elements(document, stages.join(","))].map(node => node.localName))];
+    return { components, ...layout() };
   }
 
   function target() {
@@ -68,16 +77,15 @@ function frontendControl(step, action) {
             status.textContent !== "Sustained power rise" && root.textContent.includes("legacy-option") :
           visible(sensor) && sensor.value === -64;
         if (!ready) return null;
-        const panelBox = root.host.getBoundingClientRect();
-        if (panelBox.left < -1 || panelBox.right > innerWidth + 1 ||
-            document.documentElement.scrollWidth > innerWidth + 1 ||
-            root.textContent.includes("hidden-fixture-label") || root.textContent.includes("private_fixture")) {
-          throw Error("The native panel overflows or exposes the sensor name");
-        }
+        // Home Assistant collapses the sidebar after the viewport changes.
+        // Require the new width, drawer button and panel bounds together.
+        const { viewport, page, left, right, menu } = layout();
+        if (viewport !== width || page > width + 1 || left < -1 || right > width + 1 ||
+            (width === 360 && !menu)) return null;
         return settings();
       }
       case "menu":
-        return inside(panel()?.getElementById("menu"), "ha-icon-button");
+        return menu();
       case "sidebar":
         return find("#sidebar-panel-spectrum-observatory", visible);
       case "settings":
@@ -90,7 +98,7 @@ function frontendControl(step, action) {
         if (!entry?.manifest) return null;
         if (!entry.manifest.single_config_entry || find("ha-button",
           el => visible(el) && el.textContent.trim() === "Add hub", page)) {
-          throw Error("Home Assistant still offers to add another hub");
+          return { failure: "Home Assistant still offers to add another hub" };
         }
         const button = inside(entry, 'ha-icon-button[slot="end"]');
         return button?.label === "Configure" ? button : null;
@@ -127,7 +135,14 @@ function frontendControl(step, action) {
     }
   }
 
+  if (step === "overview" || step === "reset") {
+    const text = panel()?.textContent;
+    if (text?.includes("hidden-fixture-label") || text?.includes("private_fixture")) {
+      return { failure: "The native panel exposes the sensor name" };
+    }
+  }
   const control = target();
+  if (control?.failure) return control;
   if (!visible(control) || control.disabled) return null;
   if (action === "input") return control;
   if (action === "ready") return true;
