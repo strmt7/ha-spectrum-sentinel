@@ -192,6 +192,12 @@ jobs:
           if [[ '${{ matrix.track }}' == 'stable' && '${{ matrix.arch }}' == 'amd64' ]]; then
             printf '%s\n' "$replies" | python -B tests/installed_browser.py "$RUNNER_TEMP/installed-captures/upgrade" --upgrade
           fi
+      - name: Exercise the packaged Home Assistant shell and options dialog
+        if: matrix.track == 'stable' && matrix.arch == 'amd64'
+        timeout-minutes: 4
+        run: |
+          node --check tests/frontend_controls.js
+          python -B tests/frontend_browser.py "$RUNNER_TEMP/installed-captures/native"
       - name: Retain synthetic Marketplace screens
         if: always() && matrix.track == 'stable' && matrix.arch == 'amd64'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

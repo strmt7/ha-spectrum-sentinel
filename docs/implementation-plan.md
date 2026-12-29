@@ -26,20 +26,20 @@ and next action here.
 
 ## What has been verified
 
-The latest verified baseline here is [bd01ff3](https://github.com/strmt7/ha-spectrum-sentinel/commit/bd01ff368a8dbb63c04afd08972bd4ce6e0b806d).
+The latest verified baseline here is [80cc2f2](https://github.com/strmt7/ha-spectrum-sentinel/commit/80cc2f2dd27e35c40f6ea972bb50280b52f644f1).
 It differs from [v0.16.0](https://github.com/strmt7/ha-spectrum-sentinel/releases/tag/v0.16.0)
-by 622 commits and 310 paths, including 26 integration files. Review the
-[whole change](https://github.com/strmt7/ha-spectrum-sentinel/compare/v0.16.0...bd01ff3),
+by 623 commits and 311 paths, including 26 integration files. Review the
+[whole change](https://github.com/strmt7/ha-spectrum-sentinel/compare/v0.16.0...80cc2f2),
 including installation instructions and changed defaults. This is a much
 larger release than the Bluetooth chart proposed on 17 December.
 
-| Evidence at bd01ff3 | Result | What it leaves open |
+| Evidence at 80cc2f2 | Result | What it leaves open |
 | --- | --- | --- |
-| [Verification](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52581866781) | Core 2026.12.2 and 2026.12.4 on native Linux AMD64 and ARM64 passed setup, lifecycle, mesh and Marketplace rehearsals. | Physical HA OS, USB passthrough, host permissions and a real store download of the future tag. |
-| [Python and panel checks](verification.md) | 795 Python cases. Windows skipped 12 that ran on both Linux architectures. Each Linux run skipped the non-Linux guard covered on Windows. All 768 panel tests passed. | Test count alone cannot show untested branches or user comprehension. |
-| [Hosted Chrome](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52581866781/job/162700567130) | 364 layout cases, 263 captures and [80 install and upgrade screens](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52581866781/job/162700566951). Reviewed empty, single-sensor, Bluetooth, Wi-Fi and mesh screens at 360 and 1360 CSS pixels. | Review of every changed journey, screen reader behavior and embedded clients. |
-| [Source and recovery](release-readiness.md) | The four native digests agreed. Local and hosted bundles matched. All 343 source members matched GitHub and all 29 runtime files matched Git. The failed update restored the prior installation. | Every commit, including this plan, changes the archive. Rebuild at freeze. |
-| [Marketplace](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52581866986) | All ten HACS checks and hassfest passed. Fourteen separate catalog PR checks passed. | [The reviewer](https://github.com/hacs/default/pull/16607#pullrequestreview-6538109495) requested changes. No v0.17.0 tag, approval or default listing. |
+| [Verification](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52586203446) | Core 2026.12.2 and 2026.12.4 on native Linux AMD64 and ARM64 passed setup, lifecycle, mesh and Marketplace rehearsals. | Physical HA OS, USB passthrough, host permissions and a real store download of the future tag. |
+| [Python and panel checks](verification.md) | 795 Python cases. Windows skipped 12 that ran on both Linux architectures. Each Linux run skipped the non-Linux guard covered on Windows. All 769 panel tests passed. | Test count alone cannot show untested branches or user comprehension. |
+| [Hosted Chrome](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52586203446/job/162715641769) | 364 layout cases, 263 captures and [94 install and upgrade screens](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52586203446/job/162715642419). Reviewed empty, single-sensor, Bluetooth, Wi-Fi, mesh and settings screens at 360 and 1360 CSS pixels. | Review of every changed journey, screen reader behavior and embedded clients. |
+| [Source and recovery](release-readiness.md) | The four native digests agreed. Local and hosted bundles matched. All 344 source members matched GitHub and all 29 runtime files matched Git. The failed update restored the prior installation. | Every commit, including this plan, changes the archive. Rebuild at freeze. |
+| [Marketplace](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52586203338) | All ten HACS checks and hassfest passed. Fourteen separate catalog PR checks passed. | [The reviewer](https://github.com/hacs/default/pull/16607#pullrequestreview-6538109495) requested changes. No v0.17.0 tag, approval or default listing. |
 
 ## Where the work lives
 
@@ -311,9 +311,11 @@ receiver and selected sensor in the actual frontend initializer. The
 isolated HTTP and panel replays kept a prepared review on an unchanged
 save. A real edit caused one reload. A new event arrived after the old
 one expired. A refusal hid both settings and readings and retired the
-download. Verify the return to Events on hosted Chrome. Then inspect
-whether the actual Home Assistant shell and its menus preserve the same
-behavior, including mobile navigation and expanded settings.
+download. The [desktop and phone replays](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52586203446/job/162715642419)
+returned to Events after access was restored. The [next test](verification.md#home-assistant-sidebar-and-dialog)
+uses Home Assistant’s packaged shell. Check its sidebar, actual options
+dialog, expanded sensor and receiver fields and return from Settings.
+Inspect the saved values in Core independently of the visible form.
 
 1. Follow the [custom link](marketplace-install.md) in isolated Core.
    Record the offered version, first setup title and sidebar registration.

@@ -1088,6 +1088,36 @@ stopped integration and a refusal sent to a different test account.
 This tests the initializer and the sidebar. It does not show how the
 whole Home Assistant settings dialog renders on a particular device.
 
+### Home Assistant sidebar and dialog
+
+The [hosted browser test](../tests/frontend_browser.py) signs in to an
+[isolated Home Assistant instance](../tests/ha_frontend.py). It uses the
+stable AMD64 image and compares the installed component to the candidate
+ZIP. The disposable home starts with one selected sensor, an active
+receiver watch, a recorded power rise and both local radios disabled.
+The [controls](../tests/frontend_controls.js) come from Home Assistant's
+own [configuration page](https://github.com/home-assistant/frontend/blob/20261125.7/src/panels/config/integrations/ha-config-entry-row.ts)
+and [options flow](https://github.com/home-assistant/frontend/blob/20261125.7/src/dialogs/config-flow/show-dialog-options-flow.ts).
+
+1. At 1360 px open Settings and Configure. Check the history warning,
+   expand both sections and verify the saved fields. Submit unchanged
+   settings. Require the same runtime, event and five entity identities.
+   Return to Overview through Home Assistant's sidebar.
+2. At 360 px open the drawer and select Spectrum Observatory. Repeat
+   the checks by touch. Disable signal strength and submit. Inspect the
+   saved options and verify that only this switch changed. Check that
+   the old event has gone and the selected sensor remains saved. Use
+   Back to return to the panel without the old signal.
+
+Run this only in the hosted job. Core runs as a non-root user with
+[loopback only](https://docs.docker.com/engine/network/drivers/none/).
+The only writable bind mount holds a temporary, owner-only socket for
+ordinary HTTP and WebSocket traffic. The runner's [socket proxy](https://manpages.ubuntu.com/manpages/noble/man8/systemd-socket-proxyd.8.html)
+listens on a temporary loopback port. The account, configuration, browser
+profile and listener last for one test. Keep only synthetic screenshots
+after sign-in. Never point either side at a real installation. This
+exercise excludes onboarding, discovery, companion apps and hardware.
+
 ### Bluetooth on first use
 
 The [isolated scanner fixture](../tests/ha_bluetooth.py) is shared by

@@ -427,6 +427,11 @@ def screenshot(root, session, width, height):
     )
     if settled is not True:
         raise AssertionError("Panel still animating at capture time")
+    return capture_viewport(root, session, width, height)
+
+
+def capture_viewport(root, session, width, height):
+    """Validate the image dimensions independently of the page under test."""
     raw = base64.b64decode(request(root, session + "/screenshot"), validate=True)
     if (
         len(raw) < 5000

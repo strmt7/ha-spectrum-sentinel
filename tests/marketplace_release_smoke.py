@@ -205,7 +205,8 @@ async def install_release(repo, release, *, archive=None, minimum=None):
     assert repo.data.installed_commit == release.commit
 
 
-async def configure_previous(hass):
+async def configure_watched_receiver(hass):
+    """Set up a watched sender, two radio opt-outs and a renamed entity."""
     key = secrets.token_urlsafe(32)
     flow = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
@@ -390,7 +391,7 @@ async def upgrade(root, before, current):
                 not repo.pending_restart and component_files(root) == before.component
             )
             existing_signal(hass, "-72")
-            entry, key = await configure_previous(hass)
+            entry, key = await configure_watched_receiver(hass)
             await send_rise(session, key)
             check_automation(hass, entry, has_rise=True)
             assert len(entry.runtime_data.recent_rises) == 1
