@@ -44,6 +44,59 @@ function watchList(t, list) {
   return () => changes.splice(0).concat(observer.takeRecords());
 }
 
+test('one signal keeps its measurement shortcut in the guide without dropping focus across polls', async t => {
+  const timers = controlTimers(t);
+  const rows = [signalPair(1, -64, -77)];
+  const { root, requests } = mount(t, () => ({ ...empty, receiver_paths: pathView(...rows) }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const sheet = get('measurement-sheet');
+  const guide = get('sensor-guide');
+  const shortcut = get('measure-signal').querySelector('button');
+  assert.ok(get('page-overview').hasAttribute('data-single-signal'));
+  assert.equal(guide.open, false);
+  assert.equal(sheet.parentElement, guide);
+  assert.equal(sheet.querySelector('h2').getAttribute('aria-level'), '4');
+  guide.open = true;
+  shortcut.focus();
+  rows.push(signalPair(2, -60, -64));
+  await timers.advance(1);
+  assert.equal(sheet.parentElement, get('source-roster'));
+  assert.equal(sheet.querySelector('h2').hasAttribute('aria-level'), false);
+  assert.equal(root.activeElement, shortcut);
+  assert.equal(get('page-overview').hasAttribute('data-single-signal'), false);
+  guide.open = false;
+  rows.pop();
+  await timers.advance(1);
+  assert.equal(sheet.parentElement, guide);
+  assert.equal(guide.open, true);
+  assert.equal(root.activeElement, shortcut);
+  assert.equal(root.querySelectorAll('#measure-signal button').length, 1);
+  shortcut.click();
+  assert.equal(root.activeElement.dataset.currentSignal, 'HA signal 1');
+  root.activeElement.querySelector('.sensor-back').click();
+  assert.equal(root.activeElement, shortcut);
+  assert.equal(requests.length, 3);
+});
+
+test('Back reveals the original measurement if a second sensor disappears during review', async t => {
+  const timers = controlTimers(t);
+  const rows = [signalPair(1, -64, -77), signalPair(2, -61, -70)];
+  const { root } = mount(t, () => ({ ...empty, receiver_paths: pathView(...rows) }));
+  await tick();
+  const shortcut = root.querySelector('#measure-signal button');
+  shortcut.click();
+  const back = root.activeElement.querySelector('.sensor-back');
+  back.focus();
+  rows.pop();
+  await timers.advance(1);
+  assert.equal(root.activeElement, back);
+  assert.equal(shortcut.closest('details').open, false);
+  back.click();
+  assert.equal(shortcut.closest('details').open, true);
+  assert.equal(root.activeElement, shortcut);
+});
+
 test('Back names Overview after another sensor takes over the Measurements shortcut', async t => {
   const timers = controlTimers(t);
   const gap = sensorGap(1, 'unknown');

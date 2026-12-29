@@ -4,6 +4,29 @@ A person opening Overview should be able to answer three questions.
 What can I see now? Which adapter supplied that value? Am I looking at a
 past sample? The tests for these tasks use synthetic data.
 
+## First use without a receiver
+
+The [installed panel exercise at 552775b](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52561183719/job/162628542104)
+followed a fresh install and an upgrade at 360 and 1360 CSS pixels.
+Core supplied the responses. Chrome ran in a simulated shell. This
+review used the captures, without a participant or physical radio.
+
+| What the screen showed | Change and check |
+| --- | --- |
+| The overview had no readings, but the next page counted 11 reports. It described interface flags and mesh readings that weren’t there. | **Source status** counts entries, including inactive ones. Show guidance for interface counts and saved mesh readings only when those details are visible. Check the visible Bluetooth setup link. |
+| One signal sensor appeared twice. A tall sidebar left most of the desktop empty. | Give the chart the available width. Put the alternate measurement link in **About these readings**. Move it back when a second source appears. Check focus and the return trip during both transitions. |
+| **View signal sensors** led to a list that also included unrelated checks. | Show the sensor group directly. Keep a search that already finds the reading. Restore a displaced search on return, unless the reader has edited it. |
+
+Home Assistant’s [empty states](https://contributors.home-assistant.io/design/patterns/empty-states/)
+and [UI text](https://contributors.home-assistant.io/design/ui-text/)
+guide the distinction between setup, missing readings and no matches.
+We checked the [frontend version packaged with Core 2026.12.4](https://github.com/home-assistant/core/blob/2026.12.4/homeassistant/components/frontend/manifest.json)
+and compared the integration search, combo box and table counts in
+[its English strings](https://github.com/home-assistant/frontend/blob/20261125.7/src/translations/en.json).
+The table count describes entries. The counts on Overview describe
+the data for each source. Check both at narrow and wide
+[workspace widths](https://contributors.home-assistant.io/design/foundations/layout/).
+
 ## Setup and navigation
 
 In an isolated Home Assistant Core 2026.12.2 installation, 990 integrations

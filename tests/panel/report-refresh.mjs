@@ -238,7 +238,7 @@ test('unchanged receiver reports leave the search controls and announcements unt
   data.receiver_paths.rows.shift();
   await poll();
   assert.ok(changes.some(({ target }) => target === get('path-count')));
-  assert.equal(get('path-count').textContent, '1 report');
+  assert.equal(get('path-count').textContent, '1 entry');
   assert.ok(get('scanner-review-open').hidden);
 });
 
@@ -262,12 +262,12 @@ test('a live signal filter follows a shifted sensor and returns focus when its r
   assert.equal(body.firstElementChild, selected);
   assert.equal(root.activeElement, toggle);
   assert.equal(selected.querySelector('.sensor-at'), times);
-  assert.equal(get('path-count').textContent, '1 of 2 reports');
+  assert.equal(get('path-count').textContent, '1 of 2 entries');
   reading.signal_dbm = -78;
   await poll();
   assert.ok(!selected.isConnected && !times.isConnected);
   assert.equal(root.activeElement, input);
-  assert.equal(group.getAttribute('aria-label'), 'Sensors, 0 reports');
+  assert.equal(group.getAttribute('aria-label'), 'Sensors, 0 entries');
   assert.ok(get('paths-table').hidden);
   reading.signal_dbm = -59;
   await poll();

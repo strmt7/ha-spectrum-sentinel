@@ -7,7 +7,7 @@ if the names on your screen differ. For a first installation, start with
 | In the sidebar | What you can do |
 | --- | --- |
 | [Overview](#nearby-activity) | Find the last reading before a gap and check its source. |
-| [Sources](#receiver-reports) | Check [Wi-Fi](#wi-fi-results), [Bluetooth](#bluetooth-scanners), [sensors](#signal-sensors) or [mesh networks](#mesh-networks). |
+| [Sources](#source-status) | Check [Wi-Fi](#wi-fi-results), [Bluetooth](#bluetooth-scanners), [sensors](#signal-sensors) or [mesh networks](#mesh-networks). |
 | [Spectrum](#spectrum) | Try the sample or compare measured power with the baseline. |
 | [Surveys](#surveys) | Inspect a recorded sweep and the gaps between ranges. |
 | [Events](#events) | Review a change, save its evidence and [check alert behavior](#alerts-and-freshness). |
@@ -27,7 +27,7 @@ without a spectrum receiver. On a narrow screen, the list icon opens
 before choosing a page.
 
 If **Check your sources** appears, Home Assistant couldn’t see a Wi-Fi
-interface or a Bluetooth scanner. Select **Receiver reports** to see
+interface or a Bluetooth scanner. Select **Source status** to see
 what each check found. **View Bluetooth adapters** lists adapters and
 proxies. If Bluetooth hasn’t been set up, select **Open Devices & services**
 and add the Bluetooth integration.
@@ -72,11 +72,12 @@ to compare two counts. The dashed line shows all addresses seen in the
 last minute. The solid line shows how many had a signal reading.
 With only Bluetooth history, the comparison opens automatically.
 
-## Receiver reports
+## Source status
 
-The [Receiver reports](receiver-paths.md) table shows what each input
-actually reported and when. Use it to distinguish a visible driver or empty
-cache from a current sample, stale relay, or receiver that never reported.
+The [Source status](receiver-paths.md) table shows what Home Assistant
+can read and when each source last reported. Its count includes entries
+for disabled sources and checks with no readings. One adapter can have
+several entries. Check the status beside a value to see whether it’s current.
 On Linux, it also shows whether visible Wi-Fi interfaces are administratively
 up or down, without treating that as reception.
 
@@ -84,7 +85,9 @@ up or down, without treating that as reception.
 open its report. A Home Assistant sensor, a saved access point reading,
 a Wi-Fi link and a Bluetooth scanner can each have a row. If several
 sources of the same kind report, the row shows the first with a usable
-reading. Open **Sources** for the others.
+reading. Open **Sources** for the others. If a single signal sensor
+is all you have, select its name on the chart to see its report.
+You’ll find **Measurements** under **About these readings**.
 
 ### Signal sensors
 
@@ -129,11 +132,11 @@ choose **Last reading** to see the most recent signal in the chart.
 **Show latest** returns to the newest check, even when it’s a gap.
 
 To find a Bluetooth adapter or proxy with room for another connection,
-open **Sources → Receiver reports → Review scanners**. With three
+open **Sources → Source status → Review scanners**. With three
 or more matches, [Free slots first](bluetooth-scanner-paths.md#read-a-group-before-it-changes)
 can move scanners with space to the top. Slot counts reflect the last check.
 
-In **Sources → Receiver reports**, a Bluetooth scanner can also show
+In **Sources → Source status**, a Bluetooth scanner can also show
 **Cached advertiser TX power**. This optional value describes what the
 remote device advertised. Its update time is unknown. Use the separate
 received signal reading for RSSI. Neither value measures spectrum power.
@@ -147,7 +150,7 @@ Thread border-router integration state. They don't start new radio work.
 Keep the Z-Wave JS controller registered and enabled in Home Assistant.
 You can leave its statistics sensors disabled. If you have several Matter
 servers, only the first one Home Assistant loads contributes readings.
-**Receiver reports** shows when a check covers only part of your setup.
+**Source status** shows when a check covers only part of your setup.
 
 In **Sources → Mesh history**, use **Previous change** and **Next change**
 to see which networks changed together. If the only change is at the

@@ -68,7 +68,7 @@ acknowledge in time.
 **Device diagnostics** on Overview shows up to three reports at a time.
 Use the arrows above the list to see more. Check the source above each
 reading. Two networks can report the same channel. **View diagnostics**
-opens Receiver reports at the first report on the current page. If that
+opens Source status at the first report on the current page. If that
 report was hidden by a search, press Escape in the table to restore the search.
 
 Open **How to read Matter reports** for help with the fields on screen.
@@ -86,7 +86,7 @@ six nodes reported that channel and three also supplied a signal on the
 same endpoint. The two readings can update at different times. **Signal**
 includes all readings, even those without a matching channel.
 
-In **Receiver reports**, search for `channel 1` to find that channel.
+In **Source status**, search for `channel 1` to find that channel.
 Channel 11 and a server named Matter server 1 won’t match on their own.
 This works for displayed Matter channels, Zigbee network settings and
 numbered Z-Wave background readings. Add a name like `Thread` to narrow
@@ -123,7 +123,7 @@ Overview. Use the arrows above the list to see more than four reports.
 **Matter server 1** identifies the first loaded server for this check.
 After a reload, a different server may load first.
 
-**Check setup** opens **Receiver reports** at a setup, migration or unload
+**Check setup** opens **Source status** at a setup, migration or unload
 failure, even if the failure is on another page. Otherwise it opens the
 first report on the current page. For a shorter list it prefers a report
 that matches your search. **Check integration errors** under Mesh networks
@@ -155,7 +155,7 @@ Spectrum Observatory couldn't verify the list of devices. Readings from
 that server stay hidden until a complete list is available. Use **View
 Matter** to check your devices. A verified empty list is a separate result.
 
-The panel highlights the matching row in **Receiver reports**. If your
+The panel highlights the matching row in **Source status**. If your
 search hid it, **Restore previous filter** brings your search back.
 Select **← Overview** to return to the same warning. If it has cleared,
 focus returns to the main Overview shortcut. Numbers refer to the current
@@ -199,12 +199,12 @@ as they arrive. Each column represents one
 check, so spacing does not measure elapsed time. The labels show the
 state at the selected time. A hollow **Loaded only** mark means Home
 Assistant loaded the integration. It tells you nothing about radio health.
-The time beside **Receiver reports** shows when the current reports were
+The time beside **Source status** shows when the current reports were
 updated while you browse earlier checks.
 
 Multiple transports from one Matter server share a single history row.
 Mixed bridge results and incomplete entry coverage show as partial.
-Use **Receiver reports** for the latest per-bridge detail. History stores
+Use **Source status** for the latest per-bridge detail. History stores
 only check times and family states. It holds up to 40 checks over 20
 minutes in memory. A 75-second gap, a backward elapsed clock or a wall
 clock change exceeding two seconds relative to elapsed time starts a new
@@ -212,7 +212,7 @@ window. Disabling mesh diagnostics clears the chart on reload.
 
 ### When observation is interrupted
 
-After a detected host suspend, the Receiver reports table shows one stale row each
+After a detected host suspend, the Source status table shows one stale row each
 for Zigbee, Z-Wave, Matter and the Thread router. The previous values,
 server aliases and transport breakdown disappear along with the chart.
 The panel leaves the check age blank because a paused clock cannot

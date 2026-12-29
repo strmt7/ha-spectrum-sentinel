@@ -1456,7 +1456,7 @@ test('report search tips help correct invalid limits and close without losing th
     assert.equal(field.value, sample.value);
     assert.ok(!field.hasAttribute('aria-invalid') && tips.hidden);
     assert.equal(toggle.getAttribute('aria-expanded'), 'false');
-    assert.equal(get('path-count').textContent, '1 of 2 reports');
+    assert.equal(get('path-count').textContent, '1 of 2 entries');
     assert.equal(get('coverage-rows').querySelector('tr:not([hidden])').dataset.currentSignal, match);
   }
   assert.equal(requests.length, 1);
@@ -1471,7 +1471,7 @@ test('report search tips help correct invalid limits and close without losing th
   assert.ok(!get('path-restore').hidden);
   get('path-restore').click();
   assert.equal(field.value, above.value);
-  assert.equal(get('path-count').textContent, '1 of 2 reports');
+  assert.equal(get('path-count').textContent, '1 of 2 entries');
   escape(field);
   assert.equal(field.value, '');
   toggle.click();
@@ -1991,7 +1991,7 @@ test('sensor Escape returns to Measurements while table Escape restores the disp
   assert.equal(root.activeElement, search);
   assert.ok(restore.hidden && spectrum.checked);
   assert.equal(search.value, 'Shed');
-  assert.equal(get('path-count').textContent, '1 of 3 reports');
+  assert.equal(get('path-count').textContent, '1 of 3 entries');
   assert.match(root.querySelector('#coverage-rows tr:not([hidden])').textContent, /Shed-west/);
   assert.doesNotMatch(note.textContent, /Restore previous filter/);
   assert.equal(requests.length, 2);
@@ -4272,7 +4272,7 @@ test('a group shortcut clears its temporary selection when the last report leave
   const get = id => root.getElementById(id);
   const link = get('sensor-count-link');
   link.click();
-  assert.equal(get('path-count').textContent, '1 of 2 reports');
+  assert.equal(get('path-count').textContent, '1 of 2 entries');
   assert.ok(get('path-restore').hidden);
   paths = pathView(paths.rows[1]);
   await timers.advance(1);
@@ -4280,7 +4280,7 @@ test('a group shortcut clears its temporary selection when the last report leave
   get('coverage-title').nextElementSibling.click();
   assert.equal(root.activeElement, get('go-sources'));
   assert.ok(get('path-clear').hidden);
-  assert.equal(get('path-count').textContent, '1 report');
+  assert.equal(get('path-count').textContent, '1 entry');
 });
 
 test('Wi-Fi results reconcile by adapter and open the exact source even after reordering', async t => {
@@ -10710,7 +10710,7 @@ test('return to radio search restores a visible match or falls back to the origi
   back.dispatchEvent(new dom.window.KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
   assert.equal(root.activeElement, search);
   assert.equal(search.value, 'garden -92');
-  assert.equal(get('path-count').textContent, '1 of 2 reports');
+  assert.equal(get('path-count').textContent, '1 of 2 entries');
   assert.equal(requests.length, 3);
   first().click();
   get('path-clear').click();
@@ -11171,7 +11171,7 @@ test('Bluetooth slot shortcuts prefer a visible match and restore a displaced re
   assert.ok(get('paths-table').hidden);
   data.receiver_paths = pathView(b,shed,a);
   await timers.advance(1);
-  assert.equal(get('path-count').textContent,'1 of 3 reports');
+  assert.equal(get('path-count').textContent,'1 of 3 entries');
   open();
   const escape = isComposing => get('paths-table').dispatchEvent(new dom.window.KeyboardEvent('keydown',
     {key:'Escape',isComposing,bubbles:true,cancelable:true}));
@@ -12079,7 +12079,7 @@ test('scanner review keeps a filtered result across partial lists without inferr
   close.dispatchEvent(new dom.window.KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
   assert.equal(root.activeElement, filter);
   assert.equal(filter.value, 'scanner 17');
-  assert.equal(get('path-count').textContent, 'No reports match. Try a different search.');
+  assert.equal(get('path-count').textContent, 'No results. Try a different search.');
   assert.ok(!card.isConnected && !note.textContent);
 });
 
@@ -12469,7 +12469,7 @@ test('scanner number changes are announced once per list without disturbing a li
   }
   assert.equal(root.activeElement, field);
   assert.deepEqual([field.selectionStart, field.selectionEnd], [3, 5]);
-  assert.equal(get('path-count').textContent, '1 of 2 reports');
+  assert.equal(get('path-count').textContent, '1 of 2 entries');
   assert.equal(get('path-clear').getAttribute('aria-label'), 'Clear filter');
   assert.equal(get('path-clear').textContent, 'Clear filter');
   assert.equal(get('scanner-review-open').nextElementSibling, get('path-clear'));
@@ -12614,7 +12614,7 @@ test('numbered scanner searches exclude similar relay names without hiding a rot
   for (const query of queries) {
     search(query);
     assert.equal(visible().length, 0, query);
-    assert.equal(spectrum.getAttribute('aria-label'), 'Spectrum, 0 reports');
+    assert.equal(spectrum.getAttribute('aria-label'), 'Spectrum, 0 entries');
     assert.match(count.textContent, /next scanner group/);
   }
   assert.equal(requests.length, 1);
@@ -12626,8 +12626,8 @@ test('numbered scanner searches exclude similar relay names without hiding a rot
   for (const query of queries) {
     search(query);
     assert.deepEqual(visible().map(row => row.dataset.scannerAlias), ['BLE scanner 1'], query);
-    assert.equal(count.textContent, '1 of 18 reports');
-    assert.equal(spectrum.getAttribute('aria-label'), 'Spectrum, 0 reports');
+    assert.equal(count.textContent, '1 of 18 entries');
+    assert.equal(spectrum.getAttribute('aria-label'), 'Spectrum, 0 entries');
   }
   assert.equal(requests.length, 2);
 });
@@ -13362,7 +13362,7 @@ test('Bluetooth connection tips follow current scanner readings without moving f
     assert.equal(field.value,term);
     assert.equal(field.selectionStart,term.length);
     assert.equal(field.selectionEnd,term.length);
-    assert.equal(get('path-count').textContent,'1 of 4 reports');
+    assert.equal(get('path-count').textContent,'1 of 4 entries');
     assert.equal(root.querySelector('#coverage-rows tr:not([hidden])').dataset.scannerAlias,'BLE scanner ' + (i + 1));
   }
   assert.equal(requests.length,1);
@@ -13402,7 +13402,7 @@ test('Bluetooth slot searches follow rotating groups without treating missing co
   Object.assign(data.receiver_paths.rows[1],{connectable:true,connection_slots:3,free_slots:2});
   await timers.advance(1);
   assert.equal(root.activeElement,field);
-  assert.equal(get('path-count').textContent,'1 of 17 reports');
+  assert.equal(get('path-count').textContent,'1 of 17 entries');
   assert.equal(root.querySelector('#coverage-rows tr:not([hidden])').dataset.scannerAlias,'BLE scanner 2');
   data.ble.scanner_identified = 15;
   await timers.advance(1);
@@ -14587,7 +14587,7 @@ test('radio section shortcuts follow visible reports and preserve keyboard focus
   assert.ok(list.hidden);
   toggle.click();
   assert.equal(toggle.getAttribute('aria-expanded'), 'true');
-  assert.deepEqual(labels(), ['Wi-Fi channels', 'Local Wi-Fi links', 'Bluetooth nearby', 'Receiver reports']);
+  assert.deepEqual(labels(), ['Wi-Fi channels', 'Local Wi-Fi links', 'Bluetooth nearby', 'Source status']);
   const shortcut = list.querySelector('[aria-controls="wifi-link-title"]');
   shortcut.focus();
   await timers.advance(1);
@@ -14595,7 +14595,7 @@ test('radio section shortcuts follow visible reports and preserve keyboard focus
   delete data.wifi_link;
   await timers.advance(1);
   assert.equal(root.activeElement, toggle);
-  assert.deepEqual(labels(), ['Wi-Fi channels', 'Bluetooth nearby', 'Receiver reports']);
+  assert.deepEqual(labels(), ['Wi-Fi channels', 'Bluetooth nearby', 'Source status']);
   assert.ok(shortcut.hidden && !shortcut.textContent);
   shortcut.click();
   assert.equal(root.activeElement, toggle);

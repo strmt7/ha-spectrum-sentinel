@@ -1,10 +1,14 @@
-# Receiver reports
+# Source status
 
-As an administrator, open **Sources → Receiver reports** to see
+As an administrator, open **Sources → Source status** to see
 what each source last reported. A receiver can appear more than once.
 For example, one Wi-Fi adapter can report both connection statistics and
 a channel survey. The Bluetooth summary combines saved reports from Home
 Assistant. It can’t tell you how many adapters are plugged in.
+
+The count above the table includes every matching entry, even when a
+source is off, still starting or missing a reading. For recent readings
+only, check the counts on **Overview**.
 
 ## Open a count from Overview
 
@@ -28,7 +32,7 @@ edit the search or choose a source type, the panel keeps your new filter.
 
 Search by name, reading or status. For example, `ZHA failed` finds
 reports with both words. Searching for `wifi` also finds “Wi-Fi”.
-Press Enter in **Search reports** to move to the first match. Press
+Press Enter in **Search sources** to move to the first match. Press
 Escape while the table has focus to return to the search box.
 The search skips help text and changing ages.
 

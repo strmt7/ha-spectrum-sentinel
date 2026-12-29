@@ -62,7 +62,7 @@ only unfamiliar statuses and a refresh with no saved reports.
 The first-use exercise with no visible interfaces checks the links to
 [Bluetooth adapters and proxies](https://www.home-assistant.io/integrations/bluetooth/)
 and integration settings without opening either page. The hosted browser
-checks the focus outline on the trip from Overview to Receiver reports
+checks the focus outline on the trip from Overview to Source status
 and back at 1280 × 800 and at 320 × 568 with 125% text. See the
 [reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html) and
 [focus visibility](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html)
@@ -1029,7 +1029,8 @@ WebSocket recordings, private settings or the temporary pages.
 
 | Journey | Check at 360 and 1360 CSS pixels |
 | --- | --- |
-| Fresh install | With no adapter, follow the setup guide to Receiver reports. With an existing sensor, open its report by touch or keyboard. Lose the reading, restore it, then go back. Focus must follow the task. |
+| Fresh install | Without adapters, check the visible link to Devices & services, then open Source status. Count entries, including inactive ones. Keep explanations of interface counts and saved mesh data off screen when neither is present. |
+| One signal sensor, fresh install and upgrade | Show the reading once. Open About these readings, follow the measurement and return to it. Verify that View signal sensors filters the list and Back restores it. Open the count, lose the reading, restore it and return. Check focus after each trip. |
 | New tab before restart | Replay the released server’s rejected request and full response. Disconnect, replace the socket and check that scoped summaries resume. Verify both opt-outs and the same sensor journey. |
 | Open v0.16.0 tab | Keep the released JavaScript loaded. Verify that unscoped requests show the new sensor value after restart, that the earlier event disappears and that a new power rise is visible. |
 

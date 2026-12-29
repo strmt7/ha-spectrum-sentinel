@@ -60,7 +60,7 @@ test('a typed signal matches only a reported end of the selected Matter channel 
   }
   for (const query of ['channel 12 -45 dBm', 'Matter server 2 channel 6 -45 dBm']) {
     search(field, query);
-    assert.equal(root.getElementById('path-count').textContent, 'No reports match. Try a different search.');
+    assert.equal(root.getElementById('path-count').textContent, 'No results. Try a different search.');
   }
 });
 
@@ -239,27 +239,27 @@ test('a search survives an empty update and applies to returning reports without
   const table = get('paths-table');
   group.click();
   search(input, 'lof');
-  assert.equal(get('path-count').textContent, '100 of 101 reports');
+  assert.equal(get('path-count').textContent, '100 of 101 entries');
   paths = pathView();
   await timers.advance(1);
   assert.equal(input.value, 'lof');
   assert.ok(group.checked && !group.closest('[hidden]'));
-  assert.equal(group.getAttribute('aria-label'), 'Spectrum, 0 reports');
+  assert.equal(group.getAttribute('aria-label'), 'Spectrum, 0 entries');
   assert.ok(table.hidden && get('paths-empty').hidden);
   assert.equal(get('coverage-rows').childElementCount, 0);
   assert.equal(root.activeElement, input);
   search(input, 'loft');
-  assert.match(get('path-count').textContent, /No reports yet/);
+  assert.match(get('path-count').textContent, /No entries yet/);
   assert.equal(press(input, 'Enter'), false);
   paths = pathView(wifi);
   await timers.advance(1);
   assert.equal(input.value, 'loft');
-  assert.match(get('path-count').textContent, /No reports match/);
+  assert.match(get('path-count').textContent, /No results/);
   assert.equal(press(input, 'Enter'), false);
   paths = pathView(wifi, powerPath('Loft', 1));
   await timers.advance(1);
   assert.equal(root.activeElement, input);
-  assert.equal(get('path-count').textContent, '1 of 2 reports');
+  assert.equal(get('path-count').textContent, '1 of 2 entries');
   assert.match(table.querySelector('tbody tr:not([hidden])').textContent, /Loft/);
   table.focus();
   paths = pathView();
@@ -432,6 +432,66 @@ test('receiver paths distinguish checked inventory, empty cache, unknown radio m
   assert.equal(root.querySelector('#rf-body').hidden, true);
 });
 
+test('View signal sensors returns to Overview or restores a displaced source search first', async t => {
+  const paths = pathView(signalPair(1, -64, -71), { kind: 'wifi_cache', scope: 'core', state: 'disabled' },
+    { kind: 'wifi_interface', scope: 'core', state: 'waiting' });
+  const { root, requests } = mount(t, () => ({ ...empty, receiver_paths: paths }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const visible = () => [...get('coverage-rows').children].filter(row => !row.hidden);
+  const action = get('go-sources');
+  const input = get('path-filter');
+  assert.equal(get('path-count').textContent, '3 entries');
+  assert.equal(get('path-groups').querySelector(':checked').getAttribute('aria-label'), 'All, 3 entries');
+  assert.match(get('paths-note').textContent, /Sensors can repeat old values/);
+  assert.doesNotMatch(get('paths-note').textContent, /“Up”|Mesh readings/);
+  for (const [query, escape] of [['', true], ['Wi-Fi', true], ['Wi-Fi', false]]) {
+    if (query) {
+      get('tab-sources').click();
+      search(input, query);
+      assert.equal(visible().length, 2);
+      get('tab-overview').click();
+    }
+    action.click();
+    assert.equal(get('path-groups').querySelector(':checked').value, 'Sensors');
+    assert.equal(get('path-count').textContent, '1 of 3 entries');
+    assert.equal(input.value, '');
+    assert.equal(root.activeElement, get('paths-table'));
+    assert.deepEqual(visible().map(row => row.dataset.currentSignal), ['HA signal 1']);
+    if (escape) assert.ok(press(get('paths-table'), 'Escape'));
+    if (escape && query) {
+      assert.equal(root.activeElement, input);
+      assert.equal(input.value, query);
+      assert.equal(visible().length, 2);
+    }
+    if (!escape || query) get('coverage-title').nextElementSibling.click();
+    assert.equal(root.activeElement, action);
+    assert.equal(get('page-overview').hidden, false);
+    assert.equal(get('path-groups').querySelector(':checked').value, '');
+    assert.equal(input.value, query);
+    assert.equal(visible().length, query ? 2 : 3);
+  }
+  assert.equal(requests.length, 1);
+});
+
+test('source status explains only the interface counts and saved mesh readings on screen', async t => {
+  const timers = controlTimers(t);
+  const row = { kind: 'wifi_interface', scope: 'core', state: 'reported', counts: { up: 0, down: 0, unknown: 0 } };
+  const mesh = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'zigbee', state: 'reported',
+    loaded: 1, eligible: 1, coverage: 'complete', rssi_dbm: [-75, -60] };
+  let paths = pathView(row, mesh);
+  const { root } = mount(t, () => ({ ...empty, receiver_paths: paths }));
+  await tick();
+  const note = root.getElementById('paths-note');
+  assert.match(note.textContent, /“Up”/);
+  assert.match(note.textContent, /Mesh readings/);
+  paths = pathView({ ...row, counts: { up: 1 } }, { ...mesh, state: 'disabled' });
+  await timers.advance(1);
+  assert.equal(note.hidden, true);
+  assert.equal(note.textContent, '');
+  assert.equal(root.getElementById('path-count').textContent, '2 entries');
+});
+
 test('receiver filter matches displayed fields across polls and never requests data', async t => {
   const timers = controlTimers(t);
   const wifi = { kind: 'wifi_cache', scope: 'core', state: 'reported', method: 'nl80211' };
@@ -451,19 +511,19 @@ test('receiver filter matches displayed fields across polls and never requests d
   };
   const visible = () => [...get('coverage-rows').children].filter(row => !row.hidden);
   input.focus();
-  assert.equal(count.textContent, '3 reports');
+  assert.equal(count.textContent, '3 entries');
   assert.equal(count.getAttribute('role'), 'status');
   assert.equal(count.getAttribute('aria-atomic'), 'true');
   table.scrollTop = 73;
   for (const [query, match] of [['  WIFI  Linux ', /Wi-Fi cache/], ['failed ZHA -75', /Zigbee/], ['shed', /Shed/]]) {
     search(query);
-    assert.equal(count.textContent, '1 of 3 reports');
+    assert.equal(count.textContent, '1 of 3 entries');
     assert.match(visible()[0].textContent, match);
     assert.equal(get('paths-note').hidden, !query.includes('ZHA'));
     assert.equal(table.scrollTop, 0);
   }
   search('Devices & services');
-  assert.equal(count.textContent, 'No reports match. Try a different search.');
+  assert.equal(count.textContent, 'No results. Try a different search.');
   assert.equal(get('paths-note').textContent, '');
   assert.equal(table.hidden, true);
   assert.equal(get('paths-empty').hidden, true);
@@ -481,7 +541,7 @@ test('receiver filter matches displayed fields across polls and never requests d
   assert.equal(input.value, 'ZHA');
   paths = pathView(wifi, failed);
   await timers.advance(1);
-  assert.equal(count.textContent, '1 of 2 reports');
+  assert.equal(count.textContent, '1 of 2 entries');
   assert.match(get('paths-note').textContent, /Mesh readings/);
   assert.equal(table.hidden, false);
   input.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -515,44 +575,44 @@ test('receiver type and search narrow the same rows and keep a missing type sele
   assert.deepEqual([...groups.querySelectorAll('input:enabled')].map(input => input.value), ['', 'Wi-Fi', 'Spectrum']);
   const totals = () => [...groups.querySelectorAll('input:enabled')].map(input => input.parentElement.querySelector('span').textContent);
   assert.deepEqual(totals(), ['3','1','2']);
-  assert.equal(spectrum.getAttribute('aria-label'), 'Spectrum, 2 reports');
+  assert.equal(spectrum.getAttribute('aria-label'), 'Spectrum, 2 entries');
   spectrum.click();
-  assert.equal(get('path-count').textContent, '2 of 3 reports');
+  assert.equal(get('path-count').textContent, '2 of 3 entries');
   const input = get('path-filter');
   input.value = 'shed';
   input.dispatchEvent(new dom.window.Event('input'));
-  assert.equal(get('path-count').textContent, '1 of 3 reports');
+  assert.equal(get('path-count').textContent, '1 of 3 entries');
   assert.deepEqual(totals(), ['1','0','1']);
   assert.match(root.querySelector('#coverage-rows tr:not([hidden])').textContent, /Shed/);
   groups.querySelector('[value="Wi-Fi"]').click();
-  assert.equal(get('path-count').textContent, 'No results for Wi-Fi. Choose All to see 1 report.');
+  assert.equal(get('path-count').textContent, 'No results for Wi-Fi. Choose All to see 1 entry.');
   assert.ok(get('paths-table').hidden);
   assert.deepEqual(totals(), ['1','0','1']);
   groups.querySelector('input').click();
   assert.equal(input.value, 'shed');
-  assert.equal(get('path-count').textContent, '1 of 3 reports');
+  assert.equal(get('path-count').textContent, '1 of 3 entries');
   spectrum.click();
   assert.equal(requests.length, 1);
   input.value = '';
   input.dispatchEvent(new dom.window.Event('input'));
   paths = pathView(wifi);
   await timers.advance(1);
-  assert.equal(get('path-count').textContent, 'No results for Spectrum. Choose All to see 1 report.');
+  assert.equal(get('path-count').textContent, 'No results for Spectrum. Choose All to see 1 entry.');
   assert.deepEqual(totals(), ['1','1','0']);
-  assert.equal(spectrum.getAttribute('aria-label'), 'Spectrum, 0 reports');
+  assert.equal(spectrum.getAttribute('aria-label'), 'Spectrum, 0 entries');
   assert.ok(spectrum.checked && !spectrum.closest('[hidden]'));
   paths = pathView(wifi, shed);
   await timers.advance(1);
-  assert.equal(get('path-count').textContent, '1 of 2 reports');
+  assert.equal(get('path-count').textContent, '1 of 2 entries');
   assert.deepEqual(totals(), ['2','1','1']);
-  assert.equal(spectrum.getAttribute('aria-label'), 'Spectrum, 1 report');
+  assert.equal(spectrum.getAttribute('aria-label'), 'Spectrum, 1 entry');
   paths = pathView(wifi);
   await timers.advance(1);
   groups.querySelector('input').focus();
   groups.querySelector('input').click();
   assert.ok(groups.hidden && spectrum.disabled);
   assert.equal(root.activeElement, input);
-  assert.equal(get('path-count').textContent, '1 report');
+  assert.equal(get('path-count').textContent, '1 entry');
   paths = pathView(wifi, shed);
   await timers.advance(1);
   spectrum.click();
@@ -711,10 +771,10 @@ test('receiver list distinguishes a valid empty table from unreadable rows while
     radio_sources:[{id:'desk',medium:'test',state:'fresh',measured_at:empty.at,metrics:{lqi:0}}]}));
   await tick();
   const status = root.querySelector('#paths-empty');
-  assert.match(status.textContent, /No receiver reports yet/);
+  assert.match(status.textContent, /No sources yet/);
   rows = [null, {kind:'unknown',scope:'core'}];
   await timers.advance(1);
-  assert.match(status.textContent, /couldn’t read the receiver list/);
+  assert.match(status.textContent, /couldn’t read the source list/);
   assert.match(root.querySelector('#radio-rows').textContent, /desk.*LQI 0/);
   assert.ok(root.querySelector('#path-tools').hidden);
 });
@@ -724,5 +784,5 @@ test('receiver paths do not treat an unknown schema as zero devices', async t =>
   await tick();
   assert.equal(root.querySelector('#paths-table').hidden, true);
   assert.equal(root.querySelector('#coverage-rows').childElementCount, 0);
-  assert.match(root.querySelector('#paths-empty').textContent, /couldn’t read the receiver list.*Refresh/i);
+  assert.match(root.querySelector('#paths-empty').textContent, /couldn’t read the source list.*Refresh/i);
 });

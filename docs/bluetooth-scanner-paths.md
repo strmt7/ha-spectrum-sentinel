@@ -1,6 +1,6 @@
 # Bluetooth scanner diagnostics
 
-The administrator's **Receiver reports** table distinguishes a scanner that
+The administrator's **Source status** table distinguishes a scanner that
 Home Assistant has registered from one that supplied an eligible recent entry
 in Home Assistant's Bluetooth cache. Home Assistant exposes both connectable
 and non-connectable registered scanners through its read-only inspection
@@ -54,7 +54,7 @@ can have different connection limits.
 
 ### Read a group before it changes
 
-Under **Receiver reports**, search for the scanners you want to inspect.
+Under **Source status**, search for the scanners you want to inspect.
 With two matches, choose **Compare scanners** to read their settings and
 measurements side by side. With one match, choose **Review scanner**.
 With three to 16 matches, **Review scanners** shows a short list. Open
@@ -404,7 +404,7 @@ In **Sources → Bluetooth nearby**, administrators can see how many
 scanners Home Assistant registers as able to connect. The count appears
 only for a complete, current list with a boolean `connectable` flag on
 every scanner. If one flag is unknown, the other scanners keep their
-individual labels in **Receiver reports**. A stale check hides the flags.
+individual labels in **Source status**. A stale check hides the flags.
 Older integrations can omit the field. The general advertiser count and
 signal history continue to work without it.
 
@@ -474,7 +474,7 @@ no effect on the signal chart, sensors or alarms.
 
 ## Connection attempts
 
-In **Sources → Receiver reports**, look for **Connection attempts
+In **Sources → Source status**, look for **Connection attempts
 in progress**. A **2** means Home Assistant had two connection attempts
 underway through that scanner at the last check. Both attempts could be
 for the same device. **0** means the scanner reported no attempts in
@@ -502,7 +502,7 @@ connection, reserves a slot or changes the scan mode.
 
 ## Cached advertiser TX power
 
-In **Sources → Receiver reports**, **Received signal** is what the scanner
+In **Sources → Source status**, **Received signal** is what the scanner
 heard. **Device TX power** is the transmit power the other device reported
 in a Bluetooth advertisement. **Report received** shows how long ago Home
 Assistant received the selected report. The saved power may be older.
@@ -597,7 +597,7 @@ were scanning, Overview distinguishes recent cache entries from ongoing
 scanning. The check neither changes the observation window nor starts
 a scan. Scanning status alone does not establish reception.
 
-The administrator's **Receiver reports** rows have an optional `scan_state`.
+The administrator's **Source status** rows have an optional `scan_state`.
 
 | Code | Evidence at the last check |
 | --- | --- |
@@ -665,7 +665,7 @@ This can exclude real readings at those values.
 
 ## Signal at the newest selected time
 
-In **Receiver reports**, an administrator can see the RSSI in dBm next to the
+In **Source status**, an administrator can see the RSSI in dBm next to the
 age of a scanner's newest eligible Home Assistant record. If multiple
 selected records have that same timestamp, the strongest usable value
 wins regardless of iteration order. If only placeholders (0, −127 or 127)
@@ -746,7 +746,7 @@ each link counts scanners. For example, **Active · 1** and **Passive · 2**
 mean one scanner was in active mode and two were in passive mode.
 A matching report already in your filtered list takes priority.
 
-In **Receiver reports**, search for `active scan` or `passive scan` to
+In **Source status**, search for `active scan` or `passive scan` to
 see all matching scanners in the current group. Try `scanner 3 passive
 scan` to check a particular one. Searching for `active` alone also finds
 a requested mode, even when the adapter was paused or listening passively.

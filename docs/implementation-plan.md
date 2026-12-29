@@ -86,6 +86,10 @@ reproduced on isolated Core 2026.12.2. The [new cases](verification.md#failed-sh
 passed locally with three pending reads and a partial platform unload.
 The existing refusal case and ordinary reloads still passed. Keep the
 restart requirement when Core cannot finish unloading a platform.
+The [four native jobs at 265951f](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52563054442)
+passed both cases. The source bundle contained 338 matching files,
+including 29 matching runtime files. [Marketplace validation](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52563054410)
+passed on the same revision.
 
 Keep the existing [lifecycle cases](../tests/ha_lifecycle.py) and
 [Core harness](../tests/ha_smoke.py). Follow a no-op settings save, a
@@ -106,7 +110,7 @@ unload refusal, successful unload and cold restart. Use synthetic data.
   coexist with older full snapshots. No panel action triggers collection.
   If a lifecycle change fails, revert it and keep the failing fixture.
 
-### UI-3: Receiver reports
+### UI-3: Source status
 
 At baseline [panel.js](../custom_components/spectrum_observatory/panel.js)
 has 15,379 lines. `SpectrumPanel` starts 5,386 lines from the end. The main
@@ -235,8 +239,16 @@ rise. These local checks used a simulated DOM. The [hosted replay at
 passed at 360 and 1360 CSS pixels with 32 captures. Review showed
 that a home without readings still counted 11 “reports”. A single
 signal sensor appeared twice on desktop, with unused space below
-the main reading. Prioritize a truthful count, direct access to
-the relevant reading and an Overview that adapts to sparse data.
+the main reading.
+
+The [first-use review](evidence/competitive-review/interface-review.md#first-use-without-a-receiver)
+led to **Source status**, a count of entries and a direct route to
+signal sensors. A lone reading uses the full width. Its second
+shortcut is in **About these readings**. Both local Core replays
+passed with the new layout in a simulated DOM, including the return
+to Overview. Verify the visible setup link and the new keyboard and
+touch paths in hosted Chrome. Next cover Bluetooth alone, an empty
+Wi-Fi cache with live counters and partial mesh coverage.
 
 1. Follow the [custom link](marketplace-install.md) in isolated Core.
    Record the offered version, first setup title and sidebar registration.

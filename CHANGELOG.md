@@ -13,7 +13,7 @@ the integration or saving unchanged settings keeps your events.
   Future updates keep the running panel available while files change.
 - Mesh diagnostics now use Home Assistant's Matter and Z-Wave JS helpers.
   With several Matter servers, readings come from the first loaded server.
-  Receiver reports explains this limit. Z-Wave JS keeps its controller
+  Source status explains this limit. Z-Wave JS keeps its controller
   statistics without requiring extra sensors.
 - Large Z-Wave networks can find a controller through a linked device.
   If the driver isn’t ready, the panel links to Z-Wave JS and keeps
@@ -32,6 +32,9 @@ the integration or saving unchanged settings keeps your events.
 - **Radio sources** is now **Sources**, and **Live spectrum** is now
   **Spectrum**. Use **All views** on a narrow screen. The panel uses a
   dark theme regardless of the Home Assistant theme.
+- **Sources → Source status** lists checks even before a reading arrives.
+  With one signal sensor, select its name to see the report or expand
+  **About these readings** to find **Measurements**.
 - **Refresh** keeps keyboard focus during updates. Shortcuts that use
   Escape leave your filters and chart markers in place.
 - **Overview** links readings to their source. When monitoring is off,

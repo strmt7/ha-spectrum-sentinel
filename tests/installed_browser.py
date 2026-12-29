@@ -102,17 +102,35 @@ async function verify() {
   if (step === 'pending') return meter?.value === -72 &&
     calls[0] === 'summary' && calls[1] === 'full';
   if (calls.at(-1) !== 'summary') return 'Scoped requests did not resume';
-  if (step === 'empty') return !meter && get('page-overview').hasAttribute('data-adapter-help') &&
-    get('overview-ble-setup').querySelector('a')?.getAttribute('href') === '/config/bluetooth/adapter-info';
-  if (step === 'empty-reports') return root.activeElement === get('coverage-title') && !get('paths-table').hidden;
+  if (step === 'empty') {
+    const setup = get('overview-ble-setup').querySelector('a:not([hidden])');
+    return !meter && get('page-overview').hasAttribute('data-adapter-help') &&
+      setup?.getAttribute('href') === '/config/integrations' && setup.offsetHeight >= 44 &&
+      setup.offsetWidth >= 44 && get('go-sources').textContent === 'Source status';
+  }
+  const rows = get('coverage-rows'), reports = [...rows.children].filter(row => !row.hidden);
+  const all = rows.childElementCount + ' entries';
+  if (step === 'empty-reports') return root.activeElement === get('coverage-title') &&
+    get('coverage-title').textContent === 'Source status' && get('paths-table').offsetHeight > 0 &&
+    get('path-count').textContent === all && !/“Up”|Mesh readings/.test(get('paths-note').textContent) &&
+    get('path-groups').querySelector(':checked')?.getAttribute('aria-label') === 'All, ' + all;
+  const guide = get('sensor-guide'), shortcut = get('measure-signal').querySelector('button');
   if (step === 'installed' || step === 'restarted') {
     if (step === 'restarted' && (!get('overview-wifi').textContent.includes('Local monitoring is off') ||
         !get('overview-ble').textContent.includes('Monitoring is off'))) return 'Lost opt-outs';
-    return meter?.value === -64 && !get('page-overview').hidden;
+    return meter?.value === -64 && meter.offsetWidth > 0 && get('page-overview').hasAttribute('data-single-signal') &&
+      !guide.open && guide.contains(shortcut) && !shortcut.offsetWidth;
   }
+  if (step === 'details') return guide.open && shortcut.offsetWidth > 0 && shortcut.offsetHeight >= 44;
+  if (step === 'measurement') return root.activeElement?.dataset.currentSignal === 'HA signal 1' &&
+    root.activeElement.querySelector('.sensor-back')?.textContent === 'Back to measurements';
+  if (step === 'measurement-back') return root.activeElement === shortcut && guide.open && shortcut.offsetWidth > 0;
+  if (step === 'list') return root.activeElement === get('paths-table') && reports.length === 1 &&
+    reports[0].dataset.currentSignal === 'HA signal 1' && get('path-count').textContent === '1 of ' + all;
+  if (step === 'list-back') return root.activeElement === get('go-sources') &&
+    !guide.open && get('path-count').textContent === all;
   if (step === 'back') return meter?.value === -55 && !get('page-overview').hidden &&
     root.activeElement === get('sensor-count-link');
-  const reports = [...get('coverage-rows').children].filter(row => !row.hidden);
   if (reports.length !== 1 || root.activeElement !== get('coverage-title'))
     return 'Lost the filtered report or keyboard focus';
   const row = reports[0];
@@ -152,8 +170,12 @@ def exercise(origin, session, output, *, recording):
         point = js(
             """
             const root = window.replay.panel.shadowRoot;
-            const button = root.getElementById(arguments[0]);
-            const control = arguments[0] === 'coverage-title' ? button.nextElementSibling : button;
+            const id = arguments[0], target = root.getElementById(id);
+            const control = id === 'coverage-title' ? target.nextElementSibling :
+              id === 'sensor-guide' ? target.querySelector('summary') :
+              id === 'measure-signal' ? target.querySelector('button') :
+              id === 'sensor-back' ? root.querySelector('.sensor-back') : target;
+            if (!control) return null;
             control.scrollIntoView({block: 'center', behavior: 'instant'});
             const box = control.getBoundingClientRect();
             const x = Math.floor(box.left + box.width / 2);
@@ -175,13 +197,15 @@ def exercise(origin, session, output, *, recording):
         post("/url", {"url": url})
         js(MOUNT, recording, mode)
 
-    def check(step):
+    def check(step, *, capture=True):
         result = post("/execute/async", {"script": CHECK, "args": [step]})
         if result is not True:
             raise AssertionError(f"{step} at {width}px: {result}")
-        save_capture(
-            output / f"{step}-{width}.png", screenshot(origin, session, width, height)
-        )
+        if capture:
+            save_capture(
+                output / f"{step}-{width}.png",
+                screenshot(origin, session, width, height),
+            )
 
     def advance(index):
         js(
@@ -237,6 +261,17 @@ def exercise(origin, session, output, *, recording):
                 start(current, "current")
                 check("installed")
 
+            activate("sensor-guide")
+            check("details")
+            activate("measure-signal")
+            check("measurement")
+            activate("sensor-back")
+            check("measurement-back", capture=False)
+            activate("sensor-guide")
+            activate("go-sources")
+            check("list", capture=False)
+            activate("coverage-title")
+            check("list-back", capture=False)
             activate("sensor-count-link")
             check("report")
             advance(1)

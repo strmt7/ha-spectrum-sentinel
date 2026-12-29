@@ -268,6 +268,7 @@
     if (row.state === 'waiting') return 'The first update will appear here.';
     if (sensorKind(row) && !currentSignal(row)) return 'Check whether the source sensor is reporting signal strength to Home Assistant.';
     if (row.state === 'no_interface') return 'Check whether Home Assistant can access the Wi-Fi adapter.';
+    if (row.kind === 'wifi_inventory' && row.state === 'no_data') return '';
     if (row.state === 'no_scanner') return 'Check Settings → Connectivity → Bluetooth → Adapters.';
     if (row.state === 'not_setup') return 'Check Bluetooth in Settings → Devices & services.';
     if (row.kind === 'ble_scanner') {
@@ -1502,6 +1503,11 @@
       #sensor-key::before { content: ""; height: .9rem; border-inline-start: 2px solid var(--ink); }
       #sensor-guide { border-top: 1px solid var(--line); }
       #sensor-guide p + p { margin-top: .5rem; }
+      #sensor-guide #measurement-sheet {
+        margin-top: 12px; padding: 12px 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0;
+        color: var(--ink);
+      }
+      #sensor-guide #measurement-sheet > h2 { font-size: var(--body); }
       .activity-sheet .channel-plot[data-primary="true"] { border: 0; background: none; padding: 0; margin-bottom: 0; }
       #sensor-preview .bar-list { grid-template-columns: minmax(7.5rem, .7fr) minmax(2rem, 1.3fr) fit-content(36%); }
       #sensor-readings li { position: relative; min-height: 44px; padding-block: 9px; }
@@ -1573,6 +1579,7 @@
         border-radius: var(--radius); padding: var(--inset);
       }
       .source-roster { display: grid; grid-template-columns: minmax(0,1fr); gap: 16px; min-width: 0; }
+      [data-single-signal] .overview-layout { grid-template-columns: minmax(0, 1fr); }
       [data-adapter-help] .source-roster { grid-column: 1 / -1; }
       @container observatory (width > 36rem) {
         [data-adapter-help] .roster {
@@ -1580,6 +1587,14 @@
           padding-top: 16px;
         }
         [data-adapter-help] .roster > div { border: 0; padding-block: 0; }
+        [data-single-signal] .roster {
+          display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px;
+          padding-top: 16px;
+        }
+        [data-single-signal] .roster > div { border: 0; padding-block: 0; }
+      }
+      @container observatory (width > 68rem) {
+        [data-single-signal] .roster { grid-template-columns: repeat(4, minmax(0, 1fr)); }
       }
       @container observatory (width > 52rem) {
         .overview-layout:has(#trend-body:not([hidden])) .source-roster {
@@ -3261,7 +3276,7 @@
               <dl id="sensor-outages" hidden></dl>
             </div>
           </section>
-          <aside class="source-roster" aria-labelledby="roster-title">
+          <aside class="source-roster" id="source-roster" aria-labelledby="roster-title">
             <div class="sheet">
             <div class="roster-heading"><h2 id="roster-title">Sources</h2><span id="roster-update" class="muted" hidden></span></div>
             <dl class="roster">
@@ -3822,7 +3837,7 @@
         </div>
       </section>
       <section class="sheet coverage" aria-labelledby="coverage-title">
-        <div class="source-heading"><h2 id="coverage-title" tabindex="-1">Receiver reports</h2><span id="reports-update" class="muted" hidden></span></div>
+        <div class="source-heading"><h2 id="coverage-title" tabindex="-1">Source status</h2><span id="reports-update" class="muted" hidden></span></div>
         <section id="scanner-review" aria-labelledby="scanner-review-title" hidden>
           <h3 id="scanner-review-title"></h3>
           <p class="muted subtle" id="scanner-review-time"></p>
@@ -3851,7 +3866,7 @@
           <div id="path-tools" hidden>
             <fieldset id="path-groups" aria-label="Source type" hidden></fieldset>
             <div id="path-search-heading">
-              <label for="path-filter">Search reports</label>
+              <label for="path-filter">Search sources</label>
               <button type="button" id="path-tips-toggle" aria-label="Search tips" aria-controls="path-tips" aria-expanded="false">Tips</button>
             </div>
             <section id="path-tips" aria-label="Search tips" hidden>
@@ -9739,6 +9754,7 @@
         const [up, down, unknown] = [row.counts?.up, row.counts?.down, row.counts?.unknown];
         if (['reported', 'partial'].includes(row.state) && [up, down, unknown].every(n => Number.isSafeInteger(n) && n >= 0)) {
           detail = `${this.#fmt.num(up)} up · ${this.#fmt.num(down)} down${unknown ? ` · ${this.#fmt.num(unknown)} unreadable` : ''}`;
+          tr.dataset.interfaceCounts = '';
         }
       }
       if (validSignal) {
@@ -10003,10 +10019,18 @@
       this.#render(true, previous, returnTo);
     }
 
+    showSensorList() {
+      // Respect a search that already leads to a reading. Otherwise show
+      // just the sensor entries until the reader edits the filter or leaves.
+      if (this.#groups.hidden || (!this.#get('path-clear').hidden &&
+          this.#table.querySelector('[data-current-signal]:not([hidden])'))) return;
+      this.inspectGroup('Sensors');
+    }
+
     inspectGroup(name, navigate) {
       const group = [...this.#groups.querySelectorAll('input')].find(input => input.value === name);
       if (!group || group.disabled) return;
-      navigate();
+      navigate?.();
       const saved = this.#snapshot();
       if (saved.group !== group || saved.query) {
         // A count opens the entire group. Leave the prior search intact until the reader edits.
@@ -10014,7 +10038,7 @@
         const original = { ...saved, previous: this.#previous };
         this.#apply({ group, query: '', previous }, original);
       }
-      this.#get('coverage-title').scrollIntoView?.({ block: 'start', behavior: 'instant' });
+      if (navigate) this.#get('coverage-title').scrollIntoView?.({ block: 'start', behavior: 'instant' });
     }
 
     clear(remember = false) {
@@ -10094,13 +10118,13 @@
         : query.invalid === 'slots' ? 'Use a whole number of free slots, like ≥ 2 slots.'
         : query.invalid === 'connection' ? 'Choose one Bluetooth connection filter at a time.'
         : query.invalid ? 'Use one comparison with a unit, like < -70 dBm or ≥ 10 dB.'
-        : !rows.length ? 'No reports yet. New reports will appear here if they match.'
+        : !rows.length ? 'No entries yet. New matches will appear here.'
         : waitingForGroup ? 'No match in this group. Your search will check the next scanner group.'
         : !total && freeOnly ? 'No scanner reported a free slot at the last check.'
         : !total && result.channelFound ? 'No matching signal. Remove the dBm value to see reports for channel ' + this.#fmt.num(query.channel) + '.'
-        : !total ? 'No reports match. Try a different search.'
-        : !count ? 'No results for ' + selected + '. Choose All to see ' + this.#reports(total) + '.'
-        : count < rows.length ? this.#fmt.num(count) + ' of ' + this.#reports(rows.length) : this.#reports(count));
+        : !total ? 'No results. Try a different search.'
+        : !count ? 'No results for ' + selected + '. Choose All to see ' + this.#entries(total) + '.'
+        : count < rows.length ? this.#fmt.num(count) + ' of ' + this.#entries(rows.length) : this.#entries(count));
       this.#updateNotes(query, result, { count, rotating, waitingForGroup });
       if (matches.has('mesh_cache')) this.#meshWarnings.syncSettings(table);
       table.toggleAttribute('hidden', !count);
@@ -10108,8 +10132,9 @@
       if (resetScroll) table.scrollTop = 0;
     }
 
-    #reports(n) {
-      return this.#fmt.num(n) + (n === 1 ? ' report' : ' reports');
+    #entries(n) {
+      // A disabled input and a check without a reading both have a row.
+      return this.#fmt.num(n) + (n === 1 ? ' entry' : ' entries');
     }
 
     #updateGroups({ matches, total }, searchable, kinds) {
@@ -10129,7 +10154,7 @@
         const number = hide || !searchable ? '' : this.#fmt.num(size);
         if (badge.textContent !== number) {
           badge.textContent = number;
-          if (number) input.setAttribute('aria-label', (input.value || 'All') + ', ' + this.#reports(size));
+          if (number) input.setAttribute('aria-label', (input.value || 'All') + ', ' + this.#entries(size));
           else input.removeAttribute('aria-label');
         }
         if (!hide && input.value) choices++;
@@ -10160,14 +10185,14 @@
       if (rotating && !waitingForGroup) notes.push('Bluetooth · ' + this.#scanners.group.label + '. Reports rotate with each check.');
       if (count && query.connection === 'no slot count') notes.push('Connection support is confirmed. The free slot count is unknown.');
       if (count && query.level?.unit === 'slots') notes.push('The limit applies to free slots per scanner at the last check.');
-      if (visible.has('wifi_interface')) {
+      if (visible.has('wifi_interface') && table.querySelector('[data-interface-counts]:not([hidden])')) {
         notes.push('“Up” means the Wi-Fi interface is enabled. It doesn’t tell you whether the adapter receives a signal.');
       }
       if (visible.has('mesh_cache')) {
         if (result.unpaired && result.unpaired === count) {
           notes.push('No separate signal reading for channel ' + this.#fmt.num(query.channel) + '. Signal covers the whole report.');
         } else if (result.unpaired) notes.push('Some reports show only an overall Wi-Fi signal.');
-        else notes.push('Mesh readings come from saved reports.');
+        else if (table.querySelector('[data-current-mesh]:not([hidden])')) notes.push('Mesh readings come from saved reports.');
         if (table.querySelector('tr:not([hidden]) .channel-signal')) notes.push('A channel and its signal can update at different times.');
       }
       const signalsOnly = result.signals > 0 && result.signals + result.gaps === count;
@@ -10326,7 +10351,8 @@
       report.origin = origin;
       // The button may be detached before Back is used. Keep its section.
       report.originHeading = from?.heading;
-      const direct = target.id === 'wifi-link-table' || origin.closest('#measurements');
+      const direct = target.id === 'wifi-link-table' || origin.closest('#measurements') ||
+        (target.id === 'paths-table' && origin === this.fallback && origin.dataset.target === target.id);
       report.region = direct && target.matches('[role="region"]') ? target : undefined;
       report.source = origin.dataset.interface ?? origin.dataset.observer;
       report.back.textContent = label;
@@ -12530,6 +12556,7 @@
       const origin = this.#signalOrigin;
       this.#showPage('overview');
       const target = !origin ? this.#sensorTarget(alias) : origin.isConnected ? origin : this.$('go-sources');
+      if (this.$('sensor-guide').contains(target)) this.$('sensor-guide').open = true;
       target.focus({ preventScroll: true });
       target.scrollIntoView?.({ block: 'center' });
     }
@@ -12550,6 +12577,7 @@
       if (target.id === 'paths-table') {
         this.#closeScannerReview();
         this.#clearReportSelection();
+        if (id === 'paths-table' && origin === this.$('go-sources')) this.#reportFilters.showSensorList();
       }
       if (!signalRow && id !== 'radio-table') this.#sourceNav.remember(target, origin);
       const row = signalRow ?? (id === 'radio-table' ? target.querySelector('[data-current-radio]')
@@ -12711,6 +12739,22 @@
       this.#meshWarnings.syncSettings(preview);
     }
 
+    #placeMeasurements(singleSignal) {
+      // Keep the same button and return destination when the number of
+      // sources changes. A poll must never collapse a focused action.
+      const sheet = this.$('measurement-sheet');
+      const parent = this.$(singleSignal ? 'sensor-guide' : 'source-roster');
+      if (sheet.parentElement === parent) return;
+      const active = this.shadowRoot.activeElement;
+      const restore = sheet.contains(active);
+      if (restore && singleSignal) parent.open = true;
+      const heading = sheet.querySelector('h2');
+      if (singleSignal) heading.setAttribute('aria-level', '4');
+      else heading.removeAttribute('aria-level');
+      parent.append(sheet);
+      if (restore) active.focus({ preventScroll: true });
+    }
+
     #overview(data, online, model, focused) {
       const { primary, adapters } = model.observers;
       this.#wifiPreview(primary, model.inventory.all);
@@ -12719,12 +12763,19 @@
       // Check focused warnings before the setup preview replaces its links.
       const status = meshStatus(this.#fmt, online && paths ? paths : [], online ? mesh.length : 0);
       this.#meshWarnings.update(status.outages);
+      // A single sensor already opens its own report from the chart.
+      // Keep the measurements list when there is anything else to compare.
+      const hasActivityChart = sensors.length <= 1 && data.trends.some(hasActivity);
+      const singleSignal = online && sensors.length === 1 && !model.signalGaps &&
+        !hasActivityChart && !wifi.length && !Number.isFinite(bleCount) &&
+        !model.radio.length && !mesh.length && !setup.length &&
+        !Object.entries(model.measurements).some(([key, source]) => key !== 'signal' && source);
       this.#coverageLinks(model, online);
       this.#compareSurveys(online ? surveyComparison(model.observers) : []);
       const hasSurvey = model.surveySource || model.observers.radioSource;
       const missingSelection = model.selectedGaps.some(row => row.state === 'waiting' && row.waiting_reason === 'missing');
       this.#sensorPreview(sensors, model.comparisons, data.at, missingSelection);
-      const hasChart = sensors.length || data.trends.some(hasActivity);
+      const hasChart = sensors.length || hasActivityChart;
       this.#radio(model.reports, model.radio, !hasChart);
       const shown = hasChart || model.radio.length ? [] : mesh;
       this.#setupPreview(hasChart || model.radio.length || shown.length ? [] : setup);
@@ -12763,12 +12814,14 @@
       const observer = target === 'wifi-title' ? primary : null;
       const identity = observer ? wifiInterfaceKey(observer) : previewLink ? linkKey(previewLink)
         : target === 'radio-table' ? model.radio[0].key : undefined;
-      this.#sourceNav.setOverviewAction(adapterHelp ? 'Receiver reports' : label, target, observer?.key, identity, focused);
+      this.#sourceNav.setOverviewAction(adapterHelp ? 'Source status' : label, target, observer?.key, identity, focused);
       const cache = model.localWifi;
       this.$('page-overview').toggleAttribute('data-local-setup', guide);
       this.$('page-overview').toggleAttribute('data-adapter-help', adapterHelp);
+      this.$('page-overview').toggleAttribute('data-single-signal', singleSignal);
       this.$('activity-sheet').hidden = adapterHelp;
       this.$('measurement-sheet').hidden = Boolean(help);
+      this.#placeMeasurements(singleSignal);
       this.#text('roster-title', guide ? 'What you can monitor' : adapterHelp ? 'Check your sources' : 'Sources');
       this.#text('roster-wifi', guide ? localSourceNames.wifi : 'Wi-Fi');
       this.#text('roster-ble', guide ? localSourceNames.ble : 'Bluetooth');
@@ -14812,10 +14865,10 @@
         ? active.closest('tr').dataset.currentSignal : null;
       const expanded = table.querySelectorAll('tr[data-times-open]:not([aria-current])');
       const rows = paths ?? [];
-      const emptyText = !this.#evidenceViewer ? 'Only administrators can view receiver reports.'
-        : !online ? 'Receiver reports are unavailable.'
-        : !paths ? 'The panel couldn’t read the receiver list. Try Refresh.'
-        : 'No receiver reports yet.';
+      const emptyText = !this.#evidenceViewer ? 'Only administrators can view source status.'
+        : !online ? 'Source status is unavailable.'
+        : !paths ? 'The panel couldn’t read the source list. Try Refresh.'
+        : 'No sources yet.';
       const tools = this.$('path-tools');
       const filter = this.$('path-filter');
       const searchable = !!rows.length || (!!paths && online && this.#evidenceViewer && this.#reportFilters.keepSearch());

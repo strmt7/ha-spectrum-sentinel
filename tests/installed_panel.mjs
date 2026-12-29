@@ -20,10 +20,14 @@ if (!pending) test('a fresh install without adapters has setup guidance and no s
   assert.equal(get('signal-status').textContent, 'No recent radio readings');
   assert.equal(get('sensor-readings').querySelector('meter'), null);
   assert.ok(get('page-overview').hasAttribute('data-adapter-help'));
-  assert.equal(get('go-sources').textContent, get('coverage-title').textContent);
+  assert.equal(get('overview-ble-setup').querySelector('a:not([hidden])').getAttribute('href'), '/config/integrations');
+  assert.equal(get('go-sources').textContent, 'Source status');
   get('go-sources').click();
   assert.equal(root.activeElement, get('coverage-title'));
+  assert.equal(get('coverage-title').textContent, 'Source status');
   assert.equal(get('paths-table').hidden, false);
+  assert.equal(get('path-count').textContent, empty.receiver_paths.rows.length + ' entries');
+  assert.doesNotMatch(get('paths-note').textContent, /“Up”|Mesh readings/);
 });
 
 test('the installed panel follows the first signal through a gap and back to Overview', async t => {
@@ -61,6 +65,16 @@ test('the installed panel follows the first signal through a gap and back to Ove
   }
   assert.equal(get('page-overview').hidden, false);
   assert.equal(meter().value, -64);
+  assert.equal(get('page-overview').hasAttribute('data-single-signal'), true);
+  assert.equal(get('sensor-guide').open, false);
+  assert.equal(get('measurement-sheet').parentElement, get('sensor-guide'));
+  const action = get('go-sources');
+  action.click();
+  assert.equal(root.activeElement, get('paths-table'));
+  assert.match(report()[1].textContent, /-64 dBm/);
+  get('coverage-title').nextElementSibling.click();
+  assert.equal(root.activeElement, action);
+  assert.equal(get('path-count').textContent, frames[0].receiver_paths.rows.length + ' entries');
   const link = get('sensor-count-link');
   assert.equal(link.hidden, false);
   link.click();

@@ -26,14 +26,14 @@ signal quality or line loss. Higher can mean more loss. The panel shows
 the current and previous numbers side by side or on separate lines on
 a phone. Compare the same sensor over time. For example, 9 dB followed
 by 12.5 dB reads **3.5 dB higher**. To find only relative sensor readings,
-select **Sensors** in Receiver reports and search for `dB`.
+select **Sensors** in Source status and search for `dB`.
 
 The [source review](evidence/device-compatibility/signal-units.md) explains
 why the panel shows these readings separately.
 
 ## When did the report arrive?
 
-In **Sources → Receiver reports**, search for a sensor such as
+In **Sources → Source status**, search for a sensor such as
 **HA signal 4**. Select its age, for example **28 s ago**, to see when
 Home Assistant received the latest report and the previous one, if
 available. You can keep several reports open at once. Select
@@ -51,8 +51,12 @@ times already visible. **Back to sensors** returns to the reading. From
 Escape works from the row or the back button.
 An existing search stays in place if it includes the report. Otherwise,
 the panel clears the filter to show the row. Choose **Restore previous
-filter** to return to the search. **View signal sensors** opens the
-first current match when your search already includes a sensor.
+filter** to return to the search.
+
+**View signal sensors** takes you to the first current match if your
+search includes one. Otherwise, it shows the sensor group. Return to
+**Overview** to restore your original filter. A search you edit yourself
+stays in place.
 
 ## Choose your sensors
 
@@ -140,7 +144,7 @@ hasn’t recovered.
 
 ## Which sensors can appear?
 
-**Signal strength** in Receiver reports shows values already reported to
+**Signal strength** in Source status shows values already reported to
 Home Assistant. It is enabled by default. To turn it off, clear **Signal
 strength sensors** in the integration options.
 It makes no service calls or device, network, driver, or radio requests.

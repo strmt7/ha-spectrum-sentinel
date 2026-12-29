@@ -1,6 +1,6 @@
 # Receivers and measurements
 
-Start with the readings Home Assistant already has. Check [Sources](panel-guide.md#receiver-reports)
+Start with the readings Home Assistant already has. Check [Sources](panel-guide.md#source-status)
 before deciding whether you need a separate receiver. These instructions
 follow the development version. [Check the version you installed](../README.md#which-version-do-i-have)
 before choosing a collector.

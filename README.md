@@ -43,7 +43,7 @@ and the code on `main` can have different menus.
 | Task | [v0.16.0](https://github.com/strmt7/ha-spectrum-sentinel/tree/v0.16.0#readme) | [v0.17.0 in development](docs/panel-guide.md) |
 | --- | --- | --- |
 | Choose inputs during setup | Choose what to observe | Choose data sources |
-| Find a missing reading | Radio sources → Receiver paths | Sources → Receiver reports |
+| Find a missing reading | Radio sources → Receiver paths | Sources → Source status |
 | View measured power | Live spectrum | Spectrum |
 
 See [the released overview](docs/evidence/2026-12-17/v0.16.0/overview-desktop.png)

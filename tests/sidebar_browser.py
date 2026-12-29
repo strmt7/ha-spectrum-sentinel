@@ -2964,7 +2964,7 @@ return root.activeElement === get('paths-table') && !get('path-filter').value &&
 const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
 const get = id => root.getElementById(id);
 if (root.activeElement !== get('path-filter') || get('path-filter').value !== 'wifi' ||
-    !get('path-restore').hidden || get('path-count').textContent !== '2 of 5 reports') return false;
+    !get('path-restore').hidden || get('path-count').textContent !== '2 of 5 entries') return false;
 get('path-groups').querySelector('input:checked').focus();
 return true;
 """,
@@ -3014,7 +3014,7 @@ const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
 const get = id => root.getElementById(id);
 return get('path-groups').querySelector(':checked').value === 'Wi-Fi' &&
     root.activeElement === get('path-filter') && get('path-filter').value === 'wifi' &&
-    get('path-count').textContent === '2 of 5 reports' && get('path-restore').hidden &&
+    get('path-count').textContent === '2 of 5 entries' && get('path-restore').hidden &&
     !get('paths-note').textContent.includes('Escape');
 """,
             "args": [],
@@ -4066,7 +4066,7 @@ def check_sensor_reload(post, width, capture=None):
         raise AssertionError(f"Signal sensor reload at {width}px. {result}")
     if capture:
         capture()
-    press_key(post, "\ue004")  # Receiver reports.
+    press_key(post, "\ue004")  # Source status.
     press_key(post, "\ue004")  # First time toggle.
     press_key(post, "\ue007")
     if not post(
@@ -9074,9 +9074,9 @@ def check_report_search(root, session, post, output):
                 if (input.value !== 'loft' || group.value !== 'Spectrum' || !group.parentElement.offsetHeight ||
                     group.parentElement.scrollWidth > group.parentElement.clientWidth + 1 ||
                     group.parentElement.querySelector('span').textContent !== (matches ? '100' : '0') ||
-                    table.hidden === matches || (matches && status !== '100 of 101 reports') ||
-                    (phase === 'empty' && !status.startsWith('No reports yet')) ||
-                    (['wifi', 'no-match'].includes(phase) && !status.startsWith('No reports match')))
+                    table.hidden === matches || (matches && status !== '100 of 101 entries') ||
+                    (phase === 'empty' && status !== 'No entries yet. New matches will appear here.') ||
+                    (['wifi', 'no-match'].includes(phase) && status !== 'No results. Try a different search.'))
                   return done({query: input.value, group: group.value, status});
                 if (phase === 'results') {
                   const first = get('coverage-rows').querySelector('tr:not([hidden])');
@@ -13238,7 +13238,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
         press_key(post, key)
     if not check_panel("""
       const note = get('paths-note');
-      return get('path-count').textContent === '3 of 4 reports' &&
+      return get('path-count').textContent === '3 of 4 entries' &&
         note.innerText.includes('“active scan”') && note.scrollWidth <= note.clientWidth + 1;
     """):
         raise AssertionError("A mode search did not explain how to check activity")
@@ -13249,7 +13249,7 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
       const input = get('path-filter');
       return root.activeElement === input && input.value === 'active scan' &&
         get('path-count').getAttribute('role') === 'status' &&
-        get('path-count').textContent === '2 of 4 reports' && get('paths-note').hidden &&
+        get('path-count').textContent === '2 of 4 entries' && get('paths-note').hidden &&
         found.map(row => row.dataset.scannerAlias).join('|') === 'BLE scanner 1|BLE scanner 4' &&
         get('scanner-review-open').textContent === 'Compare scanners' &&
         document.documentElement.scrollWidth <= innerWidth + 1;
@@ -13882,7 +13882,7 @@ const field = root.getElementById('path-filter');
 field.focus();
 field.value = 'Matter server 2 channel 11';
 field.dispatchEvent(new Event('input'));
-return root.activeElement === field && root.getElementById('path-count').textContent === '1 of 5 reports';
+return root.activeElement === field && root.getElementById('path-count').textContent === '1 of 5 entries';
 """,
             "args": [],
         },
@@ -14055,7 +14055,7 @@ return rows.children.length === 5 && !rows.firstElementChild.querySelector('butt
     for key in "garden -89":
         press_key(post, key)
     press_key(post, "\ue004")  # Clear filter
-    press_key(post, "\ue004")  # Receiver reports region
+    press_key(post, "\ue004")  # Source status region
     press_key(post, "\ue004")  # Matching source
     if not post(
         "/execute/sync",
@@ -14068,7 +14068,7 @@ root.getElementById('coverage-title').scrollIntoView({block:'start', behavior:'i
 return button.matches('button[data-radio-key]') && button.textContent === 'garden-east' &&
   button.offsetHeight >= 44 && table.scrollWidth <= table.clientWidth + 1 &&
   button.closest('td').querySelector('.radio-facts')?.textContent.includes('RSSI -89 dBm') &&
-  root.getElementById('path-count').textContent === '1 of 5 reports' &&
+  root.getElementById('path-count').textContent === '1 of 5 entries' &&
   document.documentElement.scrollWidth <= innerWidth + 1;
 """,
             "args": [],

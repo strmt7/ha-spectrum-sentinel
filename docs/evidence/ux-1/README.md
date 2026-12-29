@@ -80,7 +80,7 @@ doesn't give away how to get there.
 ## Observer key
 
 - For diagnostics, look for a reported channel or signal strength (RSSI) and the matching
-  Matter row under Receiver reports. The cache check has an age. The radio
+  Matter row under Source status. The cache check has an age. The radio
   sample has no known time. A counter range cannot identify the sensor
   or determine its loss rate.
 - For sensors, the report belongs to a Home Assistant sensor. A dBm value

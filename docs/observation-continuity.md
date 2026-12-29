@@ -98,7 +98,7 @@ in the existing pass. Only the previous interval's set of private scanner
 keys is needed. A reused display number cannot hide a new source. If
 Home Assistant cannot list all scanners, the selected record's source
 can still distinguish two intervals. It cannot establish that a scanner
-is registered. Receiver reports still show the missing or partial list.
+is registered. Source status still shows the missing or partial list.
 
 A missing or unreadable source leaves the signal and address count intact.
 A complete list takes precedence over unmatched records. Unknown sources

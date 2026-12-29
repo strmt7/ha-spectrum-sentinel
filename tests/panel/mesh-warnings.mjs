@@ -173,7 +173,7 @@ test('mesh outage shortcuts follow the selected symptom and server through filte
     field.dispatchEvent(new dom.window.Event('input'));
   };
   search('Cache unavailable');
-  assert.equal(get('path-count').textContent, '1 of 3 reports');
+  assert.equal(get('path-count').textContent, '1 of 3 entries');
   get('tab-overview').click();
   disconnected.querySelector('small').click();
   assert.equal(root.activeElement, table);
