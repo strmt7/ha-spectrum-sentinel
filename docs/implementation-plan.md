@@ -258,9 +258,13 @@ but Overview said “No fresh observations” with no link to the count.
 The [installed panel replay](verification.md#bluetooth-on-first-use)
 now follows zero, one report, a pause, scanner removal and recovery.
 The local rerun passed, including distinct received and advertised
-power values. Keep a live sensor ahead of an empty Bluetooth count.
-Next check the hosted screens, Wi-Fi with live counters but no saved
-networks, and partial mesh coverage.
+power values. The [first change](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52569341639)
+also required scanner details for a fresh zero. The full panel suite
+caught a regression when only the total and Wi-Fi inventory were
+available. Accept complete totals independently. Require a scanner
+for a zero in a waiting window. Keep a live sensor ahead of an empty
+Bluetooth count. Next check the hosted screens, Wi-Fi with live
+counters but no saved networks, and partial mesh coverage.
 
 1. Follow the [custom link](marketplace-install.md) in isolated Core.
    Record the offered version, first setup title and sidebar registration.

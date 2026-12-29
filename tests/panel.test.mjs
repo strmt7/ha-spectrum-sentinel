@@ -3270,7 +3270,8 @@ test('Overview and Sources agree on an empty Bluetooth minute without concealing
   assert.equal(root.activeElement, link);
   data.receiver_paths = pathView();
   for (const change of [{ count: null }, { count: 1 }, { scanners: 0 }, { scanners: null }, { window_reset: true },
-    { state: 'partial' }, { state: 'stale' }, { state: 'disabled' }, { state: 'no_scanner' }]) {
+    { state: 'fresh', window_reset: true }, { state: 'partial' }, { state: 'stale' },
+    { state: 'disabled' }, { state: 'no_scanner' }]) {
     data.ble = { ...checked, ...change };
     await timers.advance(1);
     assert.equal(link.hidden, true);
@@ -3283,6 +3284,12 @@ test('Overview and Sources agree on an empty Bluetooth minute without concealing
   assert.equal(link.hidden, false);
   assert.equal(get('go-sources').textContent, 'View Bluetooth');
   assert.equal(get('ble-count').textContent, '0');
+  data.ble = { state: 'fresh', count: 0 };
+  await timers.advance(1);
+  assert.equal(link.hidden, false);
+  assert.equal(get('go-sources').textContent, 'View Bluetooth');
+  assert.equal(get('ble-count').textContent, '0');
+  assert.equal(get('ble-scanners').parentElement.hidden, true);
 });
 
 test('a stale Bluetooth source cannot show cached strengths, counts or an old chart as current', async t => {

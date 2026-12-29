@@ -7293,10 +7293,11 @@
   const rebuildingBluetooth = ble => ble.window_reset === true && ['fresh', 'waiting'].includes(ble.state);
 
   function bluetoothAddressCount(ble) {
-    // Core calls an empty, checked minute "waiting". A monitor that
-    // just restarted its window, or has lost its scanner, has no total.
-    if (ble.state === 'fresh' && boundedInt(ble.count, 1, 2048)) return ble.count;
-    if (ble.count === 0 && ['fresh', 'waiting'].includes(ble.state) && !rebuildingBluetooth(ble) &&
+    // A fresh cache total stands on its own without scanner diagnostics.
+    // A waiting window is empty only after a check with a scanner.
+    if (ble.count === 0 && rebuildingBluetooth(ble)) return null;
+    if (ble.state === 'fresh' && boundedInt(ble.count, 0, 2048)) return ble.count;
+    if (ble.state === 'waiting' && ble.count === 0 &&
         Number.isSafeInteger(ble.scanners) && ble.scanners > 0) return 0;
     return null;
   }
