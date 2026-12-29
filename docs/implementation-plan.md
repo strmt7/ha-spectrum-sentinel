@@ -359,6 +359,21 @@ through [2a29160](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52
 passed the driver and cache recovery checks. Their source archives each
 matched all 330 files from GitHub.
 
+**Warnings between panel updates.** The [716d2cc run](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52529403967)
+passed the two-controller shortcut at 320 and 1360 pixels. Now hold the
+panel on a Matter list warning. Between polls, replace the list failure
+with unreadable endpoints and then bring the list warning back. Require a
+fresh marker even with the same client. Preserve the marker for consecutive
+identical checks. A starting Z-Wave driver exposes no client, so keep
+clearing uncertain selections. Let the reader [open the current report](https://www.w3.org/WAI/ARIA/apg/patterns/button/)
+directly from the change notice. Check Tab, Enter, the return trip, filters,
+recovery and loss of administrator access.
+The [isolated Core test](../tests/mesh_ha_smoke.py) reproduced the reused
+marker at 716d2cc. The same three checks now return three distinct markers
+and keep all of them out of history. All 26 mesh cases passed on Core
+2026.12.2. The [panel test](../tests/panel.test.mjs) follows the latest of
+three controller warnings and returns to its current Overview shortcut.
+
 Keep release and upstream review separate.
 The next work is a quality review of the app and repository. Use the
 [review order below](#quality-review) before further feature work. The

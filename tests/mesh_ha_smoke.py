@@ -621,11 +621,14 @@ async def check_cache_loss(hass, session, admin, ids, runtime, module):
 
 async def check_matter_inventory(hass, client, admin, ids, runtime, module):
     """Verify an incomplete device list never turns into a clean empty report."""
+    cache = runtime.mesh = module.MeshCache(hass)
+    start = time.monotonic() - 2 * module.CHECK_INTERVAL
 
-    async def read():
-        runtime.mesh = module.MeshCache(hass)
-        runtime.mesh.refresh(at=1800000002, steady=time.monotonic())
+    async def read(step):
+        elapsed = step * module.CHECK_INTERVAL
+        cache.refresh(at=1800000002 + elapsed, steady=start + elapsed)
         result = await ws_call(admin, next(ids), f"{DOMAIN}/snapshot", view="summary")
+        assert "outage_revision" not in json.dumps(result["mesh_history"])
         return [
             row
             for row in result["receiver_paths"]["rows"]
@@ -633,7 +636,7 @@ async def check_matter_inventory(hass, client, admin, ids, runtime, module):
         ]
 
     with patch.object(client, "get_nodes", return_value=[]):
-        [failed] = await read()
+        [failed] = await read(0)
         assert failed["node_list_unavailable"] is True
         assert (
             failed["source"] == "Matter server 1" and failed["state"] == "unavailable"
@@ -642,7 +645,28 @@ async def check_matter_inventory(hass, client, admin, ids, runtime, module):
             not {"channels", "server_connected", "rssi_dbm", "cache_limit"}
             & failed.keys()
         )
-    restored = await read()
+    # No panel request during a different symptom on the very same client.
+    with patch.object(client._nodes[1], "endpoints", None):
+        cache.refresh(
+            at=1800000002 + module.CHECK_INTERVAL, steady=start + module.CHECK_INTERVAL
+        )
+        [middle] = [
+            row
+            for row in cache.rows(start + module.CHECK_INTERVAL)
+            if row["family"] == "matter"
+        ]
+        assert (
+            middle["state"] == "unavailable" and "node_list_unavailable" not in middle
+        )
+    with patch.object(client, "get_nodes", return_value=[]):
+        [again] = await read(2)
+    assert again["node_list_unavailable"] is True
+    assert len({row["outage_revision"] for row in (failed, middle, again)}) == 3
+    print(
+        "PASS: an unseen Matter cache change retired the previous device list warning"
+    )
+    cache = runtime.mesh = module.MeshCache(hass)
+    restored = await read(2)
     assert {row["family"] for row in restored} == {
         "matter_wifi",
         "matter_thread",

@@ -1169,10 +1169,23 @@ class MeshObservationTests(unittest.TestCase):
         self.assertNotIn("server_connected", failed)
         self.assertNotIn("channel_rssi_dbm", failed)
         self.assertEqual(read(60)["outage_revision"], failed["outage_revision"])
+        # A panel can miss the middle check while hidden. Returning to
+        # the same symptom on the same client is still a new warning.
+        with patch.object(entry.client, "get_nodes", return_value=[]):
+            inventory = read(90)
+            self.assertTrue(inventory["node_list_unavailable"])
+            self.assertNotEqual(inventory["outage_revision"], failed["outage_revision"])
+            self.assertEqual(read(120)["outage_revision"], inventory["outage_revision"])
+        again = read(150)
+        self.assertNotIn("node_list_unavailable", again)
+        self.assertNotIn(
+            again["outage_revision"],
+            {failed["outage_revision"], inventory["outage_revision"]},
+        )
         entry.client = Client()
-        self.assertNotEqual(read(90)["outage_revision"], failed["outage_revision"])
+        self.assertNotEqual(read(180)["outage_revision"], again["outage_revision"])
         Client._nodes[1].endpoints = {0: None}
-        self.assertNotIn("outage_revision", read(120))
+        self.assertNotIn("outage_revision", read(210))
 
     def test_matter_transport_rows_disclose_first_server_limit(self):
         client = Obj(

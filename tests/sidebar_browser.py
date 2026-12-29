@@ -2545,6 +2545,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     return {first, name, top, viewport, scroll:table.scrollTop};
   if (selected() || held.isConnected || original.isConnected || !sibling.isConnected ||
       root.activeElement !== notice || notice.hidden || !notice.innerText.includes('Matter server 2') ||
+      !notice.innerText.includes('View current report') || box.height < 44 ||
       box.top < document.querySelector('.fixture').getBoundingClientRect().bottom + 5 ||
       box.bottom > Math.min(innerHeight, table.getBoundingClientRect().top) - 5 ||
       box.left < 5 || box.right > innerWidth - 5 || notice.scrollWidth > notice.clientWidth + 1 ||
@@ -2576,6 +2577,25 @@ return root.activeElement === root.getElementById('paths-table') &&
         },
     ):
         raise AssertionError(f"Tab from changed warning missed the reports at {width}")
+    press_key(post, "\ue004", shift=True)
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/sync",
+        {
+            "script": """
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+const selected = root.querySelector('#coverage-rows [data-mesh-outage][aria-current]');
+const table = root.getElementById('paths-table');
+const box = selected?.querySelector('.mesh-action')?.getBoundingClientRect();
+return root.activeElement === table && root.getElementById('mesh-change').hidden &&
+  selected?.innerText.includes('Matter server 2') && box?.height >= 44 &&
+  box.top >= Math.max(24, table.getBoundingClientRect().top + table.querySelector('thead').offsetHeight) - 1 &&
+  box.bottom <= Math.min(innerHeight, table.getBoundingClientRect().bottom) + 1;
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError(f"Enter missed the current Matter report at {width}")
     print(f"PASS: mesh warning replacement and keyboard review at {width} CSS pixels")
 
 
@@ -9251,7 +9271,14 @@ def exercise(root, session, output):
             check_sensor_times(post, width)
             check_sensor_units(post, width)
             check_selected_sensors(post, width)
-            check_mesh_outages(post, width)
+            check_mesh_outages(
+                post,
+                width,
+                lambda label, width=width, height=height: save_capture(
+                    output / f"{label}-desktop.png",
+                    screenshot(root, session, width, height),
+                ),
+            )
             check_matter_channels(post, width)
             check_source_counts(post, width)
             check_signal_filter(post, width)

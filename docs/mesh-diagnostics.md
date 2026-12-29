@@ -161,12 +161,12 @@ Select **← Overview** to return to the same warning. If it has cleared,
 focus returns to the main Overview shortcut. Numbers refer to the current
 list of loaded entries and can change after a reload.
 
-If you see **Check Matter server 1 again**, the panel has cleared the
-highlight. The previous warning may have ended between updates, or
-another server may now use that number. Go back to **Overview** and
-select the warning again to review the current report. The same applies
-to numbered Z-Wave controllers. A search for a number still matches
-that number.
+If you see **Matter server 1 may have changed**, select **View current
+report** to see what’s happening now. The panel clears the highlight when
+the warning changes between updates or a different server could be using
+that number. A Z-Wave controller can also change while its driver is
+unavailable. The panel can’t confirm its identity until the driver is
+ready. Searching by number still finds the current report for that slot.
 
 If setup fails, a server disconnects or a check is skipped, select
 **View ZHA**, **View Z-Wave JS**, **View Matter** or **View OpenThread

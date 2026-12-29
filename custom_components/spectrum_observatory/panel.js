@@ -2682,6 +2682,12 @@
         border-inline-start: 3px solid var(--wave); border-radius: 4px; text-wrap: pretty;
         scroll-margin-block-start: 4rem;
       }
+      #mesh-change {
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+        gap: 4px 16px; width: 100%; color: var(--ink); text-align: start; font-weight: 400;
+      }
+      #mesh-change strong { color: var(--wave); font-weight: 620; }
+      #mesh-change:hover strong { text-decoration: underline; }
       #coverage-rows .sensor-action { margin-block: 6px 3px; }
       /* Text links use the cell gutter for focus. Insetting the ring
          would paint over the first and last letters on unpadded links. */
@@ -3871,7 +3877,9 @@
             <button type="button" id="scanner-search-dismiss" aria-label="Dismiss scanner list change" hidden>Dismiss</button>
           </div>
           <p class="subtle" id="signal-change" role="status" tabindex="-1" hidden>Sensor numbers may have changed. Check them before comparing readings.</p>
-          <span class="subtle" id="mesh-change" role="status" tabindex="-1" hidden></span>
+          <span id="mesh-change-status" role="status" aria-atomic="true">
+            <button type="button" class="subtle" id="mesh-change" aria-controls="paths-table" hidden></button>
+          </span>
           <p class="muted subtle" id="paths-note" hidden></p>
           <div id="sensor-actions" hidden>
             <a class="wifi-settings sensor-action" id="sensor-list-link" href="/config/integrations/integration/spectrum_observatory" hidden>Review sensor list</a>
@@ -10173,6 +10181,14 @@
         const button = event.target.closest('button');
         if (button && !button.closest('[hidden]')) this.#inspectSource('mesh-outage', button);
       });
+      this.$('mesh-change').addEventListener('click', ({ currentTarget }) => {
+        if (currentTarget.closest('[hidden]')) return;
+        // Resolve on activation. A second check may have replaced the
+        // shortcut again while the reader was considering the notice.
+        const key = currentTarget.dataset.issue;
+        const origin = Array.from(this.$('mesh-outages').children).find(button => button.value === key);
+        if (origin && outageReport(this.$('paths-table'), key)) this.#inspectSource('mesh-outage', origin);
+      });
       for (const [id, group] of [['mesh-count-link', 'Mesh'], ['sensor-count-link', 'Sensors']]) {
         this.$(id).addEventListener('click', ({ currentTarget }) => {
           if (!currentTarget.closest('[hidden]')) this.#inspectPathGroup(group, currentTarget);
@@ -11966,10 +11982,9 @@
       button.remove();
       const notice = this.$('mesh-change');
       if (!moveFocus && (!selected || active === notice)) return;
-      (fromOverview ? this.$('overview-mesh') : table).before(notice);
+      (fromOverview ? this.$('overview-mesh') : table).before(this.$('mesh-change-status'));
       notice.dataset.issue = issue.key;
-      const device = issue.alias.startsWith('Controller') ? 'controller' : 'server';
-      notice.textContent = 'Check ' + issue.alias + ' again. This could be a new warning or a different ' + device + '.';
+      notice.replaceChildren(element('span', issue.alias + ' may have changed.'), element('strong', 'View current report'));
       notice.hidden = false;
       if (moveFocus) {
         notice.focus({ preventScroll: true });

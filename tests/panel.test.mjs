@@ -13774,6 +13774,59 @@ test('a later warning in the same slot cannot inherit the selected report or its
   assert.equal(requests.length, 5);
 });
 
+test('a replaced warning can open the latest report directly and return to its new shortcut', async t => {
+  const timers = controlTimers(t);
+  const issue = {kind:'mesh_cache', scope:'ha_mesh', family:'zwave', state:'unavailable',
+    source:'Controller 2', driver_not_ready:true, outage_revision:'1111111111111111'};
+  const closed = {...issue, source:'Controller 1', server_connected:false};
+  const {root, requests} = mount(t, () => ({...empty, receiver_paths:pathView(closed, {...issue})}));
+  const get = id => root.getElementById(id);
+  await tick();
+  const latest = () => get('mesh-outages').lastElementChild;
+  const notice = get('mesh-change');
+  const selected = () => get('coverage-rows').querySelector('[aria-current]');
+  get('tab-sources').click();
+  const search = get('path-filter');
+  search.value = 'Controller 2';
+  search.dispatchEvent(new dom.window.Event('input'));
+  get('tab-overview').click();
+  const original = latest();
+  original.click();
+  issue.outage_revision = '2222222222222222';
+  await timers.advance(1);
+  assert.equal(selected(), null);
+  assert.equal(root.activeElement, notice);
+  assert.equal(notice.localName, 'button');
+  assert.match(notice.textContent, /Controller 2.*View current report/);
+  const retired = latest();
+  issue.outage_revision = '3333333333333333';
+  await timers.advance(1);
+  assert.equal(root.activeElement, notice);
+  assert.equal(selected(), null);
+  assert.ok(!original.isConnected && !retired.isConnected);
+  notice.click();
+  assert.ok(notice.hidden);
+  assert.equal(root.activeElement, get('paths-table'));
+  assert.match(selected().textContent, /Controller 2/);
+  assert.equal(search.value, 'Controller 2');
+  assert.equal(selected().querySelector('.mesh-action').hidden, false);
+  get('coverage-title').nextElementSibling.click();
+  assert.equal(root.activeElement, latest());
+  issue.outage_revision = '4444444444444444';
+  await timers.advance(1);
+  assert.equal(root.activeElement, notice);
+  assert.ok(get('page-overview').contains(notice));
+  notice.click();
+  assert.equal(root.activeElement, get('paths-table'));
+  assert.match(selected().textContent, /Controller 2/);
+  issue.state = 'reported';
+  await timers.advance(1);
+  assert.ok(notice.hidden);
+  notice.click();
+  assert.equal(selected(), null);
+  assert.equal(requests.length, 5);
+});
+
 test('a malformed or missing mesh marker cannot carry focus into another numbered warning', async t => {
   const timers = controlTimers(t);
   const issue = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'zwave', state: 'unavailable',
@@ -13797,6 +13850,8 @@ test('a malformed or missing mesh marker cannot carry focus into another numbere
   assert.equal(list.childElementCount, 0);
   assert.ok(notice.hidden);
   assert.equal(notice.textContent, '');
+  notice.click();
+  assert.equal(get('coverage-rows').querySelector('[aria-current]'), null);
   assert.equal(root.activeElement, get('signal-status'));
   assert.equal(root.activeElement.textContent, 'Administrator access required');
 });

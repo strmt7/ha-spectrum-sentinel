@@ -539,10 +539,7 @@ def _read_zwave(check, entries):
         try:
             client, issue = _zwave_client(check.hass, entry)
             if issue == "driver_not_ready":
-                yield {
-                    **check.warning("zwave", source, entry, client),
-                    "driver_not_ready": True,
-                }
+                yield check.warning("zwave", source, entry, client, symptom="driver")
                 continue
             if issue == "devices":
                 yield _row("zwave", "partial", source=source, cache_limit="devices")
@@ -550,7 +547,9 @@ def _read_zwave(check, entries):
             if client is not None:
                 connected = client.connected
                 if connected is False:
-                    yield check.warning("zwave", source, entry, client, closed=True)
+                    yield check.warning(
+                        "zwave", source, entry, client, symptom="connection"
+                    )
                     continue
                 if connected is True and client.driver is not None:
                     yield zwave_row(client.driver.controller, slot)
@@ -595,15 +594,14 @@ def _read_matter(check, entries):
         client = _matter_client(check.hass)
         connected = client.connection.connected
         if connected is False:
-            yield check.warning("matter", source, entry, client, closed=True)
+            yield check.warning("matter", source, entry, client, symptom="connection")
             return
         if connected is True:
             rows = _matter_cache_rows(client)
             if rows is None:
-                yield {
-                    **check.warning("matter", source, entry, client),
-                    "node_list_unavailable": True,
-                }
+                yield check.warning(
+                    "matter", source, entry, client, symptom="inventory"
+                )
                 return
             for row in rows:
                 if row["state"] == "unavailable":
@@ -640,6 +638,9 @@ def _availability(rows):
     return next(iter(states), "unavailable")
 
 
+_Symptom = Literal["cache", "connection", "inventory", "driver"]
+
+
 class _Warning(NamedTuple):
     entry: ReferenceType
     client: ReferenceType
@@ -652,12 +653,13 @@ class _MeshCheck:
     def __init__(self, hass, previous):
         self.hass = hass
         self._previous = previous
-        self.outages: dict[tuple[str, bool], _Warning] = {}
+        self.outages: dict[tuple[str, _Symptom], _Warning] = {}
 
-    def warning(self, family, source, entry, client, *, closed=False):
+    def warning(self, family, source, entry, client, *, symptom: _Symptom = "cache"):
         # A slot can acquire a different owner. Reloading an existing entry
         # can also replace its client without changing the displayed number.
-        key = (source, closed)
+        # A panel can miss the intervening check when the symptom changes.
+        key = (source, symptom)
         prior = self._previous.get(key)
         if (
             prior
@@ -676,8 +678,12 @@ class _MeshCheck:
                 # Missing or non-referenceable owner. Start fresh next time.
                 pass
         row = _row(family, "unavailable", source=source, outage_revision=revision)
-        if closed:
+        if symptom == "connection":
             row["server_connected"] = False
+        elif symptom == "inventory":
+            row["node_list_unavailable"] = True
+        elif symptom == "driver":
+            row["driver_not_ready"] = True
         return row
 
     def read(self, domain, family, provider):
