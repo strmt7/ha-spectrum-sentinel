@@ -43,6 +43,16 @@ and repeat the suite. No client package ships with
 the integration. The [browser checks](../tests/sidebar_browser.py) read
 the local JSON after an interrupted refresh.
 
+In the same suite, change one report’s duration from 10 to 9 seconds
+without changing the corresponding check. Both windows still cover
+the rise. The panel must reject the mismatch, remove the old link and
+return focus to **Review event**. At 320 pixels with 125% text, inspect
+`review-conflict-phone.png` and press Enter to recover the 10-second
+report. The [DOM cases](../tests/panel/review-lifetime.mjs) also cover
+duplicate references, a different report at the same index, exact
+time and half-hertz boundaries, and a retry with a legacy export.
+Compare the intervals with the [radio reader](../tests/test_radio_context.py).
+
 The first-use exercise with no visible interfaces checks the links to
 [Bluetooth adapters and proxies](https://www.home-assistant.io/integrations/bluetooth/)
 and integration settings without opening either page. The hosted browser

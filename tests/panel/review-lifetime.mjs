@@ -14,6 +14,129 @@ function downloads() {
   return { created, revoked };
 }
 
+function radioFile() {
+  const first = { measured_at: empty.at + 1, window_s: 2, center_hz: exportRise.frequency_hz,
+    bandwidth_hz: 1 };
+  const second = { ...first, window_s: 3, bandwidth_hz: 2000000 };
+  return { ...file, exported_at: empty.at + 3, context_basis: 'reported_timestamp_and_bin_center',
+    radio_context: [
+      { ...first, id: 'rx', medium: 'FSK', metrics: { busy_pct: 0 } },
+      { ...second, id: 'RX', medium: 'WiFi', metrics: { rssi_dbm: -66 } },
+    ],
+    context_review: { at_detection: [], at_export: [
+      { reason: 'expired', received_later: false },
+      { ...first, reason: 'matched', received_later: false, context_index: 0 },
+      { ...second, reason: 'matched', received_later: true, context_index: 1 },
+    ] } };
+}
+
+test('radio checks cannot attach a different time window or channel to a saved event', async t => {
+  const { root, calls } = stalledPanel(t, 'events');
+  const { created } = downloads();
+  calls[0].resolve(snapshot);
+  await tick();
+  const open = root.querySelector('.prepare-evidence');
+  const get = id => root.getElementById(id);
+  for (const [label, change] of [
+    ['swapped', (checks, reports) => reports.reverse()],
+    ['same index', checks => { checks[2].context_index = 0; }],
+    ['absent index', checks => { delete checks[1].context_index; }],
+    ['excluded index', checks => { checks[0].context_index = 1; }],
+    ['out of range', checks => { checks[1].context_index = 2; }],
+    ['unused report', checks => checks.pop()],
+    ['duplicate source', (checks, reports) => { reports[1].id = reports[0].id; }],
+    ['invalid source', (checks, reports) => { reports[0].id = '<img src=x>'; }],
+    ['missing medium', (checks, reports) => { delete reports[1].medium; }],
+    ['missing report', (checks, reports) => { reports[1] = null; }],
+    ['wrong end', checks => { checks[1].measured_at += .125; }],
+    ['wrong duration', checks => { checks[2].window_s = 5; }],
+    ['wrong center', checks => { checks[2].center_hz++; }],
+    ['missing width', checks => { delete checks[1].bandwidth_hz; }],
+    ['future end', (checks, reports, reply) => { reply.exported_at = empty.at; }],
+    ['invalid time', (checks, reports, reply) => { reply.exported_at = String(empty.at + 3); }],
+    ['unknown basis', (checks, reports, reply) => { reply.context_basis = 'unrecognized'; }],
+    ['missing review data', (checks, reports, reply) => { reply.context_review = null; }],
+    ['missing list', (checks, reports, reply) => { reply.radio_context = {}; }],
+    ['too many checks', checks => checks.push(...Array(6).fill({ reason: 'expired' }))],
+  ]) {
+    const reply = radioFile();
+    change(reply.context_review.at_export, reply.radio_context, reply);
+    open.click();
+    calls.at(-1).resolve(reply);
+    await tick();
+    assert.equal(created.length, 0, label);
+    assert.ok(get('evidence-save').hidden && get('context-review').hidden, label);
+    assert.equal(root.querySelector('#context-review img'), null, label);
+    assert.match(get('evidence-status').textContent, /radio reports/i, label);
+    assert.equal(root.activeElement, open, label);
+  }
+  open.click();
+  const valid = radioFile();
+  calls.at(-1).resolve(valid);
+  await tick();
+  assert.equal(created.length, 1);
+  assert.deepEqual(JSON.parse(await created[0].text()), valid);
+  assert.match(get('context-review').textContent, /rx · Time and frequency match.*Busy 0%.*RX · Time and frequency match.*RSSI -66/);
+});
+
+test('review checks use the same open and closed interval ends as the radio reader', async t => {
+  const { root, calls } = stalledPanel(t, 'events');
+  const { revoked, created } = downloads();
+  const get = id => root.getElementById(id);
+  const open = () => root.querySelector('.prepare-evidence');
+  const center = exportRise.frequency_hz;
+  for (const [at, frequency, valid] of [
+    [empty.at - 1, center, false], [empty.at - .999, center, true],
+    [empty.at + 1, center - .5, true], [empty.at + 1.001, center, false],
+    [empty.at, center + .5, false], [empty.at, center + .499, true],
+  ]) {
+    const rise = { ...exportRise, measured_at: at, frequency_hz: frequency };
+    if (calls.length > 1) get('refresh').click();
+    calls.at(-1).resolve({ ...empty, recent_rises: [rise] });
+    await tick();
+    open().click();
+    const before = created.length;
+    calls.at(-1).resolve({ ...radioFile(), rise });
+    await tick();
+    assert.equal(created.length - before, Number(valid), String([at, frequency]));
+    assert.equal(get('evidence-save').hidden, !valid);
+    if (valid) get('review-close').click();
+  }
+  assert.equal(revoked.length, 3);
+});
+
+test('a conflicting refresh retires the link and permits a retry with a legacy export', async t => {
+  const { root, calls } = stalledPanel(t, 'events');
+  const { created, revoked } = downloads();
+  const get = id => root.getElementById(id);
+  calls[0].resolve(snapshot);
+  await tick();
+  const open = root.querySelector('.prepare-evidence');
+  open.click();
+  calls[1].resolve(radioFile());
+  await tick();
+  const save = get('evidence-save');
+  get('review-refresh').click();
+  const changed = radioFile();
+  changed.radio_context[0].window_s = 4;
+  calls[2].resolve(changed);
+  await tick();
+  assert.deepEqual(revoked, ['blob:file-1']);
+  assert.equal(created.length, 1);
+  assert.ok(!save.isConnected && !save.hasAttribute('href'));
+  assert.equal(root.activeElement, open);
+  assert.equal(open.getAttribute('aria-describedby'), 'evidence-status');
+  assert.doesNotMatch(get('context-review').textContent, /Busy|RSSI/);
+  open.click();
+  const legacy = radioFile();
+  delete legacy.context_review;
+  calls[3].resolve(legacy);
+  await tick();
+  assert.equal(root.activeElement, get('evidence-save'));
+  assert.equal(get('context-review').hidden, true);
+  assert.deepEqual(JSON.parse(await created[1].text()), legacy);
+});
+
 // Use the same sendMessagePromise path as hass.callWS. No browser, network,
 // credentials or automatic reconnects. Let the client produce its own error.
 function localConnection() {

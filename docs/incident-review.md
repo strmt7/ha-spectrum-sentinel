@@ -44,6 +44,17 @@ The panel checks the recorded power, baseline, frequency range, timestamps,
 capture details and receiver status against the selected event. A mismatch
 removes the link. Related radio reports can change between checks.
 
+Select the count under **Related reports** to see the time window and channel.
+**Overlap unconfirmed** means a report lacks those details or its
+window or channel misses the rise. The reading alone can’t establish
+what caused the increase.
+
+When you prepare a file, the panel checks each match against the
+reports in that file. A missing or repeated reference, a different
+time window or a different channel stops the download and removes
+the previous link. Refresh the event list and choose **Review event**
+again. Files from v0.16.0 have no review section and still download.
+
 You can close a review beside **Save JSON** or at the end of the report.
 With the keyboard, press Escape from the review to return to the same event.
 The browser makes one existing admin export request. It clears the review

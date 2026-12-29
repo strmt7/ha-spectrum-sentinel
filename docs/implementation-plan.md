@@ -105,6 +105,20 @@ offline decision and export. Distinguish the radio’s window from when
 Home Assistant received the report. Check the original decision, the
 latest check, [timestamp labels](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/time)
 and UTC details after a locale change.
+The [144ec90 checks](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52489844049)
+passed the shared example on both architectures, 715 panel tests
+and 364 embedded layouts. All 327 source files matched GitHub.
+
+**Related radio reports.** A list index currently joins a name and
+measurements to a review window. Check the join against the
+[reader’s interval rules](incident-review.md#reading-the-result) and
+the [version 1 export](../custom_components/spectrum_observatory/integration.py).
+Reproduce missing, repeated and conflicting matches, including exact
+time and half-hertz edges. Keep the saved event independent of later
+radio snapshots. Preserve downloads from v0.16.0 without a review.
+Check the keyboard path through a failed refresh, the
+[error explanation](https://www.w3.org/WAI/WCAG22/Understanding/error-identification.html)
+and recovery in the hosted phone layout.
 
 Keep release and upstream review separate.
 The next work is a quality review of the app and repository. Use the

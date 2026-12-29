@@ -6268,6 +6268,71 @@ def check_review_actions(root, session, post, output):
     print("PASS: review feedback, retry and close at 320px with enlarged text")
 
 
+def check_review_conflict(root, session, post, output):
+    """Keep the original event reachable after rejecting a mismatched radio report."""
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[arguments.length - 1], scenario = {};
+const root = loadFixture('review', true, scenario).shadowRoot;
+const get = id => root.getElementById(id);
+const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+(async () => {
+  await frame();
+  get('tab-events').click();
+  await frame();
+  const open = root.querySelector('.prepare-evidence');
+  open.click();
+  await frame();
+  const save = get('evidence-save');
+  if (!save.href.startsWith('blob:') || root.activeElement !== save) return 'Missing original file';
+  scenario.conflictingWindow = true;
+  get('review-refresh').click();
+  await frame();
+  const note = open.parentElement.querySelector('.review-issue');
+  const box = note.getBoundingClientRect();
+  if (innerWidth !== 320 || getComputedStyle(document.documentElement).fontSize !== '20px' ||
+      root.activeElement !== open || open.hasAttribute('aria-disabled') ||
+      open.getAttribute('aria-describedby') !== 'evidence-status' ||
+      !note.textContent.includes('radio reports') || note.textContent !== get('evidence-status').textContent ||
+      box.top < open.getBoundingClientRect().bottom || box.bottom > innerHeight || !box.height ||
+      box.left < 0 || box.right > innerWidth || note.scrollWidth > note.clientWidth + 1 ||
+      !get('context-review').hidden || !get('evidence-save').hidden || save.isConnected || save.hasAttribute('href'))
+    return {box, focus:root.activeElement?.textContent, message:note.textContent};
+  scenario.conflictingWindow = false;
+  return 'ok';
+})().then(done).catch(error => done(String(error)));
+""",
+            "args": [],
+        },
+    )
+    if result != "ok":
+        raise AssertionError(f"Conflicting radio report at 320px. {result}")
+    save_capture(
+        output / "review-conflict-phone.png", screenshot(root, session, 320, 1080)
+    )
+    press_key(post, "\ue007")
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[arguments.length - 1];
+const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
+requestAnimationFrame(() => {
+  const save = root.getElementById('evidence-save');
+  done(root.activeElement === save && save.href.startsWith('blob:') &&
+    root.querySelector('.review-issue').hidden &&
+    root.querySelector('.review-reports li')?.textContent.includes('10 s ending'));
+});
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("Enter did not restore the validated radio report")
+    print("PASS: conflicting radio window rejected and retried at 320px")
+
+
 def check_sample_spectrum(root, session, post, output, phone_height):
     """Use the sample from a small panel, then return to real radio sources."""
     if not post(
@@ -14691,6 +14756,7 @@ requestAnimationFrame(() => {
     check_event_filter(root, session, post, output)
     check_event_pages(root, session, post, output, 320, 1080)
     check_review_actions(root, session, post, output)
+    check_review_conflict(root, session, post, output)
     check_sample_spectrum(root, session, post, output, phone_height)
 
     post(

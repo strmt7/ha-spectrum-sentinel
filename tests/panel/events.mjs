@@ -569,9 +569,10 @@ test('Home Assistant number preferences stay local to each panel and preserve ra
 
 test('changing separators updates saved measurements and axes in place without rewriting the download', async t => {
   const rise = { ...exportRise, unit: 'dBFS', power_db: -43, baseline_db: -67 };
-  const report = { reason: 'matched', context_index: 0, measured_at: empty.at,
+  const coordinates = { measured_at: empty.at,
     window_s: 2.5, center_hz: 2440000000, bandwidth_hz: 1 };
-  const file = { ...exportFile, rise, radio_context: [{ id: 'rx-1', metrics: { busy_pct: 12.25, loss_pct: 1.5e-8 } }],
+  const report = { ...coordinates, reason: 'matched', context_index: 0 };
+  const file = { ...exportFile, rise, radio_context: [{ ...coordinates, id: 'rx-1', medium: 'FSK', metrics: { busy_pct: 12.25, loss_pct: 1.5e-8 } }],
     context_review: { at_detection: [], at_export: [report] } };
   const { dom, root, requests, setViewer } = mount(t, request => request.type.endsWith('/snapshot')
     ? { ...live, recent_rises: [rise] } : file, {}, false, 'events');
@@ -1148,8 +1149,8 @@ test('a report can arrive before detection while its end time is ahead of both c
 });
 
 test('prepared review separates late telemetry, refuses unknown labels and clears with its export', async t => {
-  const match = { id: '<img src=x>', metrics: { busy_pct: 0 } };
   const report = { measured_at: empty.at + 1, window_s: 2, center_hz: 2440000000, bandwidth_hz: 1 };
+  const match = { ...report, id: 'rx', medium: 'FSK', metrics: { busy_pct: 0 } };
   const file = { ...exportFile, exported_at: empty.at + 2, radio_context: [match],
     rise: { ...exportRise, received_at: empty.at, power_db: -41, unit: 'dBFS', missing_windows: 0 },
     context_review: { at_detection: ['unknown_band'], at_export: [

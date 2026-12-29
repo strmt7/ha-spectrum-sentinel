@@ -65,6 +65,36 @@ test('an expanded event follows its own reports through arrivals, corrections an
   assert.equal(body.querySelector('details').open, false);
 });
 
+test('a partial report never establishes overlap and malformed lists leave the event available', async t => {
+  const first = { ...related, center_hz: exportRise.frequency_hz, bandwidth_hz: 1 };
+  const row = { ...exportRise, radio_context: [first, { ...related, id: 'other' }] };
+  const { root, body, poll, get } = await history(t, [row]);
+  const summary = body.querySelector('summary');
+  summary.focus();
+  summary.click();
+  const reports = () => [...body.querySelectorAll('li')];
+  assert.equal(reports().length, 2);
+  assert.doesNotMatch(reports()[0].textContent, /unconfirmed/);
+  assert.match(reports()[1].textContent, /other.*14 dB.*Overlap unconfirmed/);
+  assert.doesNotMatch(body.textContent, /Related reports overlap/);
+  row.radio_context = [{ ...first, center_hz: first.center_hz + 1 }];
+  await poll();
+  assert.match(body.textContent, /Overlap unconfirmed/);
+  assert.equal(body.querySelector('details').open, true);
+  for (const invalid of [[null], {}, 'broken', Array(9).fill(first)]) {
+    row.radio_context = invalid;
+    await poll();
+    assert.match(body.textContent, /Radio reports unavailable/);
+    assert.doesNotMatch(body.textContent, /14 dB|No matching reports saved/);
+    assert.ok(body.querySelector('.prepare-evidence'));
+    assert.equal(root.activeElement, get('rises-table'));
+  }
+  row.radio_context = [first];
+  await poll();
+  assert.match(body.textContent, /14 dB.*Related reports overlap/);
+  assert.equal(body.querySelector('details').open, false);
+});
+
 test('events without evidence IDs keep duplicate rows distinct through arrivals', async t => {
   const legacy = { ...exportRise, evidence_id: undefined, radio_context: [related] };
   const rows = [legacy, legacy];

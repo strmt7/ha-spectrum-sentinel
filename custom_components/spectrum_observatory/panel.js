@@ -1100,6 +1100,43 @@
     row.measured_at === rise.measured_at && row.frequency_hz === rise.frequency_hz &&
     row.rise_db === rise.rise_db &&
     recordedFields.every(key => !Object.hasOwn(row, key) || row[key] === rise[key]);
+
+  // Match radio_telemetry._reason. Keep the unrounded timestamp and bin
+  // center. A one-hertz channel has half-hertz edges.
+  function coversRise({ measured_at: end, window_s: seconds, center_hz: center, bandwidth_hz: width }, rise) {
+    const at = rise.measured_at, hz = rise.frequency_hz;
+    return Number.isFinite(at) && Number.isFinite(end) && validWindow(seconds) &&
+      end - seconds < at && at <= end && Number.isFinite(hz) && validChannel(center, width) &&
+      center - width / 2 <= hz && hz < center + width / 2;
+  }
+
+  const reportCoordinates = ['measured_at', 'window_s', 'center_hz', 'bandwidth_hz'];
+
+  function consistentReview(file) {
+    // Older version 1 files have no review. A new review describes the
+    // reports in this export, independent of the currently displayed list.
+    if (!Object.hasOwn(file, 'context_review')) return true;
+    const { context_review: review, radio_context: reports } = file;
+    if (file.context_basis !== undefined && file.context_basis !== 'reported_timestamp_and_bin_center') return false;
+    if (file.exported_at !== undefined && !Number.isFinite(file.exported_at)) return false;
+    if (![review?.at_detection, review?.at_export, reports].every(rows => Array.isArray(rows) && rows.length <= 8)) return false;
+    const sources = new Set();
+    for (const check of review.at_export) {
+      if (!check || typeof check.reason !== 'string') return false;
+      if (check.reason !== 'matched') {
+        if (Object.hasOwn(check, 'context_index')) return false;
+        continue;
+      }
+      if (!boundedInt(check.context_index, 0, reports.length - 1)) return false;
+      const report = reports[check.context_index];
+      if (!radioID(report?.id) || !radioID(report.medium) || sources.has(report.id) ||
+          !reportCoordinates.every(key => report[key] === check[key]) || !coversRise(report, file.rise) ||
+          (file.exported_at !== undefined && report.measured_at > file.exported_at)) return false;
+      sources.add(report.id);
+    }
+    return sources.size === reports.length;
+  }
+
   const reviewUnavailable = new Map([
     ['not_found', 'This event is no longer available. Select Refresh to update the list.'],
     ['unauthorized', 'Only Home Assistant administrators can review events.'],
@@ -9616,32 +9653,46 @@
 
   const eventKey = row => row.evidence_id ?? JSON.stringify([row.source, row.measured_at, row.frequency_hz, row.rise_db]);
 
+  function eventReportCell(fmt, row, expanded) {
+    const { radio_context: reports = [] } = row;
+    if (!Array.isArray(reports) || reports.length > 8 ||
+        !reports.every(report => typeof report?.id === 'string' && typeof report.medium === 'string')) {
+      return element('td', 'Radio reports unavailable');
+    }
+    if (!reports.length) return element('td', 'No matching reports saved');
+    const cell = element('td', '');
+    const details = element('details', '');
+    details.open = expanded;
+    const summary = element('summary', `${fmt.num(reports.length)} ${reports.length === 1 ? 'report' : 'reports'}`);
+    const list = element('ul', '');
+    let confirmed = true;
+    for (const report of reports) {
+      const item = element('li', '');
+      const duration = reportWindow(fmt, report.window_s);
+      item.append(element('strong', `${report.id} · ${report.medium}`),
+        element('div', fmt.stamp(report.measured_at) + ' · ' + (duration ? duration + ' window' : 'Unknown duration')),
+        element('div', reportBand(fmt, report)), element('div', metricText(fmt, report.metrics, report.window_s)));
+      if (!coversRise(report, row)) {
+        confirmed = false;
+        item.append(element('div', 'Overlap unconfirmed'));
+      }
+      list.append(item);
+    }
+    const note = element('p', confirmed
+      ? 'Related reports overlap in time and frequency. They can’t tell you what caused the increase.'
+      : 'A match requires both the time and frequency to overlap. It can’t tell you what caused the increase.');
+    note.className = 'muted';
+    details.append(summary, list, note);
+    cell.append(details);
+    return cell;
+  }
+
   function eventRow(fmt, row, showExport, headers, expanded) {
     const tr = element('tr', '');
     tr.dataset.eventKey = eventKey(row);
     const coverage = { fault: 'Receiver missing', reporting: 'All expected receivers reported', waiting: 'Waiting for receivers', disabled: 'Watch paused', not_configured: 'Watch not configured' };
     tr.append(...[fmt.stamp(row.measured_at), row.source, `+${fmt.num(row.rise_db)} dB`, fmt.mhz(row.frequency_hz), coverage[row.receiver_coverage] ?? 'Unknown'].map(cell => element('td', cell)));
-    const reports = row.radio_context ?? [];
-    const cell = element('td', reports.length ? '' : 'No matching reports saved');
-    if (reports.length) {
-      const details = element('details', '');
-      details.open = expanded;
-      const summary = element('summary', `${fmt.num(reports.length)} ${reports.length === 1 ? 'report' : 'reports'}`);
-      const list = element('ul', '');
-      for (const report of reports) {
-        const item = element('li', '');
-        const duration = reportWindow(fmt, report.window_s);
-        item.append(element('strong', `${report.id} · ${report.medium}`),
-          element('div', fmt.stamp(report.measured_at) + ' · ' + (duration ? duration + ' window' : 'Unknown duration')),
-          element('div', reportBand(fmt, report)), element('div', metricText(fmt, report.metrics, report.window_s)));
-        list.append(item);
-      }
-      const note = element('p', 'Related reports overlap in time and frequency. They can’t tell you what caused the increase.');
-      note.className = 'muted';
-      details.append(summary, list, note);
-      cell.append(details);
-    }
-    tr.append(cell);
+    tr.append(eventReportCell(fmt, row, expanded));
     if (showExport) {
       const action = element('td', '');
       if (hasEvidence(row)) {
@@ -13743,6 +13794,10 @@
         if (!current()) return;
         if (file?.kind !== 'rf_rise_evidence' || file.version !== 1 || file.evidence_id !== state.id || !sameRise(row, file.rise)) {
           this.#reviewIssue(state, 'Could not prepare JSON for this event. Refresh the list and try again.');
+          return;
+        }
+        if (!consistentReview(file)) {
+          this.#reviewIssue(state, 'The radio reports don’t match the review. Refresh the event list and try again.');
           return;
         }
         this.#replaceDownload(state, file);

@@ -18,6 +18,7 @@
     "receiver_coverage": "reporting", "missing_windows": 0, "baseline_db": -69
   },
   "exported_at": 1800000000,
+  "context_basis": "reported_timestamp_and_bin_center",
   "radio_context": [
     { "id": "Bridge-1", "medium": "FSK", "measured_at": 1799999992, "window_s": 10,
       "center_hz": 2437000000, "bandwidth_hz": 2000000, "metrics": { "snr_db": 14 } }
@@ -909,6 +910,8 @@
       }
       if (mode === 'review' && type.endsWith('/export_rise')) return {
         ...example, kind: 'rf_rise_evidence', version: 1, evidence_id: rise.evidence_id, rise,
+        radio_context: scenario.conflictingWindow
+          ? [{ ...example.radio_context[0], window_s: 9 }] : example.radio_context,
         spectrum: { start_hz: 2433000000, step_hz: 500000, unit: 'dBFS',
           values_db: [-78, -74, -71, -70, -72, -68, -63, -51, -46, -53, -67, -70, -72, -70, -75, -74, -76],
           reference_db: [-76, -73, -71, -72, -71, -70, -72, -70, -69, -71, -71, -73, -72, -70, -75, -74, -76] },
