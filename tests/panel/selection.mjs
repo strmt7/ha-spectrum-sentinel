@@ -234,7 +234,7 @@ test('a single channel cannot take over a different pinned airtime frequency', a
   radio.survey = [channels[1]];
   await advance(1);
   assert.ok(get('wifi-airtime-control').hidden);
-  assert.match(get('wifi-airtime-note').textContent, /2,?437 MHz/);
+  assert.match(get('wifi-airtime-note').textContent, /2,?437\u00a0MHz/);
   assert.equal(bars.querySelector('meter').value, 101);
   radio.survey = [channels[0]];
   await advance(1);
@@ -244,7 +244,7 @@ test('a single channel cannot take over a different pinned airtime frequency', a
   assert.equal(requests.length, before);
   assert.ok(get('wifi-airtime-control').hidden);
   assert.equal(root.activeElement, get('wifi-airtime-title'));
-  assert.match(get('wifi-airtime-note').textContent, /2,?412 MHz/);
+  assert.match(get('wifi-airtime-note').textContent, /2,?412\u00a0MHz/);
   assert.equal(bars.querySelector('meter').value, 100);
   radio.survey = [];
   radio.airtime_by_channel = channels;
@@ -274,7 +274,57 @@ test('a named Overview frequency replaces an earlier choice on that interface', 
   action.click();
   assert.equal(get('wifi-select').value, 'office:wifi0');
   assert.equal(get('wifi-airtime-bars').querySelector('meter').value, 100);
-  assert.match(get('wifi-airtime-note').textContent, /2,?412 MHz/);
+  assert.match(get('wifi-airtime-note').textContent, /2,?412\u00a0MHz/);
+});
+
+test('Wi-Fi timing updates the visual and spoken intervals without replacing meters', async t => {
+  const data = wifiFixture();
+  const [source] = data.wifi_sources;
+  const [radio] = source.interfaces;
+  source.interfaces = [radio];
+  radio.channels = [];
+  radio.radio_times_ms = { elapsed: 1000, rx: 30 };
+  const reading = radio.airtime_by_channel[0];
+  const { advance } = controlTimers(t);
+  const { root } = mount(t, () => data, {}, false, 'sources');
+  await tick();
+  const ids = ['overview-wifi-bars', 'wifi-airtime-bars', 'wifi-radio-bars'];
+  const lists = ids.map(id => root.getElementById(id));
+  const meters = lists.map(list => list.querySelector('meter'));
+  const changes = [];
+  const watch = new dom.window.MutationObserver(records => changes.push(...records));
+  t.after(() => watch.disconnect());
+  for (const list of lists) watch.observe(list, { childList: true, attributes: true, subtree: true });
+  root.getElementById('tab-overview').click();
+  root.getElementById('tab-sources').click();
+  await advance(1);
+  for (const [i, list] of lists.entries()) assert.equal(list.querySelector('meter'), meters[i], ids[i]);
+  assert.equal(changes.length, 0);
+  reading.airtime_ms = { active: 50, rx: 0 };
+  radio.radio_times_ms = { elapsed: 1500, rx: 1250 };
+  await advance(1);
+  for (const [i, list] of lists.entries()) {
+    const meter = list.querySelector('meter');
+    assert.equal(meter, meters[i]);
+    assert.equal(meter.value, i === 2 ? 1250 : 0);
+    assert.equal(meter.max, i === 2 ? 1500 : 50);
+    assert.equal(meter.nextElementSibling.textContent, i === 2 ? '1.25 s' : '0 ms');
+    assert.equal(meter.getAttribute('aria-valuetext'), i === 2 ? '1.25 s in 1.5 s elapsed' : '0 ms of 50 ms active');
+  }
+  reading.airtime_ms = { active: 70, tx: 45 };
+  assert.ok(changes.length > 0);
+  await advance(1);
+  for (const list of lists.slice(0, 2)) {
+    assert.equal(list.querySelector('meter').getAttribute('aria-label'), 'Transmitting on this channel');
+    assert.doesNotMatch(list.textContent, /Receiving/);
+  }
+  delete radio.airtime_by_channel;
+  await advance(1);
+  assert.equal(lists[0].querySelector('meter').getAttribute('aria-label'), 'Receiving for the whole radio');
+  assert.equal(lists[1].childElementCount, 0);
+  source.state = 'stale';
+  await advance(1);
+  assert.ok(lists.every(list => !list.childElementCount));
 });
 
 test('single-channel iw reports require an unambiguous frequency and supported timers', async t => {

@@ -3735,7 +3735,7 @@ delete window.radioSwap;
 const get = id => root.getElementById(id);
 requestAnimationFrame(() => {
   const radio = retune ? 'Home Assistant:Radio 3' : 'Home Assistant:Radio 1';
-  const chart = retune ? !get('wifi-airtime').hidden && get('wifi-airtime-note').textContent.includes('5,955 MHz') &&
+  const chart = retune ? !get('wifi-airtime').hidden && get('wifi-airtime-note').textContent.includes('5,955\u00a0MHz') &&
     get('wifi-airtime-bars').querySelector('meter')?.value === 421 : !get('wifi-radio').hidden;
   if (root.activeElement !== get('wifi-title') || get('wifi-select').value !== radio || !chart) return done(false);
   scenario[retune ? 'retune' : 'swap'] = false;
@@ -10914,9 +10914,14 @@ return root.activeElement === root.querySelector('.prepare-evidence') &&
           get('wifi-airtime').scrollIntoView({block:'center', behavior:'instant'});
           const style = getComputedStyle(title);
           const ring = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
+          const frequency = note.textContent.match(/915[.,]005\u00a0MHz/);
+          if (!frequency) return false;
+          const range = document.createRange();
+          range.setStart(note.firstChild, frequency.index);
+          range.setEnd(note.firstChild, frequency.index + frequency[0].length);
           return root.activeElement === title && get('wifi-airtime-control').hidden &&
             get('wifi-airtime-bars').querySelector('meter')?.value === 0 &&
-            /915[.,]005 MHz/.test(note.textContent) && ring > 0 &&
+            range.getClientRects().length === 1 && ring > 0 &&
             title.getBoundingClientRect().bottom + ring < note.getBoundingClientRect().top &&
             document.documentElement.scrollWidth <= innerWidth + 1;
         """,

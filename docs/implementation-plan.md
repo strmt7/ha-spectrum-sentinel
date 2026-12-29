@@ -281,6 +281,23 @@ checking the destination of each shortcut. A sixth case checks that a
 new press on a named frequency overrides an earlier selection. Inspect
 `wifi-airtime-single-phone.png` after choosing the remaining 915.005 MHz
 channel with the keyboard. Its reported receive time is zero.
+[Chrome at 4adec92](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52520608425/job/162488818387)
+passed the pointer and keyboard checks. The focus outline cleared the
+note but the unit wrapped to the next line. Keep the frequency together
+and check the rendered text range. Compare refresh work on Overview and
+Sources with unchanged readings, a changing interval, zero and expiry.
+Repeat the paired four-adapter check with 16 channels per adapter. Use
+the number of replaced meters and requests alongside elapsed time.
+The [timing test](../tests/panel/selection.mjs) caught a replaced meter
+on the first unchanged poll. It now checks both charts and whole-radio
+timing, including the values read by assistive technology. On Windows,
+two paired Node 26.15.1 runs in reverse order varied the last channel’s
+receive time over 60 polls. Each run sent 61 requests including setup.
+All four original meters stayed connected across all 60 polls after the
+change. None survived the first poll at 4adec92. After 20 warmups the
+two medians moved from 20.36 and 20.16 ms to 19.71 and 19.21 ms.
+This small difference in a simulated DOM cannot establish a speedup
+inside Home Assistant.
 
 Keep release and upstream review separate.
 The next work is a quality review of the app and repository. Use the

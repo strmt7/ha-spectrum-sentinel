@@ -6704,20 +6704,43 @@
     const interval = channel ? ' of ' + duration + ' active' : ' in ' + duration + ' elapsed';
     const marks = rows.map(({ label, value }) => {
       const detail = wifiDuration(fmt, value);
-      const row = meterRow(label, value, total, detail);
-      const meter = row.querySelector('meter');
-      meter.setAttribute('aria-label', label + scope);
-      meter.setAttribute('aria-valuetext', detail + interval);
-      return row;
+      return { label, value, total, detail, name: label + scope, spoken: detail + interval };
     });
     const overlap = rows.length > 1 ? ' Times can overlap.' : '';
-    const activity = frequency == null ? ' active on this channel.' : ' active at ' + fmt.fine(frequency) + ' MHz.';
+    const activity = frequency == null ? ' active on this channel.' : ' active at ' + fmt.fine(frequency) + '\u00a0MHz.';
     return {
       title: channel ? 'Channel activity' : 'Radio activity',
       note: duration + (channel ? activity : ' between checks.') + overlap,
       marks,
     };
   }
+
+  // The preview also hosts inventory and signal rows. Reuse only timing
+  // meters with the same activity and scope in the same position.
+  function renderTiming(list, marks = []) {
+    const same = list.childElementCount === marks.length && marks.every(({ name }, i) => {
+      const meter = list.children[i].children[1];
+      return meter?.localName === 'meter' && meter.getAttribute('aria-label') === name;
+    });
+    if (!same) {
+      list.replaceChildren(...marks.map(({ label, value, total, detail, name, spoken }) => {
+        const row = meterRow(label, value, total, detail);
+        const meter = row.children[1];
+        meter.setAttribute('aria-label', name);
+        meter.setAttribute('aria-valuetext', spoken);
+        return row;
+      }));
+      return;
+    }
+    marks.forEach(({ value, total, detail, spoken }, i) => {
+      const meter = list.children[i].children[1];
+      if (meter.max !== total) meter.max = total;
+      if (meter.getAttribute('value') !== String(value)) meter.value = value;
+      if (meter.nextElementSibling.textContent !== detail) meter.nextElementSibling.textContent = detail;
+      if (meter.getAttribute('aria-valuetext') !== spoken) meter.setAttribute('aria-valuetext', spoken);
+    });
+  }
+
   const busyIssues = new Map([
     ['unknown_identity', 'Can’t match readings to this adapter without a stable ID.'],
     ['baseline', 'Waiting for a second reading.'],
@@ -12493,7 +12516,7 @@
       this.#text('wifi-airtime-note', chart?.note ?? (current
         ? 'No airtime reading for ' + current.label + '.'
         : this.#fmt.fine(frequency) + ' MHz is no longer in this report. Choose another frequency or wait for it to return.'));
-      this.$('wifi-airtime-bars').replaceChildren(...(chart?.marks ?? []));
+      renderTiming(this.$('wifi-airtime-bars'), chart?.marks);
     }
 
     #wifiTiming(id, reading, frequency) {
@@ -12502,7 +12525,7 @@
       this.#text(id + '-title', chart?.title ?? '');
       const shared = reading?.elapsed ? ' Several interfaces can share this radio.' : '';
       this.#text(id + '-note', chart ? chart.note + shared : '');
-      this.$(id + '-bars').replaceChildren(...(chart?.marks ?? []));
+      renderTiming(this.$(id + '-bars'), chart?.marks);
     }
 
     #wifiLimits(observed, bands) {
@@ -13143,7 +13166,8 @@
       this.#channelLists.delete(list);
       const focused = this.shadowRoot.activeElement;
       const restore = list.contains(focused);
-      list.replaceChildren(...marks);
+      if (kind === 'airtime') renderTiming(list, marks);
+      else list.replaceChildren(...marks);
       if (restore) {
         (matchingBandButton(list, focused) ?? this.$('go-sources')).focus();
       }
