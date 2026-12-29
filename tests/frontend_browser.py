@@ -236,6 +236,15 @@ def exercise(origin, session, output):
                 locate("overview")
                 locate("settings", "point")
                 capture("overview")
+                press("latest")
+                locate("event")
+                capture("event")
+                if not desktop:
+                    press("views")
+                    locate("overview-tab", "point")
+                    capture("views")
+                press("overview-tab")
+                locate("overview")
                 if not desktop:
                     press("menu")
                     locate("current-sidebar", "point")
@@ -274,7 +283,9 @@ def exercise(origin, session, output):
                     press("sidebar")
                     locate("overview")
                 else:
-                    post("/back", {})
+                    # Let Home Assistant finish closing the dialog and use
+                    # its own back navigation, including the dialog history.
+                    press("back")
                     locate("reset")
                 capture("returned")
             except Exception:

@@ -7,6 +7,9 @@ Assistant when prompted. A restart or a change to data sources clears
 the panel’s in-memory history and restarts baseline learning. Renaming
 the integration or saving unchanged settings keeps your events.
 
+- Overview shows the latest recorded power rise, its receiver and the
+  time it happened. Open it in **Events** without losing a file you’ve
+  already prepared.
 - After setup, Home Assistant no longer offers to add a second hub.
   Use the gear next to Spectrum Observatory to change its settings.
 - When you reopen settings, **External receivers** and **Signal sensors**

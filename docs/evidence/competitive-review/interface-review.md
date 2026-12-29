@@ -27,6 +27,24 @@ The table count describes entries. The counts on Overview describe
 the data for each source. Check both at narrow and wide
 [workspace widths](https://contributors.home-assistant.io/design/foundations/layout/).
 
+## From a power reading to its history
+
+The [installed panel](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52597379459/job/162754120857)
+showed a sustained rise beside a signal sensor, with no way to tell
+which receiver saw the rise. [Home Assistant Activity](https://www.home-assistant.io/integrations/logbook/)
+puts new events first and remembers filters. [Google Home Activity](https://support.google.com/googlehome/answer/9691801)
+also makes clearing filters a deliberate choice. Home Assistant’s
+[Event entity](https://www.home-assistant.io/integrations/event/) gives an
+event a time, which matters when a measurement has since changed.
+
+Keep the recorded rise, frequency, receiver and time together. The
+current alert can clear independently. Follow the newest arrival by
+its event ID and name the filter change before it happens. Keep any
+prepared download. Check [focus order](https://www.w3.org/WAI/WCAG22/Understanding/focus-order.html)
+and [cancellation](https://www.w3.org/WAI/WCAG22/Understanding/pointer-cancellation.html)
+when the next arrival replaces a pressed button. Omit the shortcut
+when the latest event has no unique ID.
+
 ## Setup and navigation
 
 The [Home Assistant table controls](https://www.home-assistant.io/docs/organizing/tables/)

@@ -339,7 +339,14 @@ panel bounds together before using the touch controls. The
 [phone run](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52595420920/job/162747387402)
 then opened the drawer but stayed on the current page. Go to Home
 Assistant Settings and return to the panel through the drawer before
-testing a change to the sensor switch.
+testing a change to the sensor switch. At
+[c4f46a6](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52597379459/job/162754120857)
+the phone completed that change. Core confirmed the reset, but browser
+Back immediately after **Finish** left the integration page open.
+Check the visible Home Assistant Back button after the dialog closes.
+Before saving, open the latest rise from Overview at both widths. Verify
+the focused row matches the event, unchanged settings keep it, and
+disabling the sensor removes both the reading and the old event.
 
 **Opening a source.** The 80cc2f2 phone capture showed Bluetooth setup
 above the requested signal. Its desktop counterpart put a working

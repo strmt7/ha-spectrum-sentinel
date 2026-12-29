@@ -1167,7 +1167,9 @@ and [options flow](https://github.com/home-assistant/frontend/blob/20261125.7/sr
    covered the panel. Check that the only pending change is the new
    test home's listener going from unset to IPv4 loopback. Confirm that
    change in the dialog. Stop on any other configuration.
-2. Open Settings. Require the existing entry's **Configure** button
+2. Open **Latest power event** from Overview. Verify the focused
+   Events row matches the recorded ID and fits inside the viewport.
+   Return to Overview. Open Settings. Require the existing entry's **Configure** button
    and no **Add hub** action. Home Assistant uses
    [`single_config_entry`](https://contributors.home-assistant.io/blog/2024/02/26/single-instance-only-manifest-option/)
    to hide the extra action. The [Core check](../tests/ha_fixture.py)
@@ -1186,7 +1188,10 @@ and [options flow](https://github.com/home-assistant/frontend/blob/20261125.7/sr
    the checks by touch. Disable signal strength and submit. Inspect the
    saved options and verify that only this switch changed. Check that
    the old event has gone and the selected sensor remains saved. Use
-   Back to return to the panel without the old signal.
+   Home Assistant’s [Back action](https://github.com/home-assistant/frontend/blob/20261125.7/src/common/navigate.ts#L284-L299)
+   after the dialog closes. Require the panel without either the old
+   signal or the event preview. Separately, hold Space across a new
+   event at 320 px with large text. Only a fresh press should open it.
 
 Run this only in the hosted job. Core runs as a non-root user with
 [loopback only](https://docs.docker.com/engine/network/drivers/none/).

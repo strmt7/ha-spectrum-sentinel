@@ -1581,6 +1581,20 @@
       #sensor-preview meter::-moz-meter-bar { background: var(--positive); }
       .section-note { margin-top: 4px; font-size: var(--note); }
       .overview-layout { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(290px, 1fr); gap: 16px; align-items: start; }
+      .overview-primary { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: inherit; }
+      [data-adapter-help] .overview-primary { display: none; }
+      #latest-event {
+        display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+        gap: 12px 20px; overflow-wrap: anywhere;
+      }
+      #latest-event > div { flex: 1 1 18rem; min-width: 0; }
+      #latest-event .numeric {
+        display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; margin-block: 8px 4px;
+      }
+      #latest-event strong { font-size: var(--heading); color: var(--wave); letter-spacing: -.025em; }
+      #latest-event .muted { display: flex; flex-wrap: wrap; column-gap: 12px; }
+      #latest-event bdi { color: var(--ink); }
+      #latest-event button { color: var(--wave); }
       .sheet {
         min-width: 0; background: var(--panel); border: 1px solid var(--line);
         border-radius: var(--radius); padding: var(--inset);
@@ -3215,6 +3229,8 @@
           <button id="go-sources" class="secondary" type="button" data-target="coverage-title">View data sources</button>
         </div>
         <div class="overview-layout">
+          <div class="overview-primary">
+          <section class="sheet" id="latest-event" hidden></section>
           <section class="sheet activity-sheet" id="activity-sheet" aria-labelledby="trend-title">
             <h2 id="trend-title">Nearby activity</h2><p id="trend-note" class="muted section-note"></p>
             <div id="overview-setup-pages" class="overview-pages" role="group" aria-label="Integration status" hidden></div>
@@ -3292,6 +3308,7 @@
               <dl id="sensor-outages" hidden></dl>
             </div>
           </section>
+          </div>
           <aside class="source-roster" id="source-roster" aria-labelledby="roster-title">
             <div class="sheet">
             <div class="roster-heading"><h2 id="roster-title">Sources</h2><span id="roster-update" class="muted" hidden></span></div>
@@ -10773,9 +10790,12 @@
     static size = 4;
     #receiver = '';
     #records = new WeakMap();
+    #latestKey;
+    #latestFormat;
 
     constructor(root, fmt, current, review) {
       this.fmt = fmt;
+      this.preview = root.getElementById('latest-event');
       this.table = root.getElementById('rises-table');
       this.body = root.getElementById('rises-rows');
       this.body.addEventListener('click', event => {
@@ -10805,6 +10825,55 @@
           });
         }
       }
+    }
+
+    // Runtime supplies newest first. Show the recorded increase and time,
+    // independently of the current alarm and the live receiver's peak.
+    updatePreview(rows, receiver) {
+      const row = rows[0];
+      const stamp = row && this.fmt.stamp(row.measured_at, this.fmt.dated, '');
+      const valid = stamp && hasEvidence(row) && typeof row.source === 'string' && row.source &&
+        Number.isFinite(row.rise_db) && row.rise_db > 0 && Number.isFinite(row.frequency_hz) && row.frequency_hz > 0 &&
+        !rows.some((item, index) => index > 0 && item.evidence_id === row.evidence_id);
+      const label = valid && receiver && receiver !== row.source ? 'Show all events' : 'View in Events';
+      const key = valid ? JSON.stringify([row.evidence_id, row.source, row.measured_at, row.frequency_hz,
+        row.rise_db, ...recordedFields.map(field => row[field]), label]) : undefined;
+      const card = this.preview;
+      const same = key === this.#latestKey;
+      if (same && (!valid || this.#latestFormat === this.fmt.short)) return;
+      const root = card.getRootNode();
+      const focused = card.contains(root.activeElement);
+      this.#latestKey = key;
+      this.#latestFormat = this.fmt.short;
+      card.hidden = !valid;
+      if (!valid) {
+        card.removeAttribute('aria-labelledby');
+        card.replaceChildren();
+      } else {
+        const info = element('div', '');
+        info.id = 'latest-event-detail';
+        const title = element('h2', 'Latest power event');
+        title.id = 'latest-event-title';
+        card.setAttribute('aria-labelledby', title.id);
+        const reading = element('p', '');
+        reading.className = 'numeric';
+        reading.append(element('strong', '+' + this.fmt.num(row.rise_db) + ' dB'),
+          element('span', 'above baseline at ' + this.fmt.mhz(row.frequency_hz)));
+        const origin = element('p', '');
+        origin.className = 'muted';
+        origin.append(element('bdi', row.source), element('time', stamp));
+        info.append(title, reading, origin);
+        if (same) card.firstElementChild.replaceWith(info);
+        else {
+          const button = element('button', label);
+          button.type = 'button';
+          button.value = row.evidence_id;
+          button.setAttribute('aria-describedby', info.id);
+          card.replaceChildren(info, button);
+        }
+      }
+      // Replacing a pressed button must never activate the incoming event.
+      if (focused && !same) root.getElementById('overview-title').focus();
     }
 
     render(rows, showExport, headers, active) {
@@ -11339,6 +11408,19 @@
         this.#rises(this.#data, true, this.#data.power_sources, source);
         this.$('rises-table').scrollTop = 0;
       };
+      this.$('latest-event').addEventListener('click', event => {
+        const button = event.target.closest('button');
+        if (!button || !this.#currentReading(button)) return;
+        const latest = this.#data.recent_rises?.[0];
+        if (!latest || latest.evidence_id !== button.value) return;
+        this.#showPage('events');
+        filterEvents(this.#eventPages.receiver === latest.source ? latest.source : '');
+        const action = this.$('rises-rows').firstElementChild?.querySelector('.prepare-evidence');
+        if (action?.dataset.evidenceId !== latest.evidence_id) return;
+        this.#eventPages.reveal(action);
+        action.focus({ preventScroll: true });
+        action.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+      });
       this.#bindChoice('event-receiver', () => this.#eventPages.receiver, filterEvents);
       this.$('events-all').addEventListener('click', ({ currentTarget }) => {
         if (!this.#currentReading(currentTarget)) return;
@@ -14839,6 +14921,7 @@
         return;
       }
       this.#risesKey = key;
+      this.#eventPages.updatePreview(this.#evidenceViewer ? all : [], selected);
       const table = this.$('rises-table');
       const empty = this.$('rises-empty');
       const body = this.$('rises-rows');

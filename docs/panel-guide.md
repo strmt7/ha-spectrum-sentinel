@@ -407,6 +407,13 @@ For help importing a recording, see [wideband surveys](receiver-guide.md#wideban
 
 ## Events
 
+On **Overview**, **Latest power event** shows the last rise the panel
+received, even after the power has dropped. Check the time and receiver.
+Choose **View in Events** to go straight to that row. If you filtered
+the list to a different receiver, **Show all events** clears that
+filter. Any file you’ve already prepared stays open. Preparing a
+different event replaces it.
+
 **This is not an alarm system or a jammer detector.** A sustained rise is
 evidence that the received power changed on the measured frequencies. It does
 not identify a transmitter, establish intent, or prove an intrusion. An

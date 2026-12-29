@@ -5950,6 +5950,73 @@ return root.activeElement === root.getElementById('tab-' + page) &&
     print(f"PASS: Events changed shortcuts without redirecting a held key at {width}px")
 
 
+def check_latest_event(post):
+    """Release Space after a new event arrives, then open it deliberately."""
+
+    def frame(script):
+        return post(
+            "/execute/async",
+            {
+                "script": """
+const done = arguments[0];
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+(async () => {
+"""
+                + script
+                + "})();",
+                "args": [],
+            },
+        )
+
+    if not frame("""
+const scenario = {fullHistory:true};
+const root = loadFixture('review', true, scenario).shadowRoot;
+const get = id => root.getElementById(id);
+window.eventPreview = {scenario, get, root};
+await document.fonts.ready;
+await frame();
+const card = get('latest-event'), button = card.querySelector('button');
+button?.focus();
+const bounds = card.getBoundingClientRect();
+done(root.activeElement === button && button.value === 'a'.repeat(32) && button.offsetHeight >= 44 &&
+  card.scrollWidth <= card.clientWidth + 1 && bounds.left >= 0 && bounds.right <= innerWidth);
+"""):
+        raise AssertionError("Latest event does not fit at 320px with large text")
+    send_keys(post, [("keyDown", "\ue00d")])
+    try:
+        stayed = frame("""
+const {scenario, get, root} = window.eventPreview;
+scenario.arrival = true;
+get('refresh').click();
+await frame();
+await frame();
+done(root.activeElement === get('overview-title') && get('page-events').hidden);
+""")
+    finally:
+        send_keys(post, [("keyUp", "\ue00d")])
+    if not stayed or not frame("""
+const {get, root} = window.eventPreview;
+await frame();
+const next = get('latest-event').querySelector('button');
+next?.focus();
+done(get('page-events').hidden && root.activeElement === next && next.value === 'b'.repeat(32));
+"""):
+        raise AssertionError("A held key followed the incoming event")
+    press_key(post, "\ue007")
+    if not frame("""
+const {get, root} = window.eventPreview;
+delete window.eventPreview;
+await frame();
+const button = get('rises-rows').querySelector('.prepare-evidence');
+const box = button.getBoundingClientRect();
+done(root.activeElement === button && !get('page-events').hidden &&
+  button.dataset.evidenceId === 'b'.repeat(32) && !button.closest('[hidden]') &&
+  box.top >= document.querySelector('.fixture').getBoundingClientRect().bottom &&
+  box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth);
+"""):
+        raise AssertionError("Enter did not reveal the new event")
+
+
 def check_event_pages(root, session, post, output, width, height):
     """Page by keyboard at both ends, including the final event in a full history."""
     if not post(
@@ -15196,6 +15263,7 @@ requestAnimationFrame(() => {
         output / "events-large-text-phone.png", screenshot(root, session, 320, 1080)
     )
     check_event_filter(root, session, post, output)
+    check_latest_event(post)
     check_event_pages(root, session, post, output, 320, 1080)
     check_review_actions(root, session, post, output)
     check_review_conflict(root, session, post, output)

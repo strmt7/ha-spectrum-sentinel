@@ -230,6 +230,121 @@ async function filteredReview(t) {
   return { ...panel, get, checkReview, revoked, events, other, picker, choose, refresh: () => advance(1) };
 }
 
+test('latest power event opens the exact row without replacing a filtered review or downloading', async t => {
+  const { get, root, requests, picker, other, checkReview, revoked } = await filteredReview(t);
+  get('tab-overview').click();
+  checkReview();
+  const card = get('latest-event');
+  assert.equal(card.closest('[hidden]'), null);
+  assert.equal(card.querySelector('bdi').textContent, other.source);
+  assert.equal(card.querySelector('h2').textContent, 'Latest power event');
+  assert.match(card.textContent, /\+24 dB/);
+  assert.match(card.textContent, /2,?440 MHz/);
+  assert.equal(card.querySelector('time').textContent, get('rises-rows').rows[0].cells[0].textContent);
+  assert.doesNotMatch(card.textContent, /live|current|interference|attack/i);
+  const latest = card.querySelector('button');
+  assert.equal(get(latest.getAttribute('aria-describedby')), card.firstElementChild);
+  assert.equal(get(card.getAttribute('aria-labelledby')), card.querySelector('h2'));
+  assert.equal(latest.textContent, 'Show all events');
+  latest.click();
+  assert.ok(get('page-overview').hidden && !get('page-events').hidden);
+  assert.equal(picker.value, '');
+  assert.equal(root.activeElement.dataset.evidenceId, other.evidence_id);
+  assert.equal(root.activeElement.closest('[hidden]'), null);
+  assert.equal(get('evidence-save').href, 'blob:chosen');
+  assert.deepEqual(revoked, []);
+  assert.equal(requests.length, 2);
+});
+
+test('latest power event brings a matching filter back to page one', async t => {
+  const records = Array.from({length: 6}, (_, i) =>
+    ({ ...exportRise, evidence_id: String(i).repeat(32), measured_at: empty.at - i }));
+  const { root, requests } = mount(t, () => ({ ...empty, recent_rises: [...records,
+    {...exportRise, source: 'other', measured_at: empty.at - 10}] }), {}, false, 'events');
+  const get = id => root.getElementById(id);
+  await tick();
+  const picker = get('event-receiver');
+  picker.value = exportRise.source;
+  picker.dispatchEvent(new dom.window.Event('change'));
+  get('event-pages').lastElementChild.click();
+  assert.ok(get('rises-rows').rows[0].hidden);
+  get('tab-overview').click();
+  const open = get('latest-event').querySelector('button');
+  assert.equal(open.textContent, 'View in Events');
+  open.click();
+  assert.equal(picker.value, exportRise.source);
+  assert.equal(root.activeElement.dataset.evidenceId, records[0].evidence_id);
+  assert.equal(root.activeElement.closest('[hidden]'), null);
+  assert.equal(requests.length, 1);
+});
+
+test('latest power event keeps focus through a context update and retires a press on replacement', async t => {
+  const { advance } = controlTimers(t);
+  const first = { ...exportRise, source: 'rx-01' };
+  const newer = { ...first, evidence_id: 'c'.repeat(32), source: 'rx-02', rise_db: 15 };
+  const records = [first];
+  const { root, setViewer, requests } = mount(t, () => ({ ...empty, recent_rises: structuredClone(records) }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const card = get('latest-event');
+  const original = card.querySelector('button');
+  const detail = card.firstElementChild;
+  original.focus();
+  first.radio_context = [{id:'room',medium:'FSK'}];
+  await advance(1);
+  assert.equal(root.activeElement, original);
+  assert.equal(card.firstElementChild, detail);
+  records.unshift(newer);
+  await advance(1);
+  assert.ok(!original.isConnected);
+  assert.equal(root.activeElement, get('overview-title'));
+  assert.match(card.textContent, /rx-02/);
+  original.click();
+  assert.ok(get('page-events').hidden);
+  const next = card.querySelector('button');
+  next.focus();
+  newer.frequency_hz += 1000;
+  await advance(1);
+  assert.ok(!next.isConnected);
+  next.click();
+  assert.ok(get('page-events').hidden);
+  card.querySelector('button').focus();
+  records.unshift({...newer});
+  await advance(1);
+  assert.ok(card.hidden && !card.textContent.trim());
+  assert.ok(!card.hasAttribute('aria-labelledby'));
+  assert.equal(root.activeElement, get('overview-title'));
+  records.splice(0, 2);
+  await advance(1);
+  assert.ok(!card.hidden);
+  setViewer({id:'another-viewer',is_admin:false});
+  assert.ok(card.hidden && !card.textContent.trim());
+  assert.equal(requests.length, 6);
+});
+
+test('latest power event does not substitute an older event or act on an overdue snapshot', async t => {
+  const { advance } = controlTimers(t);
+  let time = 0;
+  t.mock.method(performance, 'now', () => time);
+  const latest = { ...exportRise, evidence_id: undefined, source: 'legacy' };
+  const { root, requests } = mount(t, () => ({ ...empty, recent_rises: [latest, exportRise] }));
+  await tick();
+  const get = id => root.getElementById(id);
+  const card = get('latest-event');
+  assert.ok(card.hidden && !card.textContent.trim());
+  latest.evidence_id = 'e'.repeat(32);
+  await advance(1);
+  const button = card.querySelector('button');
+  button.focus();
+  time = 8001;
+  button.click();
+  assert.ok(get('readings').hidden && get('page-events').hidden);
+  assert.equal(requests.length, 2);
+  await advance(1);
+  assert.equal(root.activeElement, get('tab-overview'));
+  assert.equal(requests.length, 3);
+});
+
 test('a refresh never discards a prepared event file for an unconfirmed receiver', async t => {
   const { picker, events, other, checkReview, refresh, get, choose, revoked, requests } = await filteredReview(t);
   picker.value = other.source;

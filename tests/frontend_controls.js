@@ -72,10 +72,13 @@ function frontendControl(step, action, width) {
         if (!root || !visible(settings()) || !visible(root.getElementById("page-overview"))) return null;
         const sensor = root.querySelector("#sensor-readings meter");
         const status = root.getElementById("signal-status");
+        const card = root.getElementById("latest-event");
         const ready = step === "reset" ?
           !sensor && !root.getElementById("workspace-body").hidden &&
+            card.hidden && !card.textContent.trim() &&
             status.textContent !== "Sustained power rise" && root.textContent.includes("legacy-option") :
-          visible(sensor) && sensor.value === -64;
+          visible(sensor) && sensor.value === -64 && visible(card.querySelector("button")) &&
+            card.querySelector("bdi")?.textContent === "legacy-option" && card.scrollWidth <= card.clientWidth + 1;
         if (!ready) return null;
         // Home Assistant collapses the sidebar after the viewport changes.
         // Require the new width, drawer button and panel bounds together.
@@ -84,6 +87,21 @@ function frontendControl(step, action, width) {
             (width === 360 && !menu)) return null;
         return settings();
       }
+      case "latest":
+        return panel()?.querySelector("#latest-event button");
+      case "event": {
+        const root = panel();
+        const row = root?.querySelector("#rises-rows .prepare-evidence");
+        if (!row || row !== root.activeElement ||
+            row.dataset.evidenceId !== root.querySelector("#latest-event button")?.value) return null;
+        const box = row.getBoundingClientRect();
+        return box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth ? row : null;
+      }
+      case "views":
+        return panel()?.getElementById("views-all");
+      case "overview-tab":
+        return width === 360 ? panel()?.querySelector('#view-list button[value="overview"]')
+          : panel()?.getElementById("tab-overview");
       case "menu":
         return menu();
       case "current-sidebar":
@@ -96,6 +114,11 @@ function frontendControl(step, action, width) {
         return find("#sidebar-panel-spectrum-observatory:not(.selected)", visible);
       case "settings":
         return settings();
+      case "back": {
+        const page = find("ha-config-integration-page");
+        const back = inside(page, "ha-icon-button-arrow-prev");
+        return inside(back, "ha-icon-button");
+      }
       case "configure": {
         const page = find("ha-config-integration-page");
         if (!page) return null;
