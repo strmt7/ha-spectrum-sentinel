@@ -58,6 +58,17 @@ controller or Matter server search uses the source name even when another
 row contains that number in a channel, reading or count. Include legacy
 reports with multiple Matter servers and repeat after a refresh.
 
+The [327b22a browser run](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52481751106/job/162357784255)
+confirmed alignment and keyboard selection. Its `mesh-search-phone` capture
+shows a separate problem. Searching for channel 11 returns one report
+with two channels. The overall signal follows channel 11, even though
+the older report has no per-channel signal. Mark the matching channel
+and explain which readings apply. Recheck filters after a new reading,
+loss of a channel, a change to another channel and clearing the search.
+The [first pass](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52481751106)
+passed all four upgrades and rollbacks. The 327 archive files matched
+GitHub. Repeat on the revision with the new channel labels.
+
 Keep release and upstream review separate.
 The next work is a quality review of the app and repository. Use the
 [review order below](#quality-review) before further feature work. The

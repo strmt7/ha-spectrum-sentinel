@@ -13423,9 +13423,19 @@ const root = document.querySelector('spectrum-observatory-panel').shadowRoot;
 const table = root.getElementById('paths-table');
 const rows = table.querySelectorAll('tbody tr:not([hidden])');
 const rect = table.getBoundingClientRect();
+const marked = table.querySelectorAll('[data-channel-match]');
+if (marked.length !== 1) return false;
+const label = marked[0].firstElementChild;
+const meter = marked[0].querySelector('meter');
+const note = root.getElementById('paths-note');
 return root.activeElement === table && rows.length === 1 &&
   rows[0].cells[0].firstChild.textContent === 'Matter server 2' &&
   rows[0].cells[1].textContent.includes('Matter · Wi-Fi') &&
+  label.textContent === 'Channel 11' && Number(getComputedStyle(label).fontWeight) >= 650 &&
+  label.getBoundingClientRect().right <= meter.getBoundingClientRect().left && meter.value === 1 &&
+  note.textContent.includes('No separate signal reading for channel 11.') &&
+  note.getBoundingClientRect().top > 24 && note.scrollWidth <= note.clientWidth + 1 &&
+  table.getAttribute('aria-describedby').split(' ').includes(note.id) &&
   table.scrollWidth <= table.clientWidth + 1 && rect.top > 24 && rect.bottom <= innerHeight;
 """,
             "args": [],

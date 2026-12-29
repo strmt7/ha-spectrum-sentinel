@@ -92,6 +92,11 @@ This works for displayed Matter channels, Zigbee network settings and
 numbered Z-Wave background readings. Add a name like `Thread` to narrow
 the results. A channel number can mean different things on each network.
 
+The report keeps the other channels in view. In a channel chart, the
+matching label appears in bold. Older Wi-Fi reports may show only an
+overall signal. Look above the search results for that notice or
+below a channel for a missing reading.
+
 For Matter Wi-Fi, try `channel 6 < -70 dBm` to find reports with a signal
 below −70 dBm on channel 6. Only a signal paired with that channel can
 match. An exact search like `channel 6 = -65 dBm` checks the displayed

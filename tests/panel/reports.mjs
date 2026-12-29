@@ -70,6 +70,50 @@ test('numbered Matter searches keep the chosen server through a refresh and old 
   assert.equal(requests.length, 3);
 });
 
+test('a channel search marks only its bar and explains unpaired Wi-Fi signals across refreshes', async t => {
+  const timers = controlTimers(t);
+  const wifi = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'matter_wifi', state: 'reported',
+    source: 'Matter server 1', channels: [1, 11], channel_nodes: [[1, 2], [11, 1]], channel_reports: 3,
+    rssi_dbm: [-81, -52], rssi_reports: 2 };
+  const thread = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'matter_thread', state: 'reported',
+    source: 'Matter server 1', channels: [11, 12], channel_nodes: [[11, 1], [12, 1]], channel_reports: 2 };
+  const { root, requests } = mount(t, () => ({ ...empty, receiver_paths: pathView(wifi, thread) }), {}, false, 'sources');
+  await tick();
+  const field = root.getElementById('path-filter');
+  const note = root.getElementById('paths-note');
+  const hits = () => [...root.querySelectorAll('[data-channel-match]')].map(bar => bar.firstElementChild.textContent);
+  search(field, 'channel 11');
+  assert.deepEqual(hits(), ['Channel 11', 'Channel 11']);
+  assert.match(note.textContent, /overall Wi-Fi signal/);
+  search(field, 'Wi-Fi channel 1');
+  assert.deepEqual(hits(), ['Channel 1']);
+  assert.match(note.textContent, /No separate signal reading for channel 1\./);
+  const mark = root.querySelector('[data-channel-match]');
+  await timers.advance(1);
+  assert.equal(root.querySelector('[data-channel-match]'), mark);
+  search(field, 'channel 1 < -70 dBm');
+  assert.deepEqual(hits(), []);
+  assert.ok(root.getElementById('paths-table').hidden);
+  wifi.channel_rssi_dbm = [[1, 2, -81, -52]];
+  await timers.advance(1);
+  assert.deepEqual(hits(), ['Channel 1']);
+  assert.doesNotMatch(note.textContent, /No separate|overall Wi-Fi/);
+  assert.match(note.textContent, /update at different times/);
+  search(field, 'channel 11');
+  assert.deepEqual(hits(), ['Channel 11', 'Channel 11']);
+  assert.match(root.querySelector('[data-channel-match]').textContent, /No matching signal reading/);
+  search(field, '');
+  assert.deepEqual(hits(), []);
+  search(field, 'channel 12');
+  assert.deepEqual(hits(), ['Channel 12']);
+  thread.channels = [11];
+  delete thread.channel_nodes;
+  await timers.advance(1);
+  assert.deepEqual(hits(), []);
+  assert.equal(root.activeElement, field);
+  assert.equal(requests.length, 4);
+});
+
 test('text search reads a report once and indexes the replacement even when its alias stays the same', async t => {
   const timers = controlTimers(t);
   const row = { kind: 'ble_scanner', scope: 'ha', basis: 'check', state: 'reported',

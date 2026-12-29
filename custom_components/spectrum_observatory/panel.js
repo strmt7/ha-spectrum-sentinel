@@ -1349,6 +1349,8 @@
       #mesh-preview .bar-list { grid-template-columns: minmax(0, 1.4fr) minmax(2rem, 1fr) auto; margin: 0; }
       #mesh-preview .matter-channels, .mesh-readings .matter-channels { grid-template-columns: minmax(0, max-content) minmax(2rem, 1fr) auto; margin: 0; }
       .mesh-readings .matter-channels ~ small { display: block; color: var(--muted); }
+      .matter-channels [data-channel-match] { background: var(--wash); }
+      .matter-channels [data-channel-match] > span:first-child { color: var(--wave); font-weight: 700; }
       .channel-signal {
         display: flex; grid-column: 1 / -1; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
         gap: 2px .5rem; margin-top: .2rem; color: var(--muted); font-size: var(--note);
@@ -4039,6 +4041,43 @@
     return text;
   }
 
+  function appendMeshReportReadings(tr, evidence, fmt, row) {
+    const readings = meshMeasurements(fmt, row);
+    let list;
+    if (readings.length) {
+      list = element('ul', '');
+      list.className = 'mesh-readings';
+      list.setAttribute('role', 'list');
+      appendMeshReadings(list, fmt, readings);
+      evidence.classList.add('mesh-evidence');
+      evidence.append(list);
+    }
+    // A Zigbee network can report a channel without any device measurements.
+    if (row.scope !== 'ha_mesh') return;
+    const matter = readings.find(item => item.term === 'channel');
+    const zigbee = zigbeeNetworkChannel(row);
+    const channels = zigbee === undefined ? matter?.channels : [zigbee];
+    const signals = matter?.distribution?.signals;
+    const dbm = readings.some(item => item.term === 'signal') ? [...row.rssi_dbm] : undefined;
+    if (!channels && !dbm) return;
+    for (const match of signals?.values() ?? []) dbm.push(...match.range);
+    // Empty pairs are an explicit result. Older reports can omit the field.
+    const unpaired = row.family === 'matter_wifi' && !!dbm && !signals;
+    // Only validated distributions render bars, in the same order as their channels.
+    const bars = matter?.distribution && !matter.distribution.single
+      ? list.querySelector('.matter-channels').children : undefined;
+    pathReadings.set(tr, { dbm, channels, signals, bars, unpaired });
+  }
+
+  function markReportChannel(readings, channel) {
+    if (!readings?.bars) return;
+    const next = channel === undefined ? undefined : readings.bars[readings.channels.indexOf(channel)];
+    if (next === readings.marked) return;
+    readings.marked?.removeAttribute('data-channel-match');
+    next?.setAttribute('data-channel-match', '');
+    readings.marked = next;
+  }
+
   function matchReportRows(rows, query, kinds, rotating) {
     const { terms } = query;
     const filtering = Boolean(terms.length || query.meshSource || query.level || query.connection ||
@@ -4048,7 +4087,7 @@
     const visible = new Set();
     const guides = new Map();
     const scanners = new Set();
-    let total = 0, signals = 0, gaps = 0, hasRelative = false, hasSelected = false, hasMissing = false;
+    let total = 0, signals = 0, gaps = 0, unpaired = 0, hasRelative = false, hasSelected = false, hasMissing = false;
     // Keep every available kind in the map, including those with no matches.
     // Count search hits before narrowing by group. Only visible rows supply notes and actions.
     for (const row of rows) {
@@ -4059,6 +4098,11 @@
       if (found) total++;
       const hidden = !found || (!!kinds && !kinds.includes(kind));
       if (row.hidden !== hidden) row.hidden = hidden;
+      if (kind === 'mesh_cache') {
+        const readings = pathReadings.get(row);
+        markReportChannel(readings, hidden ? undefined : query.channel);
+        if (!hidden && query.channel !== undefined && readings?.unpaired) unpaired++;
+      }
       const sensor = kind === 'ha_signal' || kind === 'ha_signal_db';
       if (sensor && row.hasAttribute('data-missing-sensor')) hasMissing = true;
       if (hidden) continue;
@@ -4077,7 +4121,7 @@
       }
     }
     return { matches, total, waitingForScanner, visible, guides, scanners,
-      signals, gaps, hasRelative, hasSelected, hasMissing };
+      signals, gaps, unpaired, hasRelative, hasSelected, hasMissing };
   }
 
   // Compare only with the row still mounted at this position. Never retain
@@ -14035,7 +14079,10 @@
         notes.push('“Up” means the Wi-Fi interface is enabled. It doesn’t tell you whether the adapter receives a signal.');
       }
       if (visible.has('mesh_cache')) {
-        notes.push('Mesh readings come from saved reports.');
+        if (result.unpaired && result.unpaired === count) {
+          notes.push('No separate signal reading for channel ' + this.#fmt.num(query.channel) + '. Signal covers the whole report.');
+        } else if (result.unpaired) notes.push('Some reports show only an overall Wi-Fi signal.');
+        else notes.push('Mesh readings come from saved reports.');
         if (table.querySelector('tr:not([hidden]) .channel-signal')) notes.push('A channel and its signal can update at different times.');
       }
       const signalsOnly = result.signals > 0 && result.signals + result.gaps === count;
@@ -14171,24 +14218,7 @@
           const channels = controller.find(group => group.kind === 'background')?.slots;
           if (row.scope === 'ha_mesh' && channels) pathReadings.set(tr, { channels });
         } else if (['zigbee', 'matter_thread', 'matter_wifi', 'matter_ethernet'].includes(row.family)) {
-          const readings = meshMeasurements(this.#fmt, row);
-          if (row.scope === 'ha_mesh') {
-            const matter = readings.find(item => item.term === 'channel');
-            const zigbee = zigbeeNetworkChannel(row);
-            const channels = zigbee === undefined ? matter?.channels : [zigbee];
-            const signals = matter?.distribution?.signals;
-            const dbm = readings.some(item => item.term === 'signal') ? [...row.rssi_dbm] : undefined;
-            for (const match of signals?.values() ?? []) dbm.push(...match.range);
-            if (channels || dbm) pathReadings.set(tr, { dbm, channels, signals });
-          }
-          if (readings.length) {
-            const list = element('ul', '');
-            list.className = 'mesh-readings';
-            list.setAttribute('role', 'list');
-            appendMeshReadings(list, this.#fmt, readings);
-            evidence.classList.add('mesh-evidence');
-            evidence.append(list);
-          }
+          appendMeshReportReadings(tr, evidence, this.#fmt, row);
           if (row.family === 'zigbee') {
             detail = [...zigbeeRoleSummary(this.#fmt, row), ...zigbeeSettings(this.#fmt, row)].join(' · ');
           }
