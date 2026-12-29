@@ -2447,6 +2447,19 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   await frame();
   if (lostFocus || root.activeElement !== link || selected() !== held || !held.cells[3].textContent.includes('8 s ago'))
     return 'Refreshing the age interrupted the focused Matter link';
+  const index = held.sectionRowIndex;
+  for (const survey of [true, false]) {
+    scenario.survey = survey;
+    get('refresh').click();
+    await frame();
+    await frame();
+    const box = link.getBoundingClientRect(), viewport = table.getBoundingClientRect();
+    if (lostFocus || root.activeElement !== link || selected() !== held ||
+        held.sectionRowIndex !== index + Number(survey) ||
+        box.top < Math.max(24, viewport.top + table.querySelector('thead').offsetHeight) - 1 ||
+        box.bottom > Math.min(innerHeight, viewport.bottom) + 1)
+      return {survey, lostFocus, index, current: held.sectionRowIndex, box, viewport};
+  }
   scenario.revision = '2222222222222222';
   get('refresh').click();
   await frame();
@@ -2474,6 +2487,9 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     )
     if changed != "ok":
         raise AssertionError(f"Reused mesh warning at {width}px. {changed}")
+    print(
+        f"PASS: Matter link kept focus as Wi-Fi survey appeared and left at {width}px"
+    )
     if capture:
         capture("mesh-warning-change")
     press_key(post, "\ue004")

@@ -126,14 +126,28 @@ expire readings and comparisons, switch accounts and formats, and compare
 the updated table with a fresh panel. The [browser checks](../tests/sidebar_browser.py)
 watch for focus loss on a sensor’s Back button and a Matter link.
 
-Only the row in the same position is eligible for reuse. The check
-includes the display format, setup guidance, separate radio readings,
+On the 89-row fixture, open report times on the last sensor. Removing
+the 17 Bluetooth scanner rows used to disconnect all 66 reports below
+them at 31f63ae. The second workload now checks both removal and return.
+The sensor button must keep focus, and the same open times and all
+66 reports must stay connected in order. The first workload still
+measures edits and refreshes independently of this check.
+
+The panel compares incoming reports with the rows still in the table.
+Reuse requires one match in each snapshot. An alias alone is insufficient.
+The check includes the display format, setup guidance, separate radio readings,
 scanner coverage and sensor comparisons. Sensor and radio timestamps
 can identify different readings. Changing those timestamps retires
 their rows. A scanner age crossing the eligibility limit also changes
 which readings the panel can display. Keep these conditions covered
 when editing the row renderer. [Replacing all children](https://developer.mozilla.org/en-US/docs/Web/API/Element/replaceChildren)
 would disconnect controls even during an otherwise unchanged refresh.
+At both hosted browser widths, focus **View Matter** and add a Wi-Fi
+survey above it. Remove the survey on the next refresh. Check for
+blur, the focused link’s position below the header and its retirement
+when the server changes. The DOM suite also disables
+[`moveBefore`](https://developer.mozilla.org/en-US/docs/Web/API/Element/moveBefore)
+and reverses the order while a sensor button has focus.
 
 For comparison, repeat the commands above with the driver and fixture
 from `5fbff60`, before the row identity assertions were added. Use that

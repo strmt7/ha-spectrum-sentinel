@@ -78,6 +78,19 @@ comparison. Make sure a number from another channel, a partial digit
 match or an earlier report cannot satisfy the search. Keep numbered
 sources and channel numbers distinct from readings. Check the keyboard
 flow in both hosted browser sizes without starting a device request.
+At 31f63ae, [both widths and all four Core jobs passed](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52485341682).
+The 327 archive files matched the public ZIP.
+
+**When a report moves.** The ARM64 median refresh time rose from
+37 to 100 ms between hosted runs. An unchanged Bluetooth cache workload
+also slowed down. Four alternating pairs on one Windows machine gave
+41.5 and 39.6 ms for the same two panels. The cause on ARM64 is unresolved.
+Measure DOM changes separately. In the [report workload](verification.md#receiver-report-refresh),
+remove and restore a scanner ahead of the mesh, radio and sensor rows.
+Keep unchanged controls connected, including keyboard focus and open
+times. Check duplicate reports, changed registrations, a new reader and
+the [fallback for browsers without moveBefore](https://developer.mozilla.org/en-US/docs/Web/API/Element/moveBefore).
+Verify that a removed row never returns from a previous snapshot.
 
 Keep release and upstream review separate.
 The next work is a quality review of the app and repository. Use the

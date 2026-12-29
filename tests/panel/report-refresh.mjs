@@ -67,6 +67,77 @@ test('report refresh updates ages without disconnecting unchanged controls or lo
   assert.equal(requests.length, 3);
 });
 
+test('a changing scanner list keeps shifted report controls connected and retires removed rows', async t => {
+  const ble = scanner();
+  const { root, body, data, poll } = await setup(t, ble, radio(), sensor());
+  const [original, external, reading] = body.children;
+  const toggle = reading.querySelector('.signal-time-toggle');
+  toggle.click();
+  const times = reading.querySelector('.sensor-at');
+  let blurs = 0;
+  toggle.addEventListener('blur', () => blurs++);
+  // Exercise an embedded browser that only has insertBefore.
+  Object.defineProperty(body, 'moveBefore', { value: undefined });
+  const rows = data.receiver_paths.rows;
+  rows.shift();
+  await poll();
+  assert.ok(!original.isConnected && external.isConnected && reading.isConnected);
+  assert.equal(body.firstElementChild, external);
+  rows.reverse();
+  await poll();
+  assert.equal(body.firstElementChild, reading);
+  rows.unshift(ble);
+  data.ble.scanner_revision = 'bbbbbbbbbbbbbbbb';
+  await poll();
+  assert.ok(!original.isConnected && external.isConnected);
+  assert.equal(body.children[1], reading);
+  assert.equal(times, reading.querySelector('.sensor-at'));
+  assert.equal(root.activeElement, toggle);
+  assert.equal(blurs, 0);
+  const replacement = body.firstElementChild;
+  rows.reverse();
+  data.ble.scanner_revision = 'cccccccccccccccc';
+  await poll();
+  assert.ok(!replacement.isConnected && reading.isConnected);
+  assert.equal(body.lastElementChild.dataset.scannerAlias, 'BLE scanner 1');
+});
+
+test('a shifted settings link stays in its guide until its sensor goes away', async t => {
+  const missing = { kind: 'ha_signal', scope: 'ha_entity', selected: true, source: 'HA signal 1',
+    state: 'waiting', at: null, basis: null, waiting_reason: 'missing' };
+  const { root, data, poll, get } = await setup(t, scanner(), missing, radio());
+  const link = get('sensor-list-link'), guide = link.parentElement;
+  const row = link.closest('tr');
+  link.focus();
+  let blurs = 0;
+  link.addEventListener('blur', () => blurs++);
+  data.receiver_paths.rows.shift();
+  await poll();
+  assert.equal(row.sectionRowIndex, 0);
+  assert.equal(link.parentElement, guide);
+  assert.equal(root.activeElement, link);
+  assert.equal(blurs, 0);
+  data.receiver_paths.rows.shift();
+  await poll();
+  assert.equal(link.parentElement, get('sensor-actions'));
+  assert.ok(link.hidden && !row.isConnected);
+  assert.equal(root.activeElement, get('paths-table'));
+});
+
+test('an ambiguous report cannot inherit a shifted row or give it back after a removal', async t => {
+  const { body, data, poll } = await setup(t, radio(), sensor());
+  const [original, reading] = body.children;
+  data.receiver_paths.rows.unshift(scanner(), radio());
+  await poll();
+  assert.ok(!original.isConnected && reading.isConnected);
+  const duplicates = [...body.querySelectorAll('tr[data-path-kind="radio_metrics"]')];
+  assert.equal(duplicates.length, 2);
+  data.receiver_paths.rows.splice(0, 2);
+  await poll();
+  assert.ok(duplicates.every(row => !row.isConnected));
+  assert.equal(body.lastElementChild, reading);
+});
+
 test('receiver ages stay grouped without moving focus when a check time is lost and restored', async t => {
   const mesh = { kind: 'mesh_cache', scope: 'ha_mesh', family: 'matter', source: 'Matter server 1',
     state: 'unavailable', node_list_unavailable: true, at: empty.at, check_age_s: 4, basis: 'cache_check' };

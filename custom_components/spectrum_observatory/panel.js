@@ -4142,9 +4142,37 @@
       signals, gaps, unpaired, hasRelative, hasSelected, hasMissing };
   }
 
-  // Compare only with the row still mounted at this position. Never retain
-  // a detached row for later reuse, even if its alias comes back.
+  // Only unambiguous rows receive a key. Look them up in the current table,
+  // so a removed device can't reclaim a detached control on a later poll.
   const reportKeys = new WeakMap();
+  function reconcileReports(body, rows, context, create) {
+    const mounted = new Map();
+    const format = context.fmt.short;
+    for (const tr of body.children) {
+      const cached = reportKeys.get(tr);
+      if (cached && cached.format === format) mounted.set(cached.signature, tr);
+    }
+    const seen = new Set(), duplicates = new Set();
+    const reports = rows.map(row => {
+      const model = reportModel(row, context);
+      const signature = reportKey(row, context, model);
+      if (seen.has(signature)) duplicates.add(signature);
+      seen.add(signature);
+      return { row, model, signature };
+    });
+    return reports.map(({ row, model, signature }) => {
+      const unique = signature && !duplicates.has(signature);
+      const previous = unique && mounted.get(signature);
+      if (previous) {
+        refreshReportTime(previous, model, context.comparisons.get(row));
+        return previous;
+      }
+      const tr = create(row, context, model);
+      if (unique) reportKeys.set(tr, { signature, format });
+      return tr;
+    });
+  }
+
   function reportKey(row, context, model) {
     const { options, kind, group, signalRevision, scannerRevision } = context;
     const { match, change, splitTime, readings } = model;
@@ -5257,15 +5285,20 @@
     }
   }
 
-  function orderRows(list, items) {
+  function orderRows(list, items, focused) {
     const keep = new Set(items);
     for (const child of [...list.children]) if (!keep.has(child)) child.remove();
-    items.forEach((item, index) => {
-      const before = list.children[index] ?? null;
-      if (before === item) return;
+    let before = list.firstElementChild;
+    for (const item of items) {
+      // Move siblings around the focused row. Even a temporary removal by
+      // insertBefore in an older browser can interrupt keyboard navigation.
+      if (before === item || item === focused) {
+        before = item.nextElementSibling;
+        continue;
+      }
       if (item.parentNode === list && list.moveBefore) list.moveBefore(item, before);
       else list.insertBefore(item, before);
-    });
+    }
   }
 
   function inventoryOptions(fmt, rows, selected = '') {
@@ -14344,34 +14377,22 @@
       const context = { headers, options, radio, comparisons, now, kind, group, coverage, fmt: this.#fmt,
         signalRevision: this.#data.receiver_paths?.signal_revision,
         scannerRevision: this.#data.ble.scanner_revision };
+      const next = reconcileReports(body, rows, context, this.#createReport.bind(this));
       let hasChannels = false, hasChannelSignals = false;
-      const next = rows.map((row, index) => {
-        const model = reportModel(row, context);
-        const signature = reportKey(row, context, model);
-        const previous = body.children[index];
-        const cached = reportKeys.get(previous);
-        let tr;
-        if (signature && cached?.signature === signature && cached.format === this.#fmt.short) {
-          tr = previous;
-          refreshReportTime(tr, model, comparisons.get(row));
-        } else {
-          tr = this.#createReport(row, context, model);
-          if (signature) reportKeys.set(tr, { signature, format: this.#fmt.short });
-        }
+      rows.forEach((row, index) => {
         if (row.kind === 'ble_scanner' && row.scope === 'ha' && row.source) {
           types?.set(row.source, scannerTypes.get(row.scanner_type));
         }
-        const measurements = pathReadings.get(tr);
+        const measurements = pathReadings.get(next[index]);
         if (measurements?.channels) hasChannels = true;
         if (measurements?.signals?.size) hasChannelSignals = true;
-        return tr;
       });
       // Preserve the real HA settings links before retiring their parent rows.
       for (const link of table.querySelectorAll('.sensor-action')) {
         const parent = link.closest('tr');
-        if (parent !== next[parent.sectionRowIndex]) this.$('sensor-actions').append(link);
+        if (!next.includes(parent)) this.$('sensor-actions').append(link);
       }
-      orderRows(body, next);
+      orderRows(body, next, active?.closest('tr'));
       this.$('ble-signal-gap-link').hidden = this.$('ble-signal-coverage').hidden || !table.querySelector('[data-scanner-gap]');
       const channelTip = this.$('path-channel-tip');
       channelTip.hidden = !hasChannels;

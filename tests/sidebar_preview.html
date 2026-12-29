@@ -971,6 +971,9 @@
         scoped.receiver_paths = { version: 1, rows: data.receiver_paths.rows.map(row =>
           row.family === 'matter' ? { ...row, outage_revision: scenario.revision,
             check_age_s: scenario.checkAge ?? row.check_age_s } : row) };
+        if (scenario.survey) scoped.receiver_paths.rows.unshift({
+          kind: 'wifi_survey', scope: 'core', state: 'reported', basis: 'check', at: now,
+        });
       }
       if (mode === 'selected-sensors' && scenario.revision) {
         const rows = data.receiver_paths.rows;

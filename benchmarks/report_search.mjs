@@ -11,9 +11,16 @@ function distribution(values) {
   return { samples: values.length, p50_ms: at(.5), p95_ms: at(.95) };
 }
 
-test('report search follows refreshed readings and never requests data while typing', async t => {
-  const { mode, payload } = JSON.parse(readFileSync(0, 'utf8'));
+const input = readFileSync(0, 'utf8');
+
+function reports() {
+  const { mode, payload } = JSON.parse(input);
   assert.equal(mode, 'reports');
+  return payload;
+}
+
+test('report search follows refreshed readings and never requests data while typing', async t => {
+  const payload = reports();
   const timers = controlTimers(t);
   const { root, requests } = mount(t, () => payload, {}, false, 'sources');
   const get = id => root.getElementById(id);
@@ -91,4 +98,33 @@ test('report search follows refreshed readings and never requests data while typ
     requests: requests.length,
     first_text: distribution(first), edits: distribution(edits), refresh: distribution(refresh),
     peak_rss_kib: process.resourceUsage().maxRSS }));
+});
+
+test('losing and regaining the scanner group keeps all 66 later reports mounted', async t => {
+  const timers = controlTimers(t);
+  const fixture = reports(), missing = reports();
+  missing.ble = { state: 'no_scanner', scanners: 0, count: null };
+  missing.receiver_paths.rows = missing.receiver_paths.rows.filter(row => row.kind !== 'ble_scanner')
+    .map(row => row.kind === 'ble_cache' ? { ...row, state: 'no_scanner', at: null } : row);
+  let current = fixture;
+  const { root, requests } = mount(t, () => structuredClone(current), {}, false, 'sources');
+  await tick();
+  const body = root.getElementById('coverage-rows');
+  const rows = [...body.children];
+  const later = rows.slice(rows.findIndex(row => row.dataset.pathKind === 'mesh_cache'));
+  assert.equal(later.length, 66);
+  const toggle = later.at(-1).querySelector('.signal-time-toggle');
+  toggle.click();
+  const times = later.at(-1).querySelector('.sensor-at');
+  assert.ok(times);
+  for (const snapshot of [missing, fixture]) {
+    current = snapshot;
+    await timers.advance(1);
+    const offset = body.children.length - later.length;
+    assert.equal(offset, current === missing ? 6 : 23);
+    assert.equal(later.filter((row, i) => row.isConnected && body.children[offset + i] === row).length, 66);
+    assert.equal(root.activeElement, toggle);
+    assert.ok(times.isConnected);
+  }
+  assert.equal(requests.length, 3);
 });
