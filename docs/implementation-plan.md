@@ -6,17 +6,16 @@ upgrade, recovery and browser tests. We still need to see whether a new
 user can tell a quiet channel from a missing reading. We also lack a
 reviewed support profile for a physical spectrum receiver.
 
-**Next engineering change**
+**Next engineering change · installation to the first useful reading**
 
-Continue [Wi-Fi and scanner continuity](#obs-1-wi-fi-and-bluetooth-continuity).
-Check whether a held Wi-Fi comparison and a selected link survive
-rotation correctly when one interface changes scope off screen. Cover
-local and relayed readings, a missing revision and a reconnect. Preserve
-the native Bluetooth and Wi-Fi recovery checks. Start the
-[usability study](#ux-1-first-use-and-accessibility) as soon as a consenting
-new user is available. If a session reveals a misleading reading, fix it
-ahead of structural work. Do not wait for hardware to improve the passive
-integration.
+Follow a fresh install and an upgrade from v0.16.0 through setup,
+Overview, a source report, a settings change and recovery. Start without
+an external receiver. This is the path every installation shares. Prioritize
+blocked setup, lost history, misleading coverage and inaccessible controls
+over additional device fields, isolated layout tweaks and refactoring.
+Start the [first-use study](#ux-1-first-use-and-accessibility) as soon as
+a consenting new user is available. Keep the software checks moving
+independently.
 
 This page sets priorities. The [engineering record through 92571e2](implementation-history.md)
 preserves the original task specifications, failed experiments, screenshots
@@ -68,10 +67,10 @@ can resume only after the release containing the requested changes.
 
 | Order | Work and owner | Finish when |
 | --- | --- | --- |
-| 1 | Integration maintainer · CAT-1 and CORE-1 | Confirm the reviewer’s helper paths on both Core versions and preserve automation behavior. Repeat on each proposed release commit. |
-| 2 | Panel maintainer · UI-3 and QA-1 | Extract one responsibility at a time. Compare behavior, focus, memory and timings with the previous revision. |
-| 3 | Usability lead · UX-1 | Record first-use outcomes and retest failures. Run independently of code changes. |
-| 4 | Integration maintainer · OBS-1 to OBS-3 and SUPPORT-1 | Close the passive evidence gaps below or narrow the published claims. Decide the support download scope before adding it. |
+| 1 | Integration and panel maintainers · UX-1 and CORE-1 | Prove the first-use and upgrade paths below. Verify access, history and all five entities during recovery. Run independent observation alongside development. |
+| 2 | Integration maintainer · OBS-1 to OBS-3 | Resolve gaps that affect several sources, automation decisions or confidence in the displayed evidence first. Narrow unsupported claims. |
+| 3 | Release maintainer · CAT-1 and QA-1 | Confirm the reviewer’s helper paths, installer behavior and resource costs on both architectures. Repeat on the proposed release commit. |
+| 4 | Panel and integration maintainers · UI-3 and SUPPORT-1 | Keep the completed extractions covered. Defer cosmetic changes, additional metrics and optional support features unless they unblock a task above. |
 | 5 | Release maintainer · REL-1 | Freeze one reviewed revision after the applicable checks and unresolved findings are reconciled. |
 | 6 | Maintainer · REL-2 and CAT-1 | Only after release conditions are satisfied, verify the published install. Handle upstream review separately. |
 | Separate | Receiver and research maintainers · RX, PKG, EVAL | Qualify each new claim independently. Leave unsupported functions unavailable. |
@@ -192,6 +191,40 @@ and live host cost independently before making claims about either.
 
 ### UX-1: First use and accessibility
 
+Both the v0.16.0 and development manifests open the repository README.
+At e459e58 installation began at line 350 and the introduction named
+unreleased controls. The [quick start](../README.md) now separates the
+two sets of labels. The [panel guide](panel-guide.md) covers daily use.
+The [receiver guide](receiver-guide.md) contains optional sender setup.
+Before a release, check the instructions against the installed version.
+
+The [custom-link fixture](../tests/marketplace_custom_smoke.py) now
+accepts setup defaults before exercising the all-off case. The
+[panel replay](../tests/installed_panel.mjs) follows the resulting Core
+responses from Overview into the sensor report, through a gap and back.
+Check both steps in all four jobs. This covers one existing signal sensor
+in a simulated shell. Next compare the same journey after upgrading a
+saved entry, including one where the user disabled a source.
+
+1. Follow the [custom link](marketplace-install.md) in isolated Core.
+   Record the offered version, first setup title and sidebar registration.
+   On upgrade preserve disabled sources and the existing entry. Check
+   the same actions after a cold restart. Keep the catalog review separate.
+2. Connect the isolated Core snapshot to the hosted panel exercise using
+   synthetic inputs only. Compare the actual setup defaults and response
+   fields with what each view needs. Cover no adapters, Bluetooth only,
+   an empty Wi-Fi cache with live counters, a sensor only and partial mesh
+   coverage. Verify the first action leads to evidence or a useful setting.
+3. Follow that action at phone and desktop widths with keyboard and touch.
+   Change source availability while the view is open. Verify the previous
+   value expires, unrelated sources keep updating and focus stays usable.
+   Check for a clear distinction between zero, unavailable and sample data.
+4. Compare a settings save with and without changes. Show the consequence
+   for event history before a destructive change. Verify the panel resumes
+   and that access loss clears previous readings. Record which steps used
+   real Core, a simulated shell or human observation. Fix failures before
+   polishing secondary views.
+
 The [six exercises](evidence/ux-1/README.md) are ready. No participant
 outcome is recorded. Use a reviewed, isolated build with synthetic data,
 informed consent and anonymous notes. Give one prompt at a time. Use B or
@@ -262,6 +295,10 @@ interface that disappears and returns with all three identifiers
 unchanged. The [Core fixture](../tests/ha_smoke.py) exercises recovery
 through the admin snapshot. These are synthetic inputs. Physical
 multi-link operation and per-link station counters remain unverified.
+The [four native jobs at e459e58](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52550286816)
+passed the new recovery case, with matching archives. Later, check held
+comparisons after an off-screen scope change, missing revision and
+reconnect for local and relayed links.
 
 - **Wi-Fi.** Trace `nl80211.py`, `observations.py`, `wifi_hardware.py`,
   `wifi_link.py`, `wifi_worker.py` and `remote_wifi.py`. Add an independent,

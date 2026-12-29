@@ -4,12 +4,15 @@ Run with the pinned, network-isolated Core image. The source candidate is
 read-only and no real GitHub sign-in, credentials, or radio are used.
 """
 
+import argparse
 import asyncio
 import io
 import json
 import re
+import sys
 import tempfile
 from base64 import b64encode
+from contextlib import redirect_stdout
 from hashlib import sha256
 from itertools import count
 from pathlib import Path
@@ -18,17 +21,20 @@ from zipfile import ZipFile
 
 from aiohttp import ClientSession, web
 from core_target import require_core
-from ha_fixture import login_ws, ws_call
+from ha_fixture import ORIGIN, login_ws, ws_call
 from homeassistant import config_entries, loader
 from homeassistant.auth.const import GROUP_ID_ADMIN, GROUP_ID_USER
 from homeassistant.bootstrap import async_setup_hass
 from homeassistant.components.marketplace import base as marketplace
 from homeassistant.components.marketplace.enums import RepositoryCategory
 from homeassistant.const import CONF_TOKEN
+from homeassistant.helpers import entity_registry
 from homeassistant.runner import RuntimeConfig
 from marketplace_smoke import (
     COMPONENT,
+    DOMAIN,
     MANIFEST,
+    PANEL,
     SRC,
     check_entry,
     component_files,
@@ -195,6 +201,88 @@ class Replay:
         return web.json_response({"message": "Unexpected fixture path"}, status=404)
 
 
+async def first_use(hass, client, admin, ids):
+    """Keep setup defaults and follow an existing signal through a gap."""
+    registry = entity_registry.async_get(hass)
+    key = registry.async_get_or_create(
+        "sensor",
+        "fixture_radio",
+        "private_fixture",
+        suggested_object_id="private_fixture",
+    ).entity_id
+    attributes = {
+        "device_class": "signal_strength",
+        "unit_of_measurement": "dBm",
+        "friendly_name": "hidden-fixture-label",
+    }
+    hass.states.async_set(key, "-64", attributes)
+    first_at = hass.states.get(key).last_reported.timestamp()
+    flow = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    assert flow["type"] == "form" and flow["step_id"] == "user"
+    defaults = flow["data_schema"]({})
+    for field in (
+        "use_bluetooth",
+        "use_ha_signal_strength",
+        "use_mesh_diagnostics",
+        "use_local_wifi",
+    ):
+        assert defaults[field] is True, field
+    assert defaults["external_receivers"]["collector_enabled"] is False
+    result = await hass.config_entries.flow.async_configure(flow["flow_id"], defaults)
+    assert result["type"] == "create_entry", result["type"]
+    entry = result["result"]
+    assert entry.state is config_entries.ConfigEntryState.LOADED, entry.state
+    assert not entry.runtime_data.digest
+    panel = (await ws_call(admin, next(ids), "get_panels"))[PANEL]
+    url = panel["config"]["_panel_custom"]["module_url"]
+    assert panel["require_admin"] and url.partition("?")[0] == f"/{DOMAIN}/panel.js"
+    async with client.get(ORIGIN + url) as response:
+        assert response.status == 200
+        digest = sha256(await response.read()).hexdigest()
+        assert url == f"/{DOMAIN}/panel.js?sha256={digest}"
+
+    frames = []
+    for value in (-64, None, -55):
+        if value is None:
+            hass.states.async_set(key, "unavailable", attributes)
+            # The change listener must interrupt the reading before another poll.
+            await asyncio.sleep(0)
+        elif frames:
+            hass.states.async_set(key, str(value), attributes)
+            entry.runtime_data.async_tick()
+        frame = await ws_call(admin, next(ids), DOMAIN + "/snapshot", view="summary")
+        assert frame["view"] == "summary" and frame["alarm"] is None
+        payload = json.dumps(frame)
+        assert key not in payload and attributes["friendly_name"] not in payload
+        [sensor] = [
+            row for row in frame["receiver_paths"]["rows"] if row["kind"] == "ha_signal"
+        ]
+        assert sensor["basis"] == "ha_report" and sensor["source"] == "HA signal 1"
+        assert "previous_report" not in sensor
+        if value is None:
+            assert sensor["state"] == "unavailable" and "signal_dbm" not in sensor
+            assert sensor["reading_issue"] == "unavailable"
+            assert sensor["at"] == first_at
+        else:
+            assert sensor["state"] == "reported" and sensor["signal_dbm"] == value
+            assert sensor["at"] == hass.states.get(key).last_reported.timestamp()
+            if frames:
+                assert sensor["resumed_after_gap"] and sensor["at"] > first_at
+        frames.append(frame)
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.config_entries.async_remove(entry.entry_id)
+    assert PANEL not in await ws_call(admin, next(ids), "get_panels")
+    hass.states.async_remove(key)
+    registry.async_remove(key)
+    print(
+        "PASS: Marketplace defaults followed an existing signal through loss and recovery"
+    )
+    return {"panel_sha256": digest, "frames": frames}
+
+
 async def exercise(config, replay, session, origin):
     forward = session._request
 
@@ -291,6 +379,7 @@ async def exercise(config, replay, session, origin):
                 assert repo.data.installed_commit == replay.commit[:7]
                 assert not repo.pending_restart
                 assert component_files(config) == component_files(SRC)
+                recording = await first_use(hass, client, admin, ids)
                 await check_entry(hass, config, json.loads(replay.files[MANIFEST]))
                 await ws_call(
                     admin,
@@ -299,6 +388,7 @@ async def exercise(config, replay, session, origin):
                     repository=repo.data.id,
                 )
                 assert not repo.data.installed and not (config / COMPONENT).exists()
+                return recording
         finally:
             await hass.async_stop(force=True)
 
@@ -319,7 +409,9 @@ async def run(work, replay):
             encoding="utf-8",
         )
         async with ClientSession() as session:
-            await exercise(config, replay, session, f"http://127.0.0.1:{port}")
+            recording = await exercise(
+                config, replay, session, f"http://127.0.0.1:{port}"
+            )
         assert not replay.unexpected, replay.unexpected
         assert (API + "/releases", []) in replay.requests
         assert (BRANCH_ZIP, []) in replay.requests
@@ -328,15 +420,26 @@ async def run(work, replay):
     print(
         "PASS: real Marketplace Add from link, default-branch install, setup and uninstall with GitHub transport replay"
     )
+    return recording
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--panel-replay",
+        action="store_true",
+        help="Write synthetic sidebar frames to stdout",
+    )
+    args = parser.parse_args()
     require_core()
     replay = Replay(*load_candidate(Path("/candidate")))
     with tempfile.TemporaryDirectory(
         dir="/tmp", prefix="spectrum-custom-link-"
     ) as work:
-        asyncio.run(run(Path(work), replay))
+        with redirect_stdout(sys.stderr):
+            recording = asyncio.run(run(Path(work), replay))
+    if args.panel_replay:
+        print(json.dumps(recording, allow_nan=False))
 
 
 if __name__ == "__main__":
