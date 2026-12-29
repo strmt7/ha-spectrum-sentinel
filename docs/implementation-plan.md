@@ -2,8 +2,8 @@
 
 **29 December 2026 · v0.16.0 remains stable. v0.17.0 is on hold.**
 The passive Home Assistant integration has passed automated installation,
-upgrade and recovery. The latest browser run caught a narrow Wi-Fi
-picker label. We still need to see whether a new
+upgrade and recovery. The latest browser run caught a test that
+followed Bluetooth to look for Wi-Fi settings. We still need to see whether a new
 user can tell a quiet channel from a missing reading. We also lack a
 reviewed support profile for a physical spectrum receiver.
 
@@ -283,7 +283,11 @@ passed at 360 and 1360 CSS pixels. The separate [320 px
 check](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52577343462/job/162684911015)
 caught an overlong picker label. Keep the compact **Settings** label
 and show **Transmit power setting** in the option details and the
-reading itself. Recheck the width with the same browser test.
+reading itself. This passed at [bf87edc](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52580178288/job/162694765599).
+The next failure involved live Bluetooth alongside a Wi-Fi adapter
+with settings but no channel survey. The test followed the main
+Bluetooth action expecting Wi-Fi. Follow both routes and keep the
+original checks on frequency, units and visible limits at 125% text.
 
 **Partial mesh coverage.** The [installed Core rehearsal](verification.md#mesh-networks-on-first-use)
 exposed a first screen that said only that diagnostics were available
@@ -291,8 +295,13 @@ when a controller was missing. The panel now names the affected
 integration and opens its report. Five reports remained during the
 Z-Wave JS failure, three during a Matter device list failure, and six
 after recovery. The isolated Core 2026.12.2 and DOM checks passed.
-Verify both widths on hosted Chrome. Then compare a settings save
-with and without changes, including the effect on in-memory history.
+[Hosted Chrome](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52580178288/job/162694766147)
+passed both widths. The recovery image put “No current readings”
+next to a saved −68 dBm reading. Keep the saved reading and its age
+caveat. Hide the empty measurements section while those reports are
+shown and restore it as soon as a measurement arrives, including 0%.
+Next compare a settings save with and without changes, including the
+effect on in-memory history.
 
 1. Follow the [custom link](marketplace-install.md) in isolated Core.
    Record the offered version, first setup title and sidebar registration.

@@ -115,7 +115,8 @@ function mesh(step) {
   const reports = [...table.querySelectorAll('[data-current-mesh]')];
   if (reports.length !== count || !reports.some(row => /Zigbee · ZHA.*-68 dBm/.test(row.textContent)) ||
       !reports.some(row => /Controller 2.*-95 dBm/.test(row.textContent)) ||
-      get('measure-power').textContent !== 'No report') return 'Lost a sibling report or inferred RF power';
+      get('measure-power').textContent !== 'No report' || !get('measurement-sheet').hidden)
+    return 'Lost a sibling report, inferred RF power or showed a contradictory empty list';
   const selected = table.querySelector('[data-mesh-outage][aria-current]');
   const issue = table.querySelector('[data-mesh-outage]');
   if (restored) {

@@ -711,14 +711,15 @@ test('mesh-only overview identifies cached diagnostics and leads to their first 
   const { root, requests, setViewer } = mount(t, () => ({ ...empty, receiver_paths: paths }));
   await tick();
   const get = id => root.getElementById(id);
-  assert.match(get('signal-status').textContent, /Cached diagnostics/);
-  assert.match(get('signal-detail').textContent, /Home Assistant saved these reports/);
+  assert.equal(get('signal-status').textContent, 'Saved device reports');
+  assert.match(get('signal-detail').textContent, /checks for updates every 30 seconds/);
   assert.equal(get('overview-mesh').textContent, '2 diagnostic reports');
   assert.equal(get('overview-wifi').textContent, 'No saved Wi-Fi results');
   assert.deepEqual([...get('mesh-preview').lastElementChild.querySelectorAll('span')].map(el => el.textContent),
     ['Channel 6', 'Signal -64 dBm']);
   assert.equal(get('trend-empty').hidden, true);
-  assert.match(get('trend-note').textContent, /doesn’t know when they were taken/i);
+  assert.match(get('trend-note').textContent, /older than the last check.*don’t show live spectrum power/);
+  assert.equal(get('measurement-sheet').hidden, true);
   const list = get('mesh-preview');
   assert.equal(list.hidden, false);
   assert.equal(list.childElementCount, 2);
@@ -736,6 +737,7 @@ test('mesh-only overview identifies cached diagnostics and leads to their first 
   assert.equal(list.hidden, true);
   assert.equal(list.childElementCount, 0);
   assert.equal(get('trend-empty').hidden, false);
+  assert.equal(get('measurement-sheet').hidden, false);
   assert.equal(get('go-sources').textContent, 'View data sources');
   paths = pathView(thread);
   get('refresh').click();
@@ -745,6 +747,29 @@ test('mesh-only overview identifies cached diagnostics and leads to their first 
   await tick();
   assert.equal(list.childElementCount, 0);
   assert.doesNotMatch(get('page-overview').textContent, /Matter server|Channel 18/);
+});
+
+test('a saved mesh reading never hides a live Wi-Fi measurement, including zero', async t => {
+  const timers = controlTimers(t);
+  const receiver_paths = pathView({ kind: 'mesh_cache', scope: 'ha_mesh', family: 'zigbee',
+    state: 'reported', basis: 'cache_check', rssi_dbm: [-68, -68] });
+  let wifi_sources = [];
+  const { root } = mount(t, () => ({ ...empty, receiver_paths, wifi_sources }));
+  const get = id => root.getElementById(id);
+  await tick();
+  assert.match(get('mesh-preview').textContent, /-68 dBm/);
+  assert.ok(get('measurement-sheet').hidden);
+  wifi_sources = [measurementSource('loft', { frequency_mhz: 2412, busy_pct: 0 })];
+  await timers.advance(1);
+  const busy = get('measure-busy').querySelector('button');
+  assert.equal(busy.textContent, '0%');
+  assert.equal(busy.closest('[hidden]'), null);
+  busy.focus();
+  wifi_sources = [];
+  await timers.advance(1);
+  assert.ok(get('measurement-sheet').hidden);
+  assert.equal(root.activeElement, get('go-sources'));
+  assert.match(get('mesh-preview').textContent, /-68 dBm/);
 });
 
 test('mesh preview bounds reports, keeps partial coverage and yields to history', async t => {

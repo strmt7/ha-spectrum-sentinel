@@ -12186,7 +12186,15 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
           const root = loadFixture('wifi-setting-limits', true).shadowRoot;
           const get = id => root.getElementById(id);
           requestAnimationFrame(() => {
+            // This home has live Bluetooth activity but only Wi-Fi settings.
+            if (get('go-sources').textContent !== 'View Bluetooth') return done(false);
             get('go-sources').click();
+            if (root.activeElement !== get('ble-title')) return done(false);
+            get('ble-title').nextElementSibling.click();
+            const link = get('wifi-tx-link');
+            if (!link.checkVisibility() || link.offsetHeight < 44 ||
+                link.textContent !== 'View power setting for Home Assistant / radio-17') return done(false);
+            link.click();
             requestAnimationFrame(() => {
               const settings = get('wifi-tx');
               const levels = get('wifi-tx-levels');
@@ -13400,8 +13408,13 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
       const root = loadFixture('wifi-queue', true).shadowRoot;
       const get = id => root.getElementById(id);
       requestAnimationFrame(() => {
-        get('go-sources').click();
+        const link = get('wifi-queue-link');
+        if (get('go-sources').textContent !== 'View Bluetooth' || !link.checkVisibility() ||
+            link.offsetHeight < 44 || link.textContent !== 'View transmit queue for Home Assistant / radio-2')
+          return done(false);
+        link.click();
         requestAnimationFrame(() => {
+          if (root.activeElement !== get('wifi-title')) return done(false);
           const box = get('wifi-queue');
           box.scrollIntoView({block:'center', behavior:'instant'});
           const values = [...get('wifi-queue-readings').querySelectorAll('dd')];

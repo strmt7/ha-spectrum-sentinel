@@ -7908,7 +7908,7 @@
         return ['Check ' + issue.integration, issue.detail + ' Other reports are still available.', 'quiet'];
       }
       if (outages.size) return [fmt.num(outages.size) + ' reports unavailable', 'You can still check the other devices.', 'quiet'];
-      return ['Cached diagnostics available', 'Home Assistant saved these reports. Devices may have changed since the last update.', 'quiet'];
+      return ['Saved device reports', 'Home Assistant checks for updates every 30 seconds.', 'quiet'];
     }
     if (setup.length) {
       const failures = new Set(setup.filter(hasEntryError).map(row => meshIntegration.get(row.family)));
@@ -12858,7 +12858,9 @@
       this.$('page-overview').toggleAttribute('data-adapter-help', adapterHelp);
       this.$('page-overview').toggleAttribute('data-single-signal', singleSignal);
       this.$('activity-sheet').hidden = adapterHelp;
-      this.$('measurement-sheet').hidden = Boolean(help);
+      // A list of missing live measurements can appear to contradict the
+      // saved signal strengths beside it. Keep every usable shortcut.
+      this.$('measurement-sheet').hidden = Boolean(help) || (shown.length > 0 && this.$('measurements').hidden);
       this.#placeMeasurements(singleSignal);
       this.#text('roster-title', guide ? 'What you can monitor' : adapterHelp ? 'Check your sources' : 'Sources');
       this.#text('roster-wifi', guide ? localSourceNames.wifi : 'Wi-Fi');
@@ -15525,7 +15527,7 @@
       if (setup || !mesh.hidden) {
         this.#text('trend-title', setup ? 'Integration status' : 'Device diagnostics');
         const note = setup ? this.$('setup-preview').dataset.notice
-          : 'Home Assistant has these readings but doesn’t know when they were taken.';
+          : 'Readings can be older than the last check. These reports don’t show live spectrum power.';
         this.$('trend-note').hidden = !note;
         this.#text('trend-note', note);
         body.hidden = true;
