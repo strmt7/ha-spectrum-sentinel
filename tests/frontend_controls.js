@@ -44,6 +44,18 @@ function frontendControl(step, action) {
         return find('input[name="' + step + '"]', visible);
       case "login":
         return inside(find("ha-auth-flow"), ".action ha-button");
+      case "loopback": {
+        // The empty test home has no previous HTTP settings. Only accept
+        // its single, expected change to the isolated IPv4 loopback address.
+        const dialog = find("dialog-http-pending-config")?.shadowRoot;
+        const changes = dialog?.querySelectorAll("li");
+        if (changes?.length !== 1) return null;
+        const label = selector => changes[0].querySelector(selector)?.textContent.trim();
+        if (label(".field") !== "Listen addresses" || label(".old") !== "Not set" ||
+            label(".new") !== "127.0.0.1") return null;
+        const button = inside(dialog, 'ha-button[slot="primaryAction"]');
+        return button?.textContent.trim() === "Confirm" ? button : null;
+      }
       case "overview":
       case "reset": {
         const root = panel();

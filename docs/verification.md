@@ -1099,11 +1099,16 @@ The [controls](../tests/frontend_controls.js) come from Home Assistant's
 own [configuration page](https://github.com/home-assistant/frontend/blob/20261125.7/src/panels/config/integrations/ha-config-entry-row.ts)
 and [options flow](https://github.com/home-assistant/frontend/blob/20261125.7/src/dialogs/config-flow/show-dialog-options-flow.ts).
 
-1. At 1360 px open Settings and Configure. Check the history warning,
+1. Sign in at 1360 px. The [first test](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52589203993/job/162725967456)
+   stopped because Home Assistant's [HTTP confirmation dialog](https://github.com/home-assistant/frontend/blob/20261125.7/src/dialogs/http-pending-config/dialog-http-pending-config.ts)
+   covered the panel. Check that the only pending change is the new
+   test home's listener going from unset to IPv4 loopback. Confirm that
+   change in the dialog. Stop on any other configuration.
+2. Open Settings and Configure. Check the history warning,
    expand both sections and verify the saved fields. Submit unchanged
    settings. Require the same runtime, event and five entity identities.
    Return to Overview through Home Assistant's sidebar.
-2. At 360 px open the drawer and select Spectrum Observatory. Repeat
+3. At 360 px open the drawer and select Spectrum Observatory. Repeat
    the checks by touch. Disable signal strength and submit. Inspect the
    saved options and verify that only this switch changed. Check that
    the old event has gone and the selected sensor remains saved. Use

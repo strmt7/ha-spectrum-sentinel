@@ -227,8 +227,10 @@ def exercise(origin, session, output):
                     ]
                     post(f"/element/{element}/value", {"text": text})
                 press("login")
+                press("loopback")
             locate("overview")
             try:
+                locate("settings", "point")
                 capture("overview")
                 if not desktop:
                     press("menu")
