@@ -1623,7 +1623,19 @@ async def check_scanner_selection(hass, admin, ids, entry):
                 recovered["ble"]["scanner_revision"]
                 == returned["ble"]["scanner_revision"]
             )
-            for snapshot in (changed, returned, recovered):
+            # The other address must recover independently before the
+            # rotation test starts with a fully matched discovery cache.
+            advertise(replacement, -34, beacon_address=address)
+            runtime._read_bluetooth_cache()
+            matched = await ws_call(admin, next(ids), DOMAIN + "/snapshot")
+            [both] = scanner_rows(matched)
+            assert matched["ble"]["count"] == both["selected_count"] == 2
+            assert "unmatched_count" not in matched["ble"]
+            assert (
+                matched["ble"]["scanner_revision"]
+                == returned["ble"]["scanner_revision"]
+            )
+            for snapshot in (changed, returned, recovered, matched):
                 assert snapshot["alarm"] is None
                 assert "02:00:00:00:" not in json.dumps(snapshot)
             print(

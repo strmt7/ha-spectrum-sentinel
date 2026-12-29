@@ -230,7 +230,10 @@ partial registration lists, a local sibling, reordered groups and the
 16-scanner detail limit. [Attribution now waits for a newer record](bluetooth-scanner-paths.md#when-a-scanner-changes-type)
 when the reported transport changes. The [Core fixture](../tests/ha_smoke.py)
 keeps the manager's selected advertisements and substitutes USB details
-for one check. This simulates a change in classification. Physical
+for one check. The [first native run](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52545225269)
+left one address unmatched at the start of the group rotation test.
+The fixture now checks recovery after each address reports again before
+it checks rotation. This simulates a change in classification. Physical
 firmware updates and swaps retaining the same source and type remain
 unqualified.
 
