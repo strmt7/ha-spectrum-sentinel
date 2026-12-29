@@ -2917,6 +2917,67 @@ return get('path-groups').querySelector(':checked').value === 'Wi-Fi' &&
     print(f"PASS: receiver search and group restored at {width} CSS pixels")
 
 
+def check_peak_visibility(post, width):
+    result = post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[arguments.length - 1];
+const panel = loadFixture('live', true);
+const root = panel.shadowRoot;
+const get = id => root.getElementById(id);
+const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+(async () => {
+  const admin = get('menu').hass;
+  let peaks = true;
+  const callWS = async request => {
+    const data = await admin.callWS(request);
+    if (!peaks || !data.power) return data;
+    const peak_hold_db = data.power.values_db.map(mean => mean + 4);
+    return {...data, power: {...data.power, peak_hold_db}};
+  };
+  panel.hass = {...admin, callWS};
+  await frame();
+  get('tab-spectrum').click();
+  await frame();
+  const toggle = get('peak-toggle'), bin = get('bin');
+  const overlay = () => get('trace').querySelector('.peak-hold');
+  if (!overlay() || !toggle.checked) throw Error('Peak hold missing');
+  toggle.click();
+  toggle.focus();
+  const index = bin.value;
+  peaks = false;
+  get('refresh').click();
+  await frame();
+  const box = bin.getBoundingClientRect();
+  if (root.activeElement !== bin || bin.value !== index || box.top < 0 || box.bottom > innerHeight ||
+      !get('peak-control').hidden || overlay() || bin.getAttribute('aria-valuetext').includes('peak'))
+    throw Error('Lost frequency or focus when peak data stopped');
+  peaks = true;
+  get('refresh').click();
+  await frame();
+  if (overlay() || toggle.checked || get('peak-control').hidden || root.activeElement !== bin)
+    throw Error('Peak hold choice lost when readings resumed');
+  panel.hass = {...admin, callWS, user: {...admin.user, id: 'next'}};
+  if (bin.max !== '0' || bin.value !== '0' || bin.hasAttribute('aria-valuetext') || overlay())
+    throw Error('Previous frequency still present');
+  await frame();
+  if (!toggle.checked || !overlay() || !bin.getAttribute('aria-valuetext').includes('peak') ||
+      bin.getAttribute('aria-valuetext') !== get('cursor-value').textContent)
+    throw Error('Peak hold did not reset for the next reader');
+  get('trace').scrollIntoView({block:'center', behavior:'instant'});
+  await frame();
+  done('ok');
+})().catch(error => done(String(error)));
+""",
+            "args": [],
+        },
+    )
+    if result != "ok":
+        raise AssertionError(result)
+    print(f"PASS: Peak hold, focus and account changes at {width} CSS pixels")
+
+
 def check_account_change(post, width):
     result = post(
         "/execute/async",
@@ -8807,6 +8868,11 @@ def exercise(root, session, output):
             check_sensor_gaps(post, width)
             check_reconnect(post, width)
             check_path_filter(post, width)
+            check_peak_visibility(post, width)
+            save_capture(
+                output / "peak-hold-desktop.png",
+                screenshot(root, session, width, height),
+            )
             check_account_change(post, width)
             check_wifi_focus(post, width)
             check_activity_cursor(post, width)
@@ -10943,6 +11009,8 @@ window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
             output / "restore-filter-phone.png", screenshot(root, session, 320, 1080)
         ),
     )
+    check_peak_visibility(post, 320)
+    save_capture(output / "peak-hold-phone.png", screenshot(root, session, 320, 1080))
     check_account_change(post, 320)
     save_capture(output / "access-phone.png", screenshot(root, session, 320, 1080))
     if not post(

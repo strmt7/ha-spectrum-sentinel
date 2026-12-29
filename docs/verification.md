@@ -437,6 +437,14 @@ writing a value from a script does not fire that event. A refresh must
 restore the displayed choice. Send input to move the slider and change
 to commit a report. A missing option must never select **Follow latest**.
 
+Turn off **Peak hold** and stop sending peak readings while the checkbox
+has focus. The frequency slider should take focus at the same frequency.
+Resume peak data. The choice should survive this gap and a reconnect on
+the same connection. Switch to another administrator. Before the new
+reply, the slider should have an empty range and no reading. When the
+reply includes peaks, the line, checkbox, cursor and accessible text
+should agree. Compare the hosted phone and desktop `peak-hold` captures.
+
 With the oldest report selected, advance the clock beyond eight seconds.
 Try the time picker, **Show latest**, **Show gap**, a chart click, the
 frequency slider and **Peak hold** separately. The panel must hide old

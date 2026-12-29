@@ -9740,7 +9740,7 @@
     #traceReference;
     #liveMarker;
     #cursorBin = 0;
-    #showPeaks = true;
+    #showPeaks;
     #pinnedTime = '';
     #heatClock;
     #heatGaps = [];
@@ -10215,7 +10215,9 @@
       this.$('peak-jump').addEventListener('click', () => {
         if (this.#data?.power && currentTrace()) moveCursorTo(peakIndex(this.#data.power));
       });
-      this.$('peak-toggle').addEventListener('change', ({ currentTarget }) => {
+      const peaks = this.$('peak-toggle');
+      this.#showPeaks = peaks.defaultChecked;
+      peaks.addEventListener('change', ({ currentTarget }) => {
         if (!this.#data?.power || !this.#currentReading(currentTarget)) {
           currentTarget.checked = this.#showPeaks;
           return;
@@ -10371,29 +10373,35 @@
       this.$('rf-sources').hidden = this.$('rf-setup').hidden = !setup;
       if (!setup) this.$('rf-setup').open = false;
     }
+
+    // A reconnect on the same HA connection keeps the reader's choices.
+    #resetViewerChoices() {
+      this.#selected = '';
+      this.#lastSource = undefined;
+      const peaks = this.$('peak-toggle');
+      this.#showPeaks = peaks.checked = peaks.defaultChecked;
+      this.#sweepSource = '';
+      this.#survey = new SurveySelection();
+      this.#wifiSelection = '';
+      this.#wifiFilter = '';
+      this.#links.choose('');
+      this.#linkPair = undefined;
+      this.$('wifi-queue-more').open = false;
+      this.$('wifi-adapter-queues').open = false;
+      this.$('wifi-roles').open = false;
+      this.#wifiPhy = this.#removedPhy = '';
+      this.#wifiBand = '';
+      this.#previewPage = {};
+      this.#bandChoice = undefined;
+    }
+
     set hass(value) {
       const first = !this.#hass;
       const viewer = value?.user?.is_admin === true ? value.user.id : undefined;
       const scopeChanged = viewer !== this.#evidenceViewer || value?.user?.id !== this.#hass?.user?.id ||
         value?.connection !== this.#hass?.connection || !value;
       const changed = scopeChanged || value?.connected !== this.#hass?.connected;
-      if (scopeChanged && !first) {
-        this.#selected = '';
-        this.#sweepSource = '';
-        this.#survey = new SurveySelection();
-        this.#wifiSelection = '';
-        this.#wifiFilter = '';
-        this.#links.choose('');
-        this.#linkPair = undefined;
-        this.$('wifi-queue-more').open = false;
-        this.$('wifi-adapter-queues').open = false;
-        this.$('wifi-roles').open = false;
-        this.#wifiPhy = this.#removedPhy = '';
-        this.#wifiBand = '';
-        this.#previewPage = {};
-        this.#bandChoice = undefined;
-        this.#lastSource = undefined;
-      }
+      if (scopeChanged && !first) this.#resetViewerChoices();
       this.#evidenceViewer = viewer;
       this.#hass = value;
       const formatChanged = this.#fmt.configure(value);
@@ -10871,7 +10879,7 @@
       if (this.$('ble-setup').contains(focused)) return this.$('ble-title');
       if (this.$('radio-telemetry').contains(focused)) return this.$('coverage-title');
       if (focused === this.$('wifi-settings')) return this.$('wifi-title');
-      if (focused === this.$('marker-value') || focused === this.$('marker-toggle')) {
+      if (focused === this.$('marker-value') || focused === this.$('marker-toggle') || focused === this.$('peak-toggle')) {
         return this.$(this.$('rf-body').hidden ? 'receiver' : 'bin');
       }
       if (focused === this.$('heat-latest') || focused === this.$('heat-gap-next')) return this.$('heat-report');
@@ -14602,7 +14610,10 @@
       this.#text('heat-gap-count', '');
       this.#heatClock = undefined;
       this.#heatTime();
-      this.$('bin').removeAttribute('aria-valuetext');
+      const bin = this.$('bin');
+      bin.max = bin.value = '0';
+      bin.removeAttribute('aria-valuetext');
+      this.$('peak-control').hidden = true;
       this.$('peak-jump').removeAttribute('aria-label');
       showBaselineProgress(this.$('baseline-status'), null);
       this.#traceReference = null;

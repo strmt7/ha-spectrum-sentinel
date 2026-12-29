@@ -1,7 +1,81 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { adminViewer, frame, live } from './fixtures.mjs';
-import { controlTimers, dom, mount, tick, trackChartFocus } from './harness.mjs';
+import { controlTimers, dom, mount, stalledPanel, tick, trackChartFocus } from './harness.mjs';
+
+const withPeaks = { ...live, power: { ...frame, peak_hold_db: [-20, -40, -50, -71] } };
+
+for (const change of ['administrator', 'connection', 'role']) {
+  test('Peak hold survives reconnect and resets on a change of ' + change, async t => {
+    const { root, setViewer, calls, poll } = stalledPanel(t, 'spectrum');
+    const get = id => root.getElementById(id);
+    const toggle = get('peak-toggle'), bin = get('bin');
+    const reply = async () => {
+      calls.at(-1).resolve(withPeaks);
+      await tick();
+    };
+    const check = enabled => {
+      assert.equal(toggle.checked, enabled);
+      assert.equal(!!get('trace').querySelector('.peak-hold'), enabled);
+      assert.equal(bin.getAttribute('aria-valuetext'), get('cursor-value').textContent);
+      assert.equal(get('cursor-value').textContent.includes('peak -40 dBFS'), enabled);
+    };
+    await reply();
+    check(true);
+    toggle.click();
+    poll();
+    await reply();
+    check(false);
+    setViewer(adminViewer, false);
+    setViewer(adminViewer);
+    await reply();
+    check(false);
+    get('marker-toggle').click();
+    poll();
+    const old = calls.at(-1);
+    if (change === 'administrator') setViewer({ ...adminViewer, id: 'next' });
+    if (change === 'connection') setViewer(adminViewer, true, { connection: {} });
+    if (change === 'role') {
+      setViewer({ ...adminViewer, is_admin: false });
+      setViewer(adminViewer);
+    }
+    assert.ok(toggle.checked);
+    assert.equal(bin.max, '0');
+    assert.equal(bin.value, '0');
+    assert.ok(!bin.hasAttribute('aria-valuetext'));
+    assert.equal(get('trace').childElementCount, 0);
+    old.resolve(live);
+    await tick();
+    assert.equal(get('trace').childElementCount, 0);
+    await reply();
+    check(true);
+    assert.equal(get('trace-marker'), null);
+    assert.equal(bin.value, '1');
+  });
+}
+
+test('Peak hold losing its readings keeps keyboard focus at the current frequency', async t => {
+  const { root, calls, poll } = stalledPanel(t, 'spectrum');
+  const get = id => root.getElementById(id);
+  calls[0].resolve(withPeaks);
+  await tick();
+  const toggle = get('peak-toggle'), bin = get('bin');
+  bin.value = '3';
+  bin.dispatchEvent(new dom.window.Event('input'));
+  toggle.focus();
+  poll();
+  calls[1].resolve(live);
+  await tick();
+  assert.ok(get('peak-control').hidden);
+  assert.equal(root.activeElement?.id, 'bin');
+  assert.equal(bin.value, '3');
+  assert.doesNotMatch(bin.getAttribute('aria-valuetext'), /peak/);
+  poll();
+  calls[2].resolve(withPeaks);
+  await tick();
+  assert.equal(root.activeElement, bin);
+  assert.match(bin.getAttribute('aria-valuetext'), /peak -71 dBFS/);
+});
 
 async function pinnedWaterfall(t) {
   const timers = controlTimers(t);
