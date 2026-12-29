@@ -52,6 +52,9 @@ the integration or saving unchanged settings keeps your events.
 - Compare Wi-Fi channels and adapter reports where the driver provides
   them. Saved results, link readings and radio settings stay separate.
   Refreshing the panel does not start a scan.
+- On systems that use `iw` for local Wi-Fi, **Sources → Wi-Fi channels**
+  can also show packets waiting and changes in queue counters when
+  the driver supplies them.
 - If a Wi-Fi report gives conflicting radio IDs, you can still see the
   latest signal and noise. Changes in counters and channel use return
   after two comparable readings.

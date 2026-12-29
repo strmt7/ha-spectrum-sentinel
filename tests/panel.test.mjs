@@ -7047,6 +7047,34 @@ test('transmit queues separate waiting packets from changes and clear on expiry'
   assert.equal(link.textContent,'');
 });
 
+test('only the local iw fallback can show a queue and a missing column stays absent', async t => {
+  const timers = controlTimers(t);
+  const iface = {name:'wlan4',state:'waiting',channels:[],survey:[],
+    tx_queue:{backlog_bytes:0,elapsed_ms:1000,drops:1}};
+  const source = {id:'Home Assistant',state:'waiting',backend:'iw',interfaces:[iface]};
+  const {root, requests} = mount(t, () => ({...empty,wifi_sources:[source]}));
+  await tick();
+  const get = id => root.getElementById(id);
+  const before = requests.length;
+  get('go-sources').click();
+  assert.equal(requests.length, before);
+  assert.equal(root.activeElement, get('wifi-title'));
+  const body = get('wifi-queue-readings');
+  assert.equal(body.textContent, 'At last checkBytes waiting0Between checks · 1 sPackets dropped1');
+  assert.equal(get('wifi-radio').hidden, true);
+  assert.equal(get('wifi-channel-viz').hidden, true);
+  source.id = 'workshop';
+  await timers.advance(1);
+  assert.equal(get('wifi-queue').hidden, true);
+  assert.equal(body.textContent, '');
+  source.id = 'Home Assistant';
+  await timers.advance(1);
+  assert.equal(get('wifi-queue').hidden, false);
+  source.state = 'stale';
+  await timers.advance(1);
+  assert.equal(body.textContent, '');
+});
+
 test('queue-only reports lead to Wi-Fi without creating channel activity', async t => {
   const iface = {name:'radio-2',state:'waiting',channels:[],survey:[],tx_queue:{backlog_bytes:300}};
   const source = {id:'Home Assistant',state:'waiting',backend:'nl80211',interfaces:[iface]};

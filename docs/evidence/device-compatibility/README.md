@@ -17,6 +17,9 @@ each was checked. An adapter list alone cannot answer those questions.
 
 The [Home Assistant signal unit review](signal-units.md) shows how a
 single entity class can represent both a power level and a ratio.
+The [five-radio test](hwsim.md) compares both Wi-Fi readers against
+an isolated Linux driver, including a transmit setting on a disabled
+interface and an empty network cache.
 
 ## What established projects actually do
 

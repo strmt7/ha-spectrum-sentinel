@@ -25,31 +25,31 @@ and next action here.
 
 ## What has been verified
 
-The latest verified baseline here is [ddd95da](https://github.com/strmt7/ha-spectrum-sentinel/commit/ddd95da3eefe72072cf4d6f447f606f80f6477d5).
+The latest verified baseline here is [581e19b](https://github.com/strmt7/ha-spectrum-sentinel/commit/581e19be468beda6430c85bc33ea9d78f6ed0893).
 It differs from [v0.16.0](https://github.com/strmt7/ha-spectrum-sentinel/releases/tag/v0.16.0)
-by 616 commits and 305 paths, including 26 integration files. Review the
-[whole change](https://github.com/strmt7/ha-spectrum-sentinel/compare/v0.16.0...ddd95da),
+by 618 commits and 306 paths, including 26 integration files. Review the
+[whole change](https://github.com/strmt7/ha-spectrum-sentinel/compare/v0.16.0...581e19b),
 including installation instructions and changed defaults. This is a much
 larger release than the Bluetooth chart proposed on 17 December.
 
-| Evidence at ddd95da | Result | What it leaves open |
+| Evidence at 581e19b | Result | What it leaves open |
 | --- | --- | --- |
-| [Verification](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52567364300) | Core 2026.12.2 and 2026.12.4 on native Linux AMD64 and ARM64 passed setup, lifecycle, mesh and Marketplace rehearsals. | Physical HA OS, USB passthrough, host permissions and a real store download of the future tag. |
-| [Python and panel checks](verification.md) | 792 Python cases. Windows skipped 12 that ran on both Linux architectures. Each Linux run skipped the non-Linux guard covered on Windows. All 763 panel tests passed. | Test count alone cannot show untested branches or user comprehension. |
-| [Hosted Chrome](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52567364300/job/162650079069) | 364 layout cases, 263 captures and [40 install and upgrade screens](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52567364300/job/162650079375). Reviewed the first sensor and empty states at 360 and 1360 CSS pixels. | Review of every changed journey, screen reader behavior and embedded clients. |
-| [Source and recovery](release-readiness.md) | The four native digests agreed. Local and hosted bundles matched. All 338 source members matched GitHub and all 29 runtime files matched Git. The failed update restored the prior installation. | Every commit, including this plan, changes the archive. Rebuild at freeze. |
-| [Marketplace](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52567364259) | All ten HACS checks and hassfest passed. Fourteen separate catalog PR checks passed. | [The reviewer](https://github.com/hacs/default/pull/16607#pullrequestreview-6538109495) requested changes. No v0.17.0 tag, approval or default listing. |
+| [Verification](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52570240603) | Core 2026.12.2 and 2026.12.4 on native Linux AMD64 and ARM64 passed setup, lifecycle, mesh and Marketplace rehearsals. | Physical HA OS, USB passthrough, host permissions and a real store download of the future tag. |
+| [Python and panel checks](verification.md) | 792 Python cases. Windows skipped 12 that ran on both Linux architectures. Each Linux run skipped the non-Linux guard covered on Windows. All 764 panel tests passed. | Test count alone cannot show untested branches or user comprehension. |
+| [Hosted Chrome](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52570240603/job/162660119433) | 364 layout cases, 263 captures and [52 install and upgrade screens](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52570240603/job/162660119928). Reviewed the first sensor, Bluetooth and empty states at 360 and 1360 CSS pixels. | Review of every changed journey, screen reader behavior and embedded clients. |
+| [Source and recovery](release-readiness.md) | The four native digests agreed. Local and hosted bundles matched. All 339 source members matched GitHub and all 29 runtime files matched Git. The failed update restored the prior installation. | Every commit, including this plan, changes the archive. Rebuild at freeze. |
+| [Marketplace](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52570240697) | All ten HACS checks and hassfest passed. Fourteen separate catalog PR checks passed. | [The reviewer](https://github.com/hacs/default/pull/16607#pullrequestreview-6538109495) requested changes. No v0.17.0 tag, approval or default listing. |
 
 ## Where the work lives
 
-The review indexed all 338 tracked paths at the baseline. Counts describe
+The review indexed all 339 tracked paths at the baseline. Counts describe
 that tree. Follow the links into the source for behavior and into tests
 for limits. A file inventory cannot stand in for a line-by-line audit.
 
 | Scope | Path through the system | Most important check |
 | --- | --- | --- |
 | [Core](../custom_components/spectrum_observatory/) · 29 files | Config flow → runtime → independent observers → snapshots → WebSocket and panel. Three sensors and two binary sensors publish without a browser. | A disabled, missing or delayed source must never keep another reading alive. |
-| [Tests](../tests/) · 84 | Unit cases, native Core, installer, browser, offline replay and virtual receiver. | Distinguish synthetic input, a real library and a physical observation. |
+| [Tests](../tests/) · 85 | Unit cases, native Core, installer, browser, offline replay and virtual receiver. | Distinguish synthetic input, a real library and a physical observation. |
 | [Benchmarks](../benchmarks/) · 27 | Projection, report refresh, Bluetooth payload, FFT and offline prediction. | Keep inputs, baselines, counterexamples and measurement scope together. |
 | [Collectors](../collectors/) · 8, [broker](../receiver_broker/) · 7, [deployment](../deploy/soapy/) · 2 | Optional readers and uploads, simulated scheduling and packaging. | No collector import, radio ownership or container requirement in Core. |
 | [Release tools](../release_tools/) · 3, [workflows](../.github/workflows/) · 4 | Candidate builder, optional image verification, native and browser jobs, validation and comparisons. | Tie each result to its inputs, revision and architecture. |
@@ -263,8 +263,11 @@ also required scanner details for a fresh zero. The full panel suite
 caught a regression when only the total and Wi-Fi inventory were
 available. Accept complete totals independently. Require a scanner
 for a zero in a waiting window. Keep a live sensor ahead of an empty
-Bluetooth count. Next check the hosted screens, Wi-Fi with live
-counters but no saved networks, and partial mesh coverage.
+Bluetooth count. [581e19b](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52570240603/job/162660119928)
+passed the replay at both widths. The screenshots distinguish a quiet
+scanner from a disconnected one and show the replacement’s new values.
+Next check Wi-Fi with live counters but no saved networks, then partial
+mesh coverage.
 
 1. Follow the [custom link](marketplace-install.md) in isolated Core.
    Record the offered version, first setup title and sidebar registration.
@@ -361,8 +364,13 @@ comparisons after an off-screen scope change, missing revision and
 reconnect for local and relayed links.
 
 - **Wi-Fi.** Trace `nl80211.py`, `observations.py`, `wifi_hardware.py`,
-  `wifi_link.py`, `wifi_worker.py` and `remote_wifi.py`. Add an independent,
-  sanitized adapter trace to the [20-directory Linux review](evidence/device-compatibility/linux-wireless.md).
+  `wifi_link.py`, `wifi_worker.py` and `remote_wifi.py`. The independent
+  [five-radio guest](evidence/device-compatibility/hwsim.md) complements
+  the [20-directory Linux review](evidence/device-compatibility/linux-wireless.md).
+  Both unprivileged readers kept all five transmit settings attached to
+  the right interfaces despite different ordering. The local `iw` fallback
+  now shows the two reported zero backlog values. Verify that a disabled
+  interface’s setting and an empty cache cannot imply measured power.
   Compare native, fallback and relay output for fractional frequencies,
   partial dumps, multi-link counters, adapter replacement, zero, expiry
   and cancellation. Require the exact reported frequency and units or a

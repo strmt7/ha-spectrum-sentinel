@@ -6648,7 +6648,8 @@
   ];
   function transmitQueue(observer) {
     const stats = observer.tx_queue;
-    if (observer.backend !== 'nl80211' || !['fresh', 'waiting', 'unavailable'].includes(observer.state) ||
+    const localFallback = observer.backend === 'iw' && observer.sourceId === 'Home Assistant';
+    if ((!localFallback && observer.backend !== 'nl80211') || !['fresh', 'waiting', 'unavailable'].includes(observer.state) ||
         !stats || typeof stats !== 'object' || Array.isArray(stats)) return;
     const readings = fields => fields.filter(([key]) => Object.hasOwn(stats, key))
       .map(([key, label]) => [label, stats[key]]);

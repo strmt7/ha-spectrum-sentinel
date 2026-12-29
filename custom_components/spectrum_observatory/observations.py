@@ -564,15 +564,14 @@ def valid_tx_queue(report):
     return "elapsed_ms" not in report
 
 
-def _queue_reading(snap, old, previous):
-    stats = snap.tx_queue
+def _queue_reading(stats, identity, old, previous):
+    """Keep gauges independent of counter continuity and reader identity."""
     if not stats:
         return None
     report = {key: stats[key] for key in _QUEUE_GAUGES if key in stats}
     counters = {key: stats[key] for key in _QUEUE_COUNTERS if key in stats}
-    if not counters or snap.wdev is None:
+    if not counters or identity is None:
         return report
-    identity = ("queue", snap.index, snap.wdev, snap.phy)
     checked = monotonic()
     previous[identity] = checked, counters
     if identity not in old:
@@ -694,7 +693,8 @@ async def _read_native_cache(previous, *, deadline=None, window=None):
         )
         if "local_phy" in interface and snap.radio_mask is not None:
             interface["local_radio_mask"] = snap.radio_mask
-        if queue := _queue_reading(snap, old, previous):
+        queue_key = ("queue", *key) if snap.wdev is not None else None
+        if queue := _queue_reading(snap.tx_queue, queue_key, old, previous):
             interface["tx_queue"] = queue
         if times := _radio_interval(snap, old, previous):
             interface["radio_times_ms"] = times
@@ -772,6 +772,57 @@ def _iw_settings(lines):
     )
 
 
+_IW_QUEUE_HEADER = (
+    "qsz-byt\tqsz-pkt\tflows\tdrops\tmarks\toverlmt\thashcol\ttx-bytes\ttx-packets"
+)
+_IW_QUEUE_FIELDS = (
+    "backlog_bytes",
+    "backlog_packets",
+    "flows",
+    "drops",
+    "ecn_marks",
+    "overlimit",
+    "collisions",
+    "dequeued_bytes",
+    None,
+    "dequeued_packets",
+)
+
+
+def _iw_queue(lines, position):
+    """Read only the interface table from iw dev, never a peer or TID."""
+    if position + 2 >= len(lines):
+        return None
+    title, header, values = lines[position : position + 3]
+    if title not in ("\t\tmulticast TXQ:", "\tmulticast TXQ:"):
+        return None
+    indent = title.removesuffix("multicast TXQ:") + "\t"
+    # iw 5.4 through 6.17 use a 150-byte buffer for both lines including
+    # two newlines and a terminator. At capacity the final digit is uncertain.
+    if (
+        header != indent + _IW_QUEUE_HEADER
+        or not values.startswith(indent)
+        or len(header) + len(values) + 2 >= 149
+    ):
+        return None
+    # Missing fields are blank. A second tab before tx-packets is padding.
+    fields = values[len(indent) :].split("\t")
+    if len(fields) != len(_IW_QUEUE_FIELDS):
+        return None
+    stats = {}
+    for key, raw in zip(_IW_QUEUE_FIELDS, fields, strict=True):
+        if not raw:
+            continue
+        if (
+            key is None
+            or not re.fullmatch(r"[0-9]{1,10}", raw)
+            or int(raw) > 0xFFFFFFFF
+        ):
+            return None
+        stats[key] = int(raw)
+    return stats or None
+
+
 def _iw_devices(
     text: str,
     offset: int,
@@ -784,6 +835,7 @@ def _iw_devices(
             bool,
             tuple[nl80211.LinkSetting, ...],
             int | None,
+            dict[str, int] | None,
         ]
     ],
     int,
@@ -794,6 +846,7 @@ def _iw_devices(
     devices = {}
     owners = {}
     settings = {}
+    queue_positions = {}
     phys = {}
     phy = None
     invalid_heading = False
@@ -801,7 +854,8 @@ def _iw_devices(
     ambiguous = set()
     name = None
     in_record = False
-    for raw in text.splitlines():
+    lines = text.splitlines()
+    for position, raw in enumerate(lines):
         line = raw.strip()
         if line.startswith("phy#"):
             match = re.fullmatch(r"phy#([0-9]{1,10})", line)
@@ -826,6 +880,15 @@ def _iw_devices(
                     else:
                         devices[name] = {}
                         phys[name] = phy
+        elif (
+            include_phy
+            and in_record
+            and name is not None
+            and line.startswith("multicast TXQ")
+        ):
+            # Only the local Core view accepts iw queues. Parse selected
+            # interfaces after checking duplicate headings and ownership.
+            queue_positions[name] = position if name not in queue_positions else None
         elif (
             in_record
             and name is not None
@@ -864,6 +927,7 @@ def _iw_devices(
     names, following = nl80211.interface_window(phys, ambiguous, offset)
     for name in names:
         ids = devices[name]
+        position = queue_positions.get(name)
         identity = (
             (name, ids["ifindex"], ids["wdev"])
             if len(ids) == 2 and name not in invalid_phys
@@ -876,6 +940,7 @@ def _iw_devices(
                 name in ambiguous,
                 _iw_settings(settings.get(name, ())),
                 phys[name],
+                _iw_queue(lines, position) if position is not None else None,
             )
         )
     return selected, len(devices), following, members
@@ -1002,9 +1067,12 @@ async def _read_iw_cache(run, previous, window, expired):
     old = dict(previous)
     previous.clear()
 
-    async def read_interface(name, identity, ambiguous, settings, phy):
+    async def read_interface(name, identity, ambiguous, settings, phy, stats):
         if ambiguous:
             return _interface_result(name, "unavailable", [], [], "unavailable")
+        # The table belongs to the listing, before any per-interface delays.
+        queue_key = ("iw_queue", identity, phy) if identity is not None else None
+        queue = _queue_reading(stats, queue_key, old, previous)
         try:
             dump = await run("dev", name, "scan", "dump")
         except OSError:
@@ -1035,7 +1103,7 @@ async def _read_iw_cache(run, previous, window, expired):
         window.remember(name, channels, index, wdev, phy)
         if point is not None and identity is not None:
             previous[key] = point
-        return _interface_result(
+        result = _interface_result(
             name,
             state,
             channels,
@@ -1047,6 +1115,9 @@ async def _read_iw_cache(run, previous, window, expired):
             ),
             local_phy=phy if window.include_phy else None,
         )
+        if queue:
+            result["tx_queue"] = queue
+        return result
 
     interfaces = await asyncio.gather(*(read_interface(*device) for device in devices))
     return _interface_reading(interfaces, "iw", total)

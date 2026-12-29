@@ -686,8 +686,13 @@ and `backlog_bytes` independently. Changes in `dequeued_packets`,
 present on both checks are compared. A missing wireless device ID,
 a different adapter or interface, a gap or a decreasing counter prevents
 comparison. A reset or full wrap between checks can still go undetected.
-The raw cumulative counters stay on the collecting host. Both local and
-relayed reports require the native Linux reader for this feature.
+The raw cumulative counters stay on the collecting host. Relayed queue
+reports require the native Linux reader. The local `iw` fallback also
+reads the interface queue from the existing `iw dev` reply. It keeps
+empty columns distinct from zero and skips duplicate, unfamiliar or
+possibly truncated tables. Switching readers starts a new interval.
+The [five-radio guest](evidence/device-compatibility/hwsim.md) exercises
+both paths with the same Linux driver.
 A missing queue report has no effect on channel readings or RF alarms.
 
 ### Adapter queue limits

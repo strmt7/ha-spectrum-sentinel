@@ -10,6 +10,8 @@ from itertools import permutations, product
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import wifi_hwsim
+
 from custom_components.spectrum_observatory import nl80211, observations
 from custom_components.spectrum_observatory.observations import read_wifi_cache, run_iw
 from custom_components.spectrum_observatory.remote_wifi import RemoteWifiFeed
@@ -907,6 +909,120 @@ class NetlinkTests(unittest.TestCase):
 
 
 class FallbackTests(unittest.IsolatedAsyncioTestCase):
+    async def test_hwsim_readers_rotate_different_windows_without_mixing_settings(self):
+        with (
+            patch.object(observations.sys, "platform", "linux"),
+            patch.object(nl80211, "native_available", return_value=True),
+            patch.object(
+                nl80211,
+                "read_snapshot",
+                new=partial(nl80211.read_snapshot, dump=wifi_hwsim.dump),
+            ),
+        ):
+            native = await wifi_hwsim.check_rotation(observations, run_iw, "nl80211")
+        iw = await wifi_hwsim.check_rotation(observations, wifi_hwsim.iw, "iw")
+        self.assertNotEqual(native[0], iw[0])
+
+    def test_iw_queue_keeps_empty_columns_and_rejects_truncation(self):
+        title, header, values = wifi_hwsim.listing().splitlines()[-3:]
+        parse = observations._iw_queue
+        self.assertEqual(
+            parse([title, header, "\t\t\t0\t\t\t8\t\t\t\t55\t\t"], 0),
+            {"backlog_bytes": 0, "drops": 8, "dequeued_bytes": 55},
+        )
+        self.assertEqual(
+            parse([title, header, "\t\t\t\t4294967295\t\t\t\t\t\t\t\t0"], 0),
+            {"backlog_packets": 0xFFFFFFFF, "dequeued_packets": 0},
+        )
+        full = "\t\t\t" + "\t".join(["1000000"] * 8 + ["", ""])
+        remain = 149 - len(header) - len(full) - 2
+        self.assertTrue(1 < remain <= 10)
+        safe = full + "2" * (remain - 1)
+        self.assertEqual(
+            parse([title, header, safe], 0)["dequeued_packets"], int("2" * (remain - 1))
+        )
+        for malformed in (
+            [title, header],
+            [title, values, header],
+            [title, header, safe + "1"],
+            [title, header, values.replace("\t\t0", "\t9\t0")],
+            [title, header, values[:-2]],
+            [title, header.replace("qsz-byt", "unknown"), values],
+            [title, header, values + "\t0"],
+            [title, header, values.replace("0", "4294967296", 1)],
+            [title, header, values.replace("0", "-1", 1)],
+            [title, header, values.replace("\t", " ")],
+        ):
+            self.assertIsNone(parse(malformed, 0), malformed)
+
+    async def test_iw_local_queue_restarts_after_a_gap_reset_or_owner_change(self):
+        port, table = wifi_hwsim.listing().split("phy#3", 1)[0].split("\t\tmulticast")
+        heading = "\t\tmulticast" + table.rsplit("\n", 2)[0] + "\n"
+        previous = {}
+        calls = []
+
+        async def run(listing, *args):
+            calls.append(args)
+            if args == ("dev",):
+                return listing
+            return await wifi_hwsim.iw(*args)
+
+        def block(start):
+            return heading + f"\t\t\t0\t5\t{start}\t{start + 1}\t1\t2\t3\t4\t\t5\n"
+
+        gauge = {"backlog_bytes": 0, "backlog_packets": 5}
+        delta = {
+            **gauge,
+            "elapsed_ms": 1000,
+            "flows": 1,
+            "drops": 1,
+            "ecn_marks": 0,
+            "overlimit": 0,
+            "collisions": 0,
+            "dequeued_bytes": 0,
+            "dequeued_packets": 0,
+        }
+        changed = port.replace("0x400000001", "0x400000002")
+        no_device = port.replace("\t\twdev 0x400000001\n", "")
+        for at, listing, expected in (
+            (1, port + block(10), gauge),
+            (2, port + block(11), delta),
+            (3, port + block(0), gauge),
+            (4, port + block(1), delta),
+            (5, port + block(2) + block(2), None),
+            (6, port + block(3), gauge),
+            (7, port + block(4), delta),
+            (8, changed + block(5), gauge),
+            (9, changed + block(6), delta),
+            (49, changed + block(7), gauge),
+            (50, no_device + block(8), gauge),
+            (51, no_device + block(9), gauge),
+            (52, changed + block(10), gauge),
+            (53, changed.replace("phy#4", "phy#3") + block(11), gauge),
+            (54, changed.replace("phy#4", "phy#3") + block(12), delta),
+            (55, port + heading + "bad\n", None),
+            (56, port, None),
+        ):
+            calls.clear()
+            with patch.object(observations, "monotonic", return_value=at):
+                result = await read_wifi_cache(
+                    partial(run, listing), previous, include_phy=True
+                )
+            [row] = result["interfaces"]
+            self.assertEqual(row.get("tx_queue"), expected, at)
+            self.assertEqual(row["tx_levels"], [{"mbm": 2000}])
+            self.assertEqual(
+                calls,
+                [
+                    ("dev",),
+                    ("dev", "wlan4", "scan", "dump"),
+                    ("dev", "wlan4", "survey", "dump"),
+                ],
+            )
+        relay = await read_wifi_cache(wifi_hwsim.iw)
+        self.assertTrue(relay["interfaces"])
+        self.assertFalse(any("tx_queue" in row for row in relay["interfaces"]))
+
     def test_s1g_centers_require_precision_and_a_matching_control_subchannel(self):
         def read(code, extra, frequency=914, offset=0):
             fields = (
