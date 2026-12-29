@@ -3,7 +3,8 @@
 Start with [the implementation plan](docs/implementation-plan.md), then
 [the HACS review record](docs/hacs-readiness.md) and the
 [reproducible evidence](docs/evidence/2026-12-17/README.md).
-This handoff is a snapshot from 17 December 2026. A later GitHub read wins.
+Use the [engineering history](docs/implementation-history.md) for older
+decisions. Check GitHub for changes since the plan's baseline.
 No external task board, previous chat, working installation or local cache is
 needed to resume. The work items are in the plan, not unpushed branches.
 
@@ -26,7 +27,9 @@ needed to resume. The work items are in the plan, not unpushed branches.
    Read the [RX-2 simulation](docs/receiver-architecture.md#rx-2-offline-lifecycle).
    Read the [PKG-1 archive and rollback record](docs/evidence/pkg-1/README.md).
    Keep image distribution on hold and RX-3 externally gated. Continue
-   with **UX-1** observed usability. Read the [hardware review](docs/evidence/competitive-review/README.md)
+   with **UX-1** observed usability. While awaiting a participant, follow
+   the **UI-3** panel work and **QA-1** comparisons in the plan.
+   Read the [hardware review](docs/evidence/competitive-review/README.md)
    and the [device testing methods](docs/evidence/device-compatibility/README.md).
    Keep the Core floor checks. Add another
    pinned Core job when a newer stable version is available. Preserve

@@ -199,6 +199,24 @@ Search edits took about 12 ms on ARM64 and 7 ms on AMD64 with both
 panels. Do not extrapolate these timings to an installed Home Assistant
 server. The browser does the work of rendering the panel.
 
+On 29 December [run 52534733669](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52534733669)
+repeated both comparisons on Node 26.15.1. All 32 processes completed
+22 requests and retained 88 of 89 rows per refresh. The table gives
+the median of four processes for each revision on each architecture.
+Times are milliseconds. Peak RSS includes the Node process and test setup.
+
+| Runner | Panel | Refresh p50 | Refresh p95 | Search edit p95 | Peak RSS (KiB) |
+| --- | --- | ---: | ---: | ---: | ---: |
+| AMD64 | 7a26acf | 59.52 | 65.07 | 11.52 | 235,352 |
+| AMD64 | 92571e2 | 45.21 | 50.63 | 11.35 | 230,472 |
+| ARM64 | 7a26acf | 89.21 | 98.23 | 14.88 | 229,326 |
+| ARM64 | 92571e2 | 70.15 | 75.35 | 15.20 | 228,450 |
+
+Every refresh p95 for 92571e2 was lower than its paired control.
+Search edits were slightly faster on AMD64 and slightly slower on
+ARM64. Treat this as a result for the simulated report list only.
+Measure browser paint and installed host cost separately.
+
 ### Radio readings on a phone
 
 In the 320 pixel Chrome exercise with 125% text, check
