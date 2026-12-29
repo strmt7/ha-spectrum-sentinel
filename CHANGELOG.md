@@ -15,9 +15,10 @@ the integration or saving unchanged settings keeps your events.
   Matter reports now distinguish an unreadable device list from a lost
   server connection. Readings return after a successful check.
 - When you change data sources, the integration stops accepting sensor
-  updates under the old settings and cancels pending Wi-Fi tasks. All
-  five automation entities report **unavailable** until they have
-  current readings.
+  updates under the old settings and cancels pending Wi-Fi tasks.
+  A driver request already in progress can finish. The integration
+  discards its reply and skips follow-up requests. All five automation
+  entities report **unavailable** until they have current readings.
 
 - **Radio sources** is now **Sources**, and **Live spectrum** is now
   **Spectrum**. Use **All views** on a narrow screen. The panel uses a

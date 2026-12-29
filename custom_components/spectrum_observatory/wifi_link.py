@@ -1,12 +1,11 @@
 """Rate-limited local Wi-Fi link telemetry, separate from measured RF."""
 
-import asyncio
 import secrets
 import sys
 from time import monotonic, time
 from typing import NamedTuple
 
-from . import nl80211, observation_clock
+from . import nl80211, observation_clock, wifi_worker
 
 LINK_REFRESH_S = 20
 LINK_STALE_S = 2 * LINK_REFRESH_S
@@ -286,7 +285,7 @@ class WifiLinks:
         if sys.platform != "linux":
             state = "unsupported"
         else:
-            started, result = await asyncio.to_thread(
+            started, result = await wifi_worker.async_read(
                 _read_station, now, limit, self._rotation.offset
             )
             self._next_due = started + LINK_REFRESH_S

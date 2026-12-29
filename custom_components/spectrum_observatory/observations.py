@@ -15,7 +15,7 @@ from secrets import token_bytes
 from statistics import median
 from time import monotonic
 
-from . import nl80211, observation_clock
+from . import nl80211, observation_clock, wifi_worker
 
 WIFI_STALE_S = 40
 WIFI_AGE_MS = nl80211.WIFI_AGE_MS
@@ -631,7 +631,7 @@ async def _read_native_cache(previous, *, deadline=None, window=None):
     old = dict(previous)
     previous.clear()
     try:
-        snapshots = await asyncio.to_thread(
+        snapshots = await wifi_worker.async_read(
             nl80211.read_snapshot,
             deadline=deadline,
             offset=window.offset if window else 0,

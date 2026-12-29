@@ -187,6 +187,16 @@ a fresh subscription. A refused manual unload retains the existing one
 and a rename keeps all 24 events. The [test limits](verification.md)
 distinguish task cancellation from stopping a running driver call.
 
+**Cancellation inside Wi-Fi workers.** All four [Core jobs at 3b4e7be](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52501910011)
+passed the opt-out test. Python [cannot cancel an executing thread call](https://docs.python.org/3.14/library/concurrent.futures.html#concurrent.futures.Future.cancel).
+Holding synthetic replies exposed extra requests after cancellation.
+The [worker checks](verification.md#wi-fi-inventory-workload) now stop
+before a follow-up survey, station request, inventory dump, packet
+decode or second interface. They also verify socket and file cleanup,
+an independent reader and a fresh check on the same thread. All 173
+Wi-Fi tests passed in the isolated Linux container. A system call
+already underway can still finish. Existing timeouts remain in force.
+
 Keep release and upstream review separate.
 The next work is a quality review of the app and repository. Use the
 [review order below](#quality-review) before further feature work. The

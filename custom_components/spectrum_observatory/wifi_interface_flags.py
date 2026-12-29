@@ -6,6 +6,8 @@ from math import inf
 from time import monotonic
 from typing import Literal, TypedDict
 
+from .wifi_worker import check_cancelled
+
 NET_CLASS = "/sys/class/net"
 MAX_NETDEVS = 64
 IFF_UP = 1  # Linux uapi/linux/if.h: administrative state, not carrier.
@@ -31,11 +33,16 @@ class FlagReport(TypedDict):
     counts: FlagCounts | None
 
 
+def _expired(deadline: float) -> bool:
+    check_cancelled()
+    return monotonic() >= deadline
+
+
 def _administrative_up(directory: int, open_flags: int, deadline: float) -> bool | None:
     try:
         fd = os.open("flags", open_flags, dir_fd=directory)
         try:
-            if monotonic() >= deadline:
+            if _expired(deadline):
                 return None
             raw = os.read(fd, 16)
         finally:
@@ -48,7 +55,7 @@ def _administrative_up(directory: int, open_flags: int, deadline: float) -> bool
 def read_flags(root=NET_CLASS, *, deadline: float = inf) -> FlagReport:
     """Summarize cfg80211 network interfaces visible through this sysfs mount."""
     stale: FlagReport = {"state": "stale", "counts": None}
-    if monotonic() >= deadline:
+    if _expired(deadline):
         return stale
     directory_flag = getattr(os, "O_DIRECTORY", None)
     no_follow = getattr(os, "O_NOFOLLOW", None)
@@ -60,8 +67,13 @@ def read_flags(root=NET_CLASS, *, deadline: float = inf) -> FlagReport:
     partial = False
     try:
         with os.scandir(root) as entries:
-            for index, entry in enumerate(entries):
-                if monotonic() >= deadline:
+            for index in range(MAX_NETDEVS + 1):
+                if _expired(deadline):
+                    return stale
+                entry = next(entries, None)
+                if entry is None:
+                    break
+                if _expired(deadline):
                     return stale
                 if index == MAX_NETDEVS:
                     partial = True
@@ -71,13 +83,13 @@ def read_flags(root=NET_CLASS, *, deadline: float = inf) -> FlagReport:
                     try:
                         # cfg80211 marks wireless netdevs with this link. Do not
                         # follow it or let a rename mix two device directories.
-                        if monotonic() >= deadline:
+                        if _expired(deadline):
                             return stale
                         try:
                             os.readlink("phy80211", dir_fd=directory)
                         except FileNotFoundError:
                             continue
-                        if monotonic() >= deadline:
+                        if _expired(deadline):
                             return stale
                         up = _administrative_up(directory, open_flags, deadline)
                     finally:
@@ -88,7 +100,7 @@ def read_flags(root=NET_CLASS, *, deadline: float = inf) -> FlagReport:
                 counts["unknown" if up is None else "up" if up else "down"] += 1
     except OSError:
         return {"state": "unavailable", "counts": None}
-    if monotonic() >= deadline:
+    if _expired(deadline):
         return stale
     known = counts if any(counts.values()) else None
     if partial or counts["unknown"]:

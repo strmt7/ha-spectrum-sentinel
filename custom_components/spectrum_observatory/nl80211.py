@@ -10,6 +10,8 @@ from dataclasses import dataclass, field, replace
 from hashlib import blake2s
 from typing import NamedTuple
 
+from .wifi_worker import check_cancelled
+
 # Linux UAPI: include/uapi/linux/{netlink,genetlink,nl80211}.h.
 NETLINK_GENERIC = 16
 GENL_ID_CTRL = 16
@@ -477,6 +479,7 @@ def _dump_packet(packet, family, sequence, *, single=False):
 
 
 def _timeout(sock, deadline):
+    check_cancelled()
     remaining = deadline - time.monotonic()
     if remaining <= 0:
         raise TimeoutError("Netlink dump timed out")
@@ -547,6 +550,7 @@ def _kernel_dump(family, command, ifindex, deadline, *, peer=None, wdev=None):
         while True:
             _timeout(sock, deadline)
             packet, _, flags, peer = sock.recvmsg(MAX_DATAGRAM)
+            check_cancelled()
             if peer != (0, 0):
                 continue  # Only a unicast kernel response can satisfy a query.
             total += len(packet)
@@ -794,16 +798,20 @@ def _requester(dump, budget, *, deadline=None):
         until = min(until, deadline)
 
     def request(family, cmd, ifindex=None, *, peer=None, wdev=None):
+        check_cancelled()
         deadline = min(until, time.monotonic() + DUMP_TIMEOUT)
         if deadline <= time.monotonic():
             raise TimeoutError("Wi-Fi inventory timed out")
         if wdev is not None:
             if peer is not None:
                 raise ValueError("A cache dump cannot target a station")
-            return dump(family, cmd, ifindex, deadline, wdev=wdev)
-        if peer is not None:
-            return dump(family, cmd, ifindex, deadline, peer=peer)
-        return dump(family, cmd, ifindex, deadline)
+            reply = dump(family, cmd, ifindex, deadline, wdev=wdev)
+        elif peer is not None:
+            reply = dump(family, cmd, ifindex, deadline, peer=peer)
+        else:
+            reply = dump(family, cmd, ifindex, deadline)
+        check_cancelled()
+        return reply
 
     return request
 

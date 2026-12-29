@@ -137,7 +137,7 @@ class InventoryContinuityTests(unittest.IsolatedAsyncioTestCase):
             return worker(read, requested)
 
         with patch.object(
-            wifi_hardware.asyncio, "to_thread", side_effect=change_interface
+            wifi_hardware.wifi_worker, "async_read", side_effect=change_interface
         ):
             await self.inventory.async_refresh()
         self.assertFalse(self.inventory.matches_interface(new, 11, 11))

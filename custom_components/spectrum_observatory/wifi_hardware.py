@@ -1,12 +1,11 @@
 """Rate-limited driver-reported Wi-Fi hardware metadata, not activity."""
 
-import asyncio
 import sys
 from collections import Counter
 from time import monotonic, time
 from typing import Literal, NotRequired, TypedDict
 
-from . import nl80211, observation_clock, wifi_interface_flags
+from . import nl80211, observation_clock, wifi_interface_flags, wifi_worker
 
 PHY_REFRESH_S = 60
 PHY_STALE_S = 2 * PHY_REFRESH_S
@@ -534,7 +533,7 @@ class WifiHardware:
                 return True
             return False
 
-        started, inventory = await asyncio.to_thread(
+        started, inventory = await wifi_worker.async_read(
             _read_before_deadline, _read_driver_details, requested
         )
         self._next_due = started + PHY_REFRESH_S
@@ -542,7 +541,7 @@ class WifiHardware:
             return
 
         # A denied Netlink query still allows an independent sysfs reading.
-        started, interfaces = await asyncio.to_thread(
+        started, interfaces = await wifi_worker.async_read(
             _read_before_deadline, wifi_interface_flags.read_flags, requested
         )
         self._next_due = started + PHY_REFRESH_S

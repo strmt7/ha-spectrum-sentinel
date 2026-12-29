@@ -260,6 +260,20 @@ workload does not measure paint, production memory or a live radio.
 
 ## Wi-Fi inventory workload
 
+Run `python -B -m unittest discover -s tests -p "test_wifi_cancellation.py" -v`.
+The [fixtures](../tests/test_wifi_cancellation.py) pause an executor
+thread during a synthetic read and wait for cancellation on the event
+loop before releasing the reply. They wait for the worker itself to
+finish before checking requests and cleanup. No host radios are needed.
+
+The [worker](../custom_components/spectrum_observatory/wifi_worker.py)
+shares a separate stop signal with each [thread call](https://docs.python.org/3.14/library/asyncio-task.html#asyncio.to_thread).
+It checks for cancellation between kernel requests, on each socket
+reply and before continuing through interface files. A system call
+already in progress can finish. Core discards the result. Check that
+cancelling a cache read leaves a concurrent link check intact and
+that a reused thread can still make a new request.
+
 The [worker test](../tests/test_wifi_hardware.py) checks that the same
 worker reads and summarizes 4,096 frequency records. Both kernel reads
 still share one deadline. Core checks for expiry and suspend before
@@ -695,8 +709,8 @@ sensor before yielding to the event loop. Add another sensor while
 Core is waiting to reload. Require zero changes, removals or registry
 lookups by the previous observer. All three tasks must be cancelled
 before platform unload. A worker thread already reading a driver may
-finish its bounded call. The test checks cancellation of the waiting
-tasks and rejection of late results. Re-enable observation and check
+finish its current call. The [worker tests](#wi-fi-inventory-workload)
+check where the underlying reads stop. Re-enable observation and check
 that only the new sensor subscription is active.
 
 For both power and telemetry, the test holds back the last byte of a
