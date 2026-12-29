@@ -63,6 +63,142 @@ test('event receiver filter keeps exact IDs through reorder, eviction and return
   assert.deepEqual(ids(), [other.evidence_id, exportId]);
 });
 
+async function filteredHistory(t, count = 1) {
+  const panel = stalledPanel(t, 'events');
+  const get = id => panel.root.getElementById(id);
+  const picker = get('event-receiver');
+  const other = { ...exportRise, evidence_id: 'b'.repeat(32), source: 'Receiver-1' };
+  const rows = Array.from({ length: count - 1 }, (_, i) =>
+    ({ ...exportRise, evidence_id: String(i).padStart(32, '0'), measured_at: empty.at - i - 1 }));
+  const snapshot = { ...empty, recent_rises: [other, exportRise, ...rows] };
+  const reply = async (data = snapshot) => {
+    panel.calls.at(-1).resolve(data);
+    await tick();
+  };
+  await reply();
+  picker.value = exportRise.source;
+  picker.dispatchEvent(new dom.window.Event('change'));
+  assert.equal(get('rises-rows').childElementCount, count);
+  return { ...panel, get, picker, reply, other };
+}
+
+for (const interruption of ['disconnect', 'timeout', 'failed poll']) {
+  test(interruption + ' clears the file and rows but keeps the confirmed receiver for this viewer', async t => {
+    const { get, picker, other, poll, expire, calls, setViewer, reply } = await filteredHistory(t);
+    const revoked = [];
+    dom.window.URL.createObjectURL = () => 'blob:ready';
+    dom.window.URL.revokeObjectURL = url => revoked.push(url);
+    get('rises-rows').querySelector('button').click();
+    await reply(exportFile);
+    assert.equal(get('evidence-save').href, 'blob:ready');
+    picker.value = other.source;
+    if (interruption === 'disconnect') setViewer(adminViewer, false);
+    else {
+      poll();
+      if (interruption === 'timeout') expire();
+      else calls.at(-1).reject(new Error('interrupted'));
+    }
+    await tick();
+    assert.deepEqual(revoked, ['blob:ready']);
+    assert.ok(!get('evidence-save').hasAttribute('href'));
+    assert.equal(get('rises-rows').childElementCount, 0);
+    assert.equal(picker.options.length, 0);
+    assert.equal(picker.nextElementSibling.textContent, '');
+    if (interruption === 'disconnect') setViewer(adminViewer);
+    else poll();
+    await reply();
+    assert.equal(picker.value, exportRise.source);
+    assert.equal(get('event-count').textContent, '1 of 2 events');
+    assert.equal(get('rises-rows').querySelector('button').dataset.evidenceId, exportId);
+    assert.ok(!get('evidence-save').hasAttribute('href'));
+  });
+}
+
+for (const reason of ['viewer', 'connection', 'unauthorized', 'not_loaded', 'empty history']) {
+  test('clear a paused receiver filter on replacement or loss of access: ' + reason, async t => {
+    const { get, picker, poll, calls, setViewer, reply } = await filteredHistory(t);
+    poll();
+    calls.at(-1).reject(new Error('interrupted'));
+    await tick();
+    if (reason === 'viewer') setViewer({ ...adminViewer, id: 'another-admin' });
+    else if (reason === 'connection') setViewer(adminViewer, true, { connection: {} });
+    else {
+      poll();
+      if (reason === 'empty history') await reply({ ...empty, recent_rises: [] });
+      else calls.at(-1).reject({ code: reason });
+      await tick();
+      poll();
+    }
+    await reply();
+    assert.equal(picker.value, '');
+    assert.equal(get('event-count').textContent, '2 events');
+  });
+}
+
+test('waiting on a middle page pauses both pagers and the receiver filter until an identical reply', async t => {
+  const { get, root, picker, poll, readingExpiries, requests, reply } = await filteredHistory(t, 9);
+  const buttons = [...root.querySelectorAll('.event-pages button')];
+  assert.equal(buttons.length, 4);
+  buttons[1].click();
+  const first = () => get('rises-rows').querySelector('tr:not([hidden])');
+  const row = first();
+  picker.focus();
+  poll();
+  const [expire] = readingExpiries;
+  expire();
+  assert.equal(root.activeElement, get('events-wait'));
+  assert.ok(picker.disabled);
+  for (const button of [...buttons, get('events-all')]) {
+    assert.equal(button.getAttribute('aria-disabled'), 'true');
+    button.click();
+    assert.equal(first(), row);
+  }
+  assert.equal(requests.length, 2);
+  await reply();
+  assert.equal(root.activeElement, picker);
+  assert.ok(!picker.disabled && get('events-wait').hidden);
+  assert.ok(!get('events-all').hasAttribute('aria-disabled'));
+  assert.ok(buttons.every(button => button.getAttribute('aria-disabled') === 'false'));
+  assert.equal(first(), row);
+  buttons[3].click();
+  assert.notEqual(first(), row);
+});
+
+test('a pending native choice is discarded during a pause and focus follows a cleared history', async t => {
+  const { get, root, picker, poll, readingExpiries, other, reply } = await filteredHistory(t);
+  picker.focus();
+  picker.value = other.source;
+  poll();
+  const [expire] = readingExpiries;
+  expire();
+  assert.equal(picker.value, exportRise.source);
+  assert.equal(root.activeElement, get('events-wait'));
+  await reply({ ...empty, recent_rises: [] });
+  assert.equal(root.activeElement, get('rises-empty'));
+  assert.ok(get('event-filter').hidden && get('events-wait').hidden);
+});
+
+test('a paused filter without matches explains the wait without reclaiming focus', async t => {
+  const { get, root, picker, poll, readingExpiries, other, reply } = await filteredHistory(t);
+  const missing = { ...empty, recent_rises: [other] };
+  poll();
+  await reply(missing);
+  picker.focus();
+  poll();
+  const [expire] = readingExpiries;
+  expire();
+  assert.ok(!get('events-wait').hidden && get('rises-empty').hidden);
+  assert.equal(root.activeElement, get('events-wait'));
+  get('events-all').focus();
+  await reply(missing);
+  assert.equal(root.activeElement, get('events-all'));
+  assert.ok(get('events-wait').hidden && !get('rises-empty').hidden);
+  assert.equal(get('rises-empty').textContent, 'No saved events from this receiver.');
+  get('events-all').click();
+  assert.equal(picker.value, '');
+  assert.equal(get('rises-rows').childElementCount, 1);
+});
+
 async function filteredReview(t) {
   const { advance } = controlTimers(t);
   const other = { ...exportRise, evidence_id: 'b'.repeat(32), source: 'Receiver-1' };
@@ -136,7 +272,7 @@ for (const action of ['Show all', 'change receiver']) {
   test('late Events action preserves the last confirmed filter after sleep: ' + action, async t => {
     let now = 0;
     t.mock.method(performance, 'now', () => now);
-    const { get, picker, other, choose, refresh, checkReview, requests } = await filteredReview(t);
+    const { get, root, picker, other, choose, refresh, checkReview, requests } = await filteredReview(t);
     const button = get('events-all');
     const reset = action === 'Show all';
     const control = reset ? button : picker;
@@ -145,10 +281,16 @@ for (const action of ['Show all', 'change receiver']) {
     if (reset) button.click();
     else choose(other.source);
     assert.equal(get('events-wait').hidden, false);
+    assert.equal(root.activeElement, reset ? button : get('events-wait'));
+    assert.ok(picker.disabled);
+    assert.equal(get('review-refresh').getAttribute('aria-disabled'), 'true');
+    assert.equal(get('evidence-save').closest('[hidden]'), null);
     assert.equal(requests.length, 2);
     checkReview();
     await refresh();
     assert.ok(get('events-wait').hidden);
+    assert.equal(root.activeElement, control);
+    assert.ok(!picker.disabled && !get('review-refresh').hasAttribute('aria-disabled'));
     checkReview();
     button.click();
     assert.equal(picker.value, '');

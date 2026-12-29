@@ -206,7 +206,25 @@ that point. The pending request, keyboard focus and prepared event file
 survive. Recheck the waiting message when both request slots are full
 and one becomes available. Keep the clock checks for
 [delayed timers](https://html.spec.whatwg.org/multipage/timers-and-user-prompts.html#timers).
-Check both waiting screens in hosted Chrome before closing this item.
+[Chrome at 69f7edc](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52507074194/job/162443213562)
+confirmed expiry and recovery at 320 and 1360 pixels. Both captures
+showed the clock, waiting message and focus on Overview without the old
+alarm. All 727 panel tests passed.
+
+**Events during an interruption.** Select one of two receiver names
+that differ only in case. Hold a poll open across the display deadline.
+Check the native picker, Show all, both pagers, a filter with no match
+and a prepared review. Keep [keyboard focus](https://www.w3.org/WAI/ARIA/apg/practices/keyboard-interface/#focusabilityofdisabledcontrols)
+visible and restore only controls that are still available. After a
+failed request or a reconnect, verify the confirmed filter without
+retaining the old rows or file. Check a different viewer or connection,
+access loss and an empty history separately. Five of ten
+[interruption cases](../tests/panel/events.mjs) failed before the change.
+All ten passed after it, including both pagers on an unchanged middle
+page. A separate check caught a tentative native selection while waiting.
+Keep the native value and its visible label on the same receiver.
+Inspect `events-wait-phone.png` alongside `event-filter-phone.png`
+for focus, receiver names and the file action at 125% text.
 
 Keep release and upstream review separate.
 The next work is a quality review of the app and repository. Use the

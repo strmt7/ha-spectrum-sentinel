@@ -14,8 +14,13 @@ open. Closing the review takes you back to its event, even if a new
 arrival moved it onto another page.
 
 If Home Assistant is slow to update the list, you can still save a
-file you’ve already prepared. Wait for the list to update before
-opening another review or refreshing the file.
+file you’ve already prepared. The receiver menu, page arrows and new
+reviews pause until the list updates.
+
+If the request fails or Home Assistant disconnects, the panel clears
+the list and closes the file. When the same session reconnects, Events
+uses your last confirmed receiver. A new session, a change of access or
+an empty history clears the filter.
 
 Choose **Review event** for one rise. The review describes the prepared
 file even if the table refreshes. **Back to review** returns to the file

@@ -2794,6 +2794,11 @@
         border: 0; min-height: 44px; font-size: var(--note);
       }
       #event-count { font-variant-numeric: tabular-nums; }
+      #event-receiver:disabled { cursor: progress; }
+      #event-receiver:disabled + .link-value, #events-all[aria-disabled=true] {
+        color: var(--muted); background: var(--neutral-wash); cursor: progress;
+      }
+      #event-receiver:disabled + .link-value::after { display: none; }
       .event-pages { max-width: 24rem; margin-inline: auto; scroll-margin-block-start: 2.5rem; }
       .event-pages + #rises-table { margin-top: 8px; }
       #rises-rows summary { color: var(--wave); }
@@ -3880,7 +3885,7 @@
       <div id="page-events" role="tabpanel" aria-labelledby="tab-events" tabindex="0" hidden>
       <section class="sheet coverage" aria-labelledby="rises-title">
         <h2 id="rises-title">Power events</h2>
-        <p id="events-wait" class="muted" role="status" hidden>Waiting for the latest events from Home Assistant.</p>
+        <p id="events-wait" class="muted" role="status" tabindex="-1" hidden>Waiting for the latest events from Home Assistant.</p>
         <p id="rises-guide" class="muted subtle" hidden>Reloading the integration clears this list. Save events before changing settings.</p>
         <div id="event-filter" hidden>
           <label class="control">Receiver
@@ -9790,6 +9795,7 @@
         if (record) review(record.row, button);
       });
       this.bars = root.querySelectorAll('.event-pages');
+      this.wait = root.getElementById('events-wait');
       for (const bar of this.bars) {
         bar.append(root.getElementById('overview-page-controls').content.cloneNode(true));
         const [back, range, next] = bar.children;
@@ -9845,6 +9851,16 @@
     }
 
     get receiver() { return this.#receiver; }
+    resetReceiver() { this.#receiver = ''; }
+
+    updateSteps() {
+      const waiting = !this.wait.hidden;
+      const last = this.#start + EventPages.size >= this.body.childElementCount;
+      for (const bar of this.bars) {
+        bar.firstElementChild.setAttribute('aria-disabled', String(waiting || !this.#start));
+        bar.lastElementChild.setAttribute('aria-disabled', String(waiting || last));
+      }
+    }
 
     replace(rows, receiver, focus) {
       // Follow the newest events on the first page. Keep a focused row
@@ -9872,13 +9888,12 @@
       const num = this.fmt.num;
       const range = end === start + 1 ? 'Event ' + num(end) : 'Events ' + num(start + 1) + '–' + num(end);
       for (const bar of this.bars) {
-        const [back, output, next] = bar.children;
+        const output = bar.children[1];
         bar.hidden = count <= EventPages.size;
-        back.setAttribute('aria-disabled', String(start === 0));
-        next.setAttribute('aria-disabled', String(end === count));
         const label = bar.hidden ? '' : range + ' of ' + num(count);
         if (output.textContent !== label) output.textContent = label;
       }
+      this.updateSteps();
     }
   }
 
@@ -10600,6 +10615,7 @@
 
     // A reconnect on the same HA connection keeps the reader's choices.
     #resetViewerChoices() {
+      this.#eventPages.resetReceiver();
       this.#selected = '';
       this.#lastSource = undefined;
       const peaks = this.$('peak-toggle');
@@ -10740,9 +10756,8 @@
       this.#setReadingDeadline(false);
       this.#views.updateHints();
       this.#wifiFilter = '';
-      if (!this.$('rises-table').hidden || this.#exportState?.url) {
-        this.$('events-wait').hidden = false;
-        this.#reviewActions();
+      if (!this.$('rises-table').hidden || !this.$('event-filter').hidden || this.#exportState?.url) {
+        this.#setEventWaiting(true);
       } else if (!this.$('events-sources').hidden || !this.$('events-spectrum').hidden) {
         this.#risesKey = undefined;
         this.#eventNotice(this.$('events-wait').textContent);
@@ -10869,6 +10884,7 @@
           transport.legacy = true;
           active.pending = true;
         } else {
+          if (error?.code === 'unauthorized' || error?.code === 'not_loaded') this.#eventPages.resetReceiver();
           this.#unavailable('Home Assistant couldn’t provide the latest readings.');
         }
       } finally {
@@ -13908,11 +13924,37 @@
       }
     }
 
-    #rises(data, online, sources, receiver = this.#eventPages.receiver) {
-      if (!this.$('events-wait').hidden) {
-        this.$('events-wait').hidden = true;
-        this.#reviewActions();
+    #setEventWaiting(waiting) {
+      const notice = this.$('events-wait');
+      const picker = this.$('event-receiver');
+      const reset = this.$('events-all');
+      const empty = this.$('rises-empty');
+      const active = this.shadowRoot.activeElement;
+      this.$('rises-guide').hidden = waiting || this.$('rises-table').hidden;
+      // Disabling a focused native select drops keyboard focus. Return it
+      // only if the reader hasn't already moved on to another control.
+      if (waiting) {
+        notice.hidden = false;
+        if (picker.value !== this.#eventPages.receiver) {
+          picker.value = this.#eventPages.receiver;
+          this.#syncSelectLabel(picker);
+        }
+        if (active === picker || active === empty) notice.focus();
+        picker.disabled = true;
+        reset.setAttribute('aria-disabled', 'true');
+      } else {
+        picker.disabled = false;
+        if (active === notice) picker.focus();
+        notice.hidden = true;
+        reset.removeAttribute('aria-disabled');
       }
+      empty.hidden = waiting || !this.$('rises-table').hidden;
+      this.#eventPages.updateSteps();
+      this.#reviewActions();
+    }
+
+    #rises(data, online, sources, receiver = this.#eventPages.receiver) {
+      if (!this.$('events-wait').hidden) this.#setEventWaiting(false);
       const available = online && Array.isArray(data.recent_rises);
       const all = available ? data.recent_rises : [];
       const picker = this.$('event-receiver');
@@ -13956,7 +13998,9 @@
       this.$('rises-guide').hidden = !rows.length;
       this.$('rises-limit').hidden = !rows.length;
       const { events, restoreFocus } = this.#eventPages.render(rows, showExport, headers, active);
-      this.#eventPages.replace(events, selected, restoreFocus);
+      // A transport failure clears every visible label, row and download.
+      // Only a successful history can confirm that the list is empty.
+      this.#eventPages.replace(events, available ? selected : receiver, restoreFocus);
       if (showExport) this.#reviewActions();
       if (fromFilter && filter.hidden) (rows.length ? table : empty).focus({ preventScroll: true });
       else if (!rows.length && selected && (fromTable || lostReview)) picker.focus();

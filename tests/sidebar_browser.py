@@ -6108,6 +6108,7 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   picker.dispatchEvent(new Event('change', {bubbles:true}));
   get('tab-events').click();
   if (!intact()) return 'hidden choice replaced the review';
+  picker.focus();
   const now = Date.now;
   try {
     Date.now = () => now() + 8001;
@@ -6115,11 +6116,25 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
   } finally {
     Date.now = now;
   }
-  if (get('events-wait').hidden || !intact()) return 'late reset changed the review';
+  const notice = get('events-wait');
+  if (notice.hidden || !intact()) return 'late reset changed the review';
   get('refresh').click();
   await frame();
-  if (!get('events-wait').hidden || !intact()) return 'refresh lost the review';
-  picker.focus();
+  if (!notice.hidden || !intact() || root.activeElement !== picker) return 'refresh lost the review or focus';
+  // Keep the next automatic update from racing the screenshot.
+  document.dispatchEvent(new Event('freeze'));
+  if (root.activeElement !== notice || !picker.disabled ||
+      get('events-all').getAttribute('aria-disabled') !== 'true' ||
+      get('review-refresh').getAttribute('aria-disabled') !== 'true' ||
+      get('evidence-save').closest('[hidden]')) return 'wrong actions while waiting';
+  get('rises-title').scrollIntoView({block:'start',behavior:'instant'});
+  window.scrollBy(0, -document.querySelector('.fixture').offsetHeight - 8);
+  window.resumeEventFilter = async () => {
+    document.dispatchEvent(new Event('resume'));
+    await frame();
+    return notice.hidden && intact() && root.activeElement === picker && !picker.disabled &&
+      !get('events-all').hasAttribute('aria-disabled') && !get('review-refresh').hasAttribute('aria-disabled');
+  };
   return 'ok';
 })().then(done).catch(error => done(String(error)));
 """,
@@ -6128,6 +6143,20 @@ const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
     )
     if result != "ok":
         raise AssertionError(f"Event receiver selection during review. {result}")
+    save_capture(output / "events-wait-phone.png", screenshot(root, session, 320, 1080))
+    if not post(
+        "/execute/async",
+        {
+            "script": """
+const done = arguments[0];
+window.resumeEventFilter().then(done).catch(() => done(false));
+delete window.resumeEventFilter;
+""",
+            "args": [],
+        },
+    ):
+        raise AssertionError("A resumed event review lost focus, controls or the file")
+    print("PASS: Event filter paused and resumed with keyboard focus and the same file")
     press_key(post, "\ue010")
     if not post(
         "/execute/sync",
