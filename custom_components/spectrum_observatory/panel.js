@@ -584,7 +584,7 @@
   };
   const zwaveDriverIssue = {
     key: 'driver', reason: 'Driver not ready',
-    guide: 'We check every 30 seconds. If you’re still waiting, open Z-Wave JS.',
+    guide: 'Checks run every 30 seconds, even with the panel closed.',
   };
   function meshServerIssue(row) {
     if (!meshUnavailable(row) || !meshServerAlias(row)) return null;
@@ -11820,7 +11820,11 @@
     }
 
     #clearReportSelection() {
-      this.$('coverage-rows').querySelector('[data-mesh-outage][aria-current]')?.removeAttribute('aria-current');
+      const current = this.$('coverage-rows').querySelector('[data-mesh-outage][aria-current]');
+      if (current) {
+        current.removeAttribute('aria-current');
+        this.#meshActions(this.$('paths-table'));
+      }
       this.#clearMeshChange();
       this.#clearSignalRow();
     }
@@ -11915,7 +11919,10 @@
         : mesh ? preferredReport(target, '[data-current-mesh]')
         : id === 'paths-table' && preferredReport(target, '[data-current-signal]'));
       if (target.id === 'paths-table' && (row?.hidden || target.hidden)) this.#clearPathFilter(true);
-      if (id === 'mesh-outage' && row) row.setAttribute('aria-current', 'true');
+      if (id === 'mesh-outage' && row) {
+        row.setAttribute('aria-current', 'true');
+        this.#meshActions(target);
+      }
       if (signalRow) {
         if (this.$('measure-signal').contains(origin)) this.#signalOrigin = origin;
         this.#markSignalRow(signalRow);
@@ -12006,18 +12013,21 @@
       parent.append(link);
     }
 
-    // Keep one route per integration. A visible failure takes priority over a skipped check.
+    // Keep the single settings link beside the selected warning. Otherwise
+    // prefer the first visible failure to a skipped check.
     #meshActions(container) {
       const chosen = new Map();
-      for (const link of container.querySelectorAll('.mesh-action')) {
+      const links = container.querySelectorAll('.mesh-action');
+      for (const link of links) {
+        const row = link.closest('tr');
+        if (row?.hidden) continue;
         const key = link.dataset.families;
         const previous = chosen.get(key);
-        const use = !previous || (previous.hasAttribute('data-skipped') && !link.hasAttribute('data-skipped'));
-        link.hidden = !use || !!link.closest('tr[hidden]');
-        if (link.hidden) continue;
-        if (previous) previous.hidden = true;
-        chosen.set(key, link);
+        if (!previous || row?.hasAttribute('aria-current') ||
+            (previous.hasAttribute('data-skipped') && !link.hasAttribute('data-skipped'))) chosen.set(key, link);
       }
+      // Avoid hiding a focused link even briefly while comparing siblings.
+      for (const link of links) link.hidden = chosen.get(link.dataset.families) !== link;
     }
 
     #setupPreview(rows) {
@@ -14661,12 +14671,11 @@
       else this.#checkReviewRoster();
       this.#scannerReviewKind = kind;
       this.#pathScannerGroup = group;
+      const sameOutage = selectedOutage && outageReport(table, selectedOutage);
+      if (sameOutage) sameOutage.setAttribute('aria-current', 'true');
       this.#filterPaths();
+      if (sameOutage?.hidden) sameOutage.removeAttribute('aria-current');
       const fallback = !searchable ? empty : table.hidden ? filter : table;
-      if (selectedOutage) {
-        const same = outageReport(table, selectedOutage);
-        if (same && !same.hidden) same.setAttribute('aria-current', 'true');
-      }
       // Rebuild open details only from the latest visible reports. Aliases never supply readings.
       for (const previous of expanded) {
         const row = this.#signalRow(previous.dataset.currentSignal);

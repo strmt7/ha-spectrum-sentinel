@@ -345,6 +345,20 @@ It now finds “Driver not ready”, the 30-second interval and the settings
 link. All 41 [report tests](../tests/test_receiver_paths.py) and 25 local
 Core mesh checks passed, including the second controller during startup.
 
+**Two controllers needing attention.** In the [2a29160 phone capture](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52528309316/job/162514945268)
+the guide breaks “Z-Wave JS” across lines just above the same name on
+the link. Explain whether checks continue after leaving the panel.
+With two warnings, select the second controller and check where the only
+settings link appears. Keep it with the selection through a refresh,
+then verify the usual first visible failure gets it back after filtering.
+The [regression test](../tests/panel.test.mjs) found the link on Controller 1
+after selecting Controller 2. With the fix, keyboard focus stays on the
+second controller’s link when its row changes and clearing the search
+restores the original order. Both [Core matrices](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52527307343)
+through [2a29160](https://github.com/strmt7/ha-spectrum-sentinel/actions/runs/52528309316)
+passed the driver and cache recovery checks. Their source archives each
+matched all 330 files from GitHub.
+
 Keep release and upstream review separate.
 The next work is a quality review of the app and repository. Use the
 [review order below](#quality-review) before further feature work. The

@@ -5345,19 +5345,25 @@ MESH_GAP = """
 const [mode, shortcut, expectedStatus, expectedDetail, next] = arguments;
 const root = loadFixture(mode, false).shadowRoot;
 requestAnimationFrame(() => requestAnimationFrame(() => {
-  const link = root.querySelector(shortcut === 'outage' ? '#mesh-outages button' : '#mesh-' + shortcut + '-link');
+  const link = shortcut === 'outage'
+    ? [...root.querySelectorAll('#mesh-outages button')].find(button => button.innerText.includes(expectedStatus))
+    : root.querySelector('#mesh-' + shortcut + '-link');
   const status = root.querySelector('#overview-mesh');
-  if (link.hidden || !status.textContent.includes('1 diagnostic report') ||
+  if (!link || link.hidden || !status.textContent.includes('1 diagnostic report') ||
       !status.textContent.includes(expectedStatus) ||
       status.getAttribute('role') !== 'status' || status.getAttribute('aria-atomic') !== 'true' ||
       document.documentElement.scrollWidth > innerWidth + 1) return next('Missing mesh notice for ' + mode);
   link.click();
-  const target = root.querySelector('[data-mesh-' + shortcut + ']');
+  const target = root.querySelector(shortcut === 'outage'
+    ? '[data-mesh-outage][aria-current]' : '[data-mesh-' + shortcut + ']');
+  if (!target) return next('No selected report for ' + mode);
   const box = target.getBoundingClientRect();
   const controller = mode === 'controller-limit' || mode === 'controller-startup';
-  const source = controller ? 'Controller 1' : {'matter-first':'Matter diagnostics',
+  const source = {'controller-limit':'Controller 1', 'controller-startup':'Controller 2', 'matter-first':'Matter diagnostics',
     'matter-inventory':'Matter server 1'}[mode] ?? 'Matter server 2';
   const action = target.querySelector('.mesh-action');
+  if (mode === 'controller-startup' && (root.querySelectorAll('#coverage-rows .mesh-action:not([hidden])').length !== 1 ||
+      !target.textContent.includes('even with the panel closed'))) return next('Missing driver guidance or duplicate links');
   const integration = controller ? 'zwave_js' : 'matter';
   const age = target.cells[3].querySelector('.report-elapsed');
   const lines = cell => {
@@ -5391,7 +5397,7 @@ requestAnimationFrame(() => requestAnimationFrame(() => {
   units.selectNodeContents(age);
   if (units.getClientRects().length !== 1 || age.scrollWidth > age.clientWidth + 1 ||
       target.cells[3].textContent !== 'Cache checked 4 s ago') return next('Split cache age for ' + mode);
-  if (!action || action.getAttribute('href') !== '/config/integrations/integration/' + integration ||
+  if (!action || action.hidden || action.getAttribute('href') !== '/config/integrations/integration/' + integration ||
       action.getBoundingClientRect().height < 44 || target.scrollWidth > target.clientWidth + 1 ||
       root.activeElement.id !== 'paths-table' || !target.textContent.includes(source) ||
       !target.textContent.includes(expectedDetail) || box.bottom > innerHeight || box.top < 28 ||

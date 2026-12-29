@@ -147,7 +147,8 @@ warning tells you whether a physical device has stopped working.
 **Driver not ready** means Home Assistant is waiting for the Z-Wave driver.
 Spectrum Observatory tries again at the next 30-second check. If the warning
 stays on screen, select **View Z-Wave JS** to check the integration. Other
-controllers keep their own reports.
+controllers keep their own reports. When several controllers need attention,
+the link appears in the report you select from Overview.
 
 **Device list unavailable** means the Matter server was connected, but
 Spectrum Observatory couldn't verify the list of devices. Readings from

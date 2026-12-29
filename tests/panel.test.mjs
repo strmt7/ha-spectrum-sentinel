@@ -13596,6 +13596,39 @@ test('Z-Wave driver warning opens the right controller and clears on a status ch
   assert.doesNotMatch(get('coverage-rows').textContent, /Driver not ready/);
 });
 
+test('one Z-Wave settings link follows the selected warning across checks and filters', async t => {
+  const { poll } = controlTimers(t);
+  const base = {kind:'mesh_cache', scope:'ha_mesh', state:'unavailable', family:'zwave'};
+  const closed = {...base, source:'Controller 1', server_connected:false};
+  const starting = {...base, source:'Controller 2', driver_not_ready:true, outage_revision:'1234567890abcdef'};
+  let paths = pathView(closed, starting);
+  const {root} = mount(t, () => ({...empty, receiver_paths:paths}));
+  const get = id => root.getElementById(id);
+  const linkFor = n => {
+    const links = get('coverage-rows').querySelectorAll('tr:not([hidden]) .mesh-action:not([hidden])');
+    assert.equal(links.length, 1);
+    assert.equal(links[0].closest('tr').cells[0].firstChild.textContent, 'Controller ' + n);
+    return links[0];
+  };
+  await tick();
+  linkFor(1);
+  get('mesh-outages').lastElementChild.click();
+  linkFor(2).focus();
+  paths = pathView(closed, {...starting, coverage:'partial', loaded:2, eligible:3, entry_states:[['setup_retry',1]]});
+  poll();
+  await tick();
+  assert.equal(root.activeElement, linkFor(2));
+  assert.equal(root.activeElement.closest('tr').getAttribute('aria-current'), 'true');
+  const filter = get('path-filter');
+  filter.focus();
+  for (const [query, n] of [['Controller 2',2], ['',1], ['Driver not ready',2]]) {
+    filter.value = query;
+    filter.dispatchEvent(new dom.window.Event('input'));
+    linkFor(n);
+    assert.equal(get('coverage-rows').querySelector('[aria-current]'), null);
+  }
+});
+
 test('Matter device list warnings stay separate from a disconnect and clear after recovery', async t => {
   const row = {kind:'mesh_cache', scope:'ha_mesh', state:'unavailable', family:'matter',
     source:'Matter server 1', node_list_unavailable:true, outage_revision:'1234567890abcdef'};
